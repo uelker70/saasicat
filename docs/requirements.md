@@ -9845,19 +9845,23 @@ _Source:_ #539
 🟢 💰 Where a retirement moves a subscription onto the replacement on its date, every add-on running
 beside the plan that the replacement holds whole together with the add-ons that stay ends on that
 date — also where the run that moves it comes later, and never before the booking began — chosen as
-a plan change made now chooses them (`SC-CHG-039`). The contract of the move names each end, and a
-period already charged for the add-on from that date is credited on the invoice of the move, beside
-the plan's period from the date: DMS at 15 a month, charged for February before the move ran, leaves
-55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled for later ends on the date where the
-booking store can bring its end forward, and runs to its own day where it cannot. The operator's
-preview of a retirement counts the subscriptions that hold such an add-on as a warning
-(`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as something that stops the announcement, and the
-notice names to the subscriber the add-ons that end on the date and those that run to a day of their
-own — as they stand when it is told; what ends is read again on the date. An add-on that cannot run
-beside the replacement still stops the announcement (`SC-SUB-037`). Where the add-ons cannot be read
-or ended, or the contract of the move cannot be written, nothing of the move is written, the add-ons
-run on, and it stays due for the next run, with the audit reason `add-ons-not-ended` where that was
-why; a failure for one subscription names it and leaves the others moving.
+a plan change made now chooses them (`SC-CHG-039`). An add-on booked after that date counts from its
+booking: what it includes ends then, not on the date, and is credited as of then, not on the invoice
+of the move. One cancelled or ended since the date holds nothing any more when a later run weighs
+it, so another that only it included runs on, or ends with a later booking. The contract of the move
+names each end, and a period already charged for the add-on from that date is credited on the
+invoice of the move, beside the plan's period from the date: DMS at 15 a month, charged for February
+before the move ran, leaves 55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled for
+later ends on the date where the booking store can bring its end forward, and runs to its own day
+where it cannot. The operator's preview of a retirement counts the subscriptions that hold such an
+add-on as a warning (`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as something that stops the
+announcement, and the notice names to the subscriber the add-ons that end on the date and those that
+run to a day of their own — as they stand when it is told; what ends is read again on the date. An
+add-on that cannot run beside the replacement still stops the announcement (`SC-SUB-037`). Where the
+add-ons cannot be read or ended, or the contract of the move cannot be written, nothing of the move
+is written, the add-ons run on, and it stays due for the next run, with the audit reason
+`add-ons-not-ended` where that was why; a failure for one subscription names it and leaves the
+others moving.
 
 _Source:_ #539, #339
 
@@ -9865,6 +9869,16 @@ _Source:_ #539, #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
+    - Plus, which holds DMS, booked after the date of ${due}
+        - costs what it does on the day: made ${when}
+    - an add-on that ${due} holds only with one booked after its date
+        - ends as that one is booked: made ${when}
+    - add-ons booked after the date of ${due}
+        - count each from its own booking: one is held whole with the next
+        - end none where one was cancelled since, which is gone on a day of its own
+        - what
+    - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
 - `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
     - the move at the date ends the add-ons the replacement includes
         - DMS ends on the date, its end is recorded and named in the contract, and nothing of it is
@@ -11793,17 +11807,21 @@ charged, until the new plan is there. The run that makes the change (`SC-CHG-037
 day the change takes effect (`SC-CHG-040`) and never before the booking began, every add-on running
 beside the plan that the target then holds whole together with the add-ons that stay — chosen as a
 plan change made now chooses them (`SC-CHG-039`), and read on that day, not when the change was
-scheduled. The contract of the change names each add-on ended, and a period charged for it from that
-day on, as where the run comes late, is credited on the invoice of the change; otherwise nothing is
-left to credit, since the day ends a period. Before the change is scheduled, the preview and the
-version offer name each add-on that will end, with the day and without an amount, and each one
-cancelled for later that will run to its own day; the page sends the add-ons it showed, and a change
-that would end others by now is not scheduled. Where the add-ons cannot be read or ended, or the
-contract cannot be written, the change stays due as it was with every add-on running, so a tenant
-whose change is overdue has lost neither the add-on nor the new plan it was promised with it; the
-audit entry of a change not made says `add-ons-not-ended` where that was why. A change of rhythm
-alone ends nothing. Until the change is made, an add-on the plan ahead will hold whole together with
-the add-ons that stay is not booked, and its cancellation is not undone (`SC-BUN-075`).
+scheduled. Where the run comes late, an add-on booked after that day counts from its booking: what
+it includes ends then, and is credited as of then, not on the invoice of the change. One cancelled
+or ended since that day holds nothing any more, so another that only it included runs on, or ends
+with a later booking. The contract of the change names each add-on ended, and a period charged for
+it from that day on, as where the run comes late, is credited on the invoice of the change;
+otherwise nothing is left to credit, since the day ends a period. Before the change is scheduled,
+the preview and the version offer name each add-on that will end, with the day and without an
+amount, and each one cancelled for later that will run to its own day; the page sends the add-ons it
+showed, and a change that would end others by now is not scheduled. Where the add-ons cannot be read
+or ended, or the contract cannot be written, the change stays due as it was with every add-on
+running, so a tenant whose change is overdue has lost neither the add-on nor the new plan it was
+promised with it; the audit entry of a change not made says `add-ons-not-ended` where that was why.
+A change of rhythm alone ends nothing. Until the change is made, an add-on the plan ahead will hold
+whole together with the add-ons that stay is not booked, and its cancellation is not undone
+(`SC-BUN-075`).
 
 _Source:_ #539
 
@@ -11811,6 +11829,14 @@ _Source:_ #539
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
+          booked, and is credited once
+- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
+          booked, and is credited once
 - `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
     - undoing the cancellation of an add-on, which books it again
         - goes through once the change it was cancelled for is replaced by one to a plan that does
@@ -11825,6 +11851,17 @@ _Tested by:_
           and so holds nothing
         - has its cancellation undone where the plan ahead and that add-on hold it in part
         - has its cancellation undone, and is booked, where no change is scheduled
+- `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
+    - Plus, which holds DMS, booked after the date of ${due}
+        - costs what it does on the day: made ${when}
+    - an add-on that ${due} holds only with one booked after its date
+        - ends as that one is booked: made ${when}
+    - add-ons booked after the date of ${due}
+        - count each from its own booking: one is held whole with the next
+        - end none where one was cancelled since, which is gone on a day of its own
+        - what
+    - the contract of a late change names an add-on for the days it ran, and when it ended
+    - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
 - `packages/nest/tests/a-scheduled-change-ends-what-it-includes-when-it-takes-effect.test.js`
     - the preview of a change scheduled for the end of the term names what will end then
         - DMS ends on 1 November 2027, with nothing credited and nothing charged now (Example O)
@@ -16540,7 +16577,8 @@ of it is free rather than producing a credit, and a cancellation is never refund
 kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
 another add-on comes to hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`,
-`SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it. SaaSiCat itself
+`SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it, or credited on
+one of its own where a change made late ends it as of an add-on booked since. SaaSiCat itself
 never initiates a refund.
 
 _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
@@ -16549,6 +16587,14 @@ _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
+          booked, and is credited once
+- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
+          booked, and is credited once
 - `packages/nest/tests/a-booking-ends-the-add-on-it-includes.test.js`
     - the route ends the add-ons the booking holds whole at the moment it starts
         - DMS ends, its end is recorded, the contract names it, and its rest is set off on one
@@ -16558,6 +16604,11 @@ _Tested by:_
         - ended with the subscription, the add-on owed at nothing: its 3.67, and the plan’s rest
           stays
         - ended by a change that holds it whole: taken back under the contract that credited it
+    - an add-on at 15 ended at once on the 16th, then from the 1st by a change made late
+        - April cancelled, the add-on owed at ${owed}: each credit gives back what its own days lose
+        - April cancelled between the two ends, the add-on owed at ${owed}, comes to the same
+        - cancelled again at less: each cancellation takes back its own part
+        - a take-back the operator says is not owed stays waived for both
 - `packages/nest/tests/a-contract-replaced-before-it-begins-prices-nothing.test.js`
     - a contract replaced before it began, contracts listed ${order}
         - two months are charged under the contract that replaced it, each line once
@@ -16569,6 +16620,14 @@ _Tested by:_
 - `packages/nest/tests/a-covered-add-on-is-credited-its-rest.test.js`
     - an add-on a change ends is credited its rest on the invoice of the change
         - day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)
+- `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
+    - Plus, which holds DMS, booked after the date of ${due}
+        - costs what it does on the day: made ${when}
+    - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
+    - DMS ended at once after the date of ${due}, which includes it
+        - is credited no more than it cost
+    - a period of DMS credited in part at the first of two ends
+        - gets the rest of what it cost at the second, and nothing from the runs after
 - `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
     - taking the offer ends the add-ons the version includes, at the moment it binds it
         - DMS ends, its end is recorded, the contract names it, and the invoice of the switch
@@ -20172,6 +20231,11 @@ _Tested by:_
         - ended with the subscription, the add-on owed at nothing: its 3.67, and the plan’s rest
           stays
         - ended by a change that holds it whole: taken back under the contract that credited it
+    - an add-on at 15 ended at once on the 16th, then from the 1st by a change made late
+        - April cancelled, the add-on owed at ${owed}: each credit gives back what its own days lose
+        - April cancelled between the two ends, the add-on owed at ${owed}, comes to the same
+        - cancelled again at less: each cancellation takes back its own part
+        - a take-back the operator says is not owed stays waived for both
     - what stands beside the month is left as it is
         - a month that began after the end, credited whole: all of it is taken back, April’s rest is
           not

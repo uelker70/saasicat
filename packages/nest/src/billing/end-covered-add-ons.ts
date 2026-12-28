@@ -40,6 +40,11 @@ export interface CoveredAddOn {
     readonly bundleName: string;
     readonly coveredBy: string;
     /**
+     * When it ends, where that is not the moment of the change: an add-on booked
+     * since a scheduled change's date holds another from its booking on.
+     */
+    readonly endsAt?: Date;
+    /**
      * The version and the switch its booking was read with, where whether it
      * is held was decided for that version alone: a booking found on another,
      * or with another switch, has moved since, and is not ended.
@@ -51,6 +56,13 @@ export interface CoveredAddOn {
 interface FoundAddOn {
     readonly addOn: CoveredAddOn;
     readonly booking: SubscriptionBundleRecord | null;
+}
+
+/** A booking the change ended, as it was read, and when it ended. */
+interface EndedAddOn {
+    readonly addOn: CoveredAddOn;
+    readonly booking: SubscriptionBundleRecord;
+    readonly endedAt: Date;
 }
 
 /** The ends a change asks for. */
@@ -99,14 +111,15 @@ export class CoveredAddOnEndService {
     ) {}
 
     /**
-     * Ends each booking `asked` names at `at`, on `tx`, then records the end
-     * of each that ended there: one cancelled for a later day by bringing that
-     * day forward, only while it still lands then. One that began after `at`
-     * ends when it began, never before (`endOf`). The bookings are read on
-     * `tx` and ended in the order of their ids, so two transactions that end
-     * the same ones in one call each do not wait for each other in a circle.
+     * Ends each booking `asked` names on `tx`, at `at` or where its add-on says
+     * (`CoveredAddOn.endsAt`), then records the end of each that ended there:
+     * one cancelled for a later day by bringing that day forward, only while it
+     * still lands then. One that began after that moment ends when it began,
+     * never before (`endOf`). The bookings are read on `tx` and ended in the
+     * order of their ids, so two transactions that end the same ones in one
+     * call each do not wait for each other in a circle.
      *
-     * A booking that no longer runs at `at`, can no longer be brought
+     * A booking that no longer runs at that moment, can no longer be brought
      * forward, or stands on another version or switch than the one it was
      * decided on (`CoveredAddOn.readOn`) — or, where none is named, than the
      * one it was read on here — is not ended, not recorded, and named in
@@ -121,15 +134,13 @@ export class CoveredAddOnEndService {
         const { subscriptionId } = asked;
         if (!this.bookings || !subscriptionId || asked.addOns.length === 0) return NOTHING_ENDED;
         const ended: EndedBooking[] = [];
-        const recorded: FoundAddOn[] = [];
+        const recorded: EndedAddOn[] = [];
         const changed: string[] = [];
         for (const { addOn, booking } of await this.find(asked, subscriptionId, tx)) {
-            if (booking && (await this.endsNow(booking, addOn, asked.at, tx))) {
-                ended.push({
-                    subscriptionBundleId: booking.id,
-                    endedAt: endOf(booking, asked.at),
-                });
-                recorded.push({ addOn, booking });
+            const endedAt = booking && endOf(booking, addOn.endsAt ?? asked.at);
+            if (booking && endedAt && (await this.endsNow(booking, addOn, endedAt, tx))) {
+                ended.push({ subscriptionBundleId: booking.id, endedAt });
+                recorded.push({ addOn, booking, endedAt });
             } else {
                 changed.push(addOn.subscriptionBundleId);
             }
@@ -197,18 +208,17 @@ export class CoveredAddOnEndService {
     }
 
     /**
-     * Whether `booking` ended at `at` on `tx`: written only while it stands
+     * Whether `booking` ended at `endedAt` on `tx`: written only while it stands
      * where `addOn` was decided, or where it was read where nothing names that.
      */
     private async endsNow(
         booking: SubscriptionBundleRecord,
         addOn: CoveredAddOn,
-        at: Date,
+        endedAt: Date,
         tx: TransactionContext,
     ): Promise<boolean> {
         const whileOn = addOn.readOn ?? booking;
         if (!bookingIsStillOn(booking, whileOn)) return false;
-        const endedAt = endOf(booking, at);
         if (booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= endedAt) {
             return false;
         }
@@ -220,13 +230,11 @@ export class CoveredAddOnEndService {
     /** Records the end of each booking `ended`, on the transaction that ended it. */
     private async record(
         asked: CoveredAddOnsToEnd & { readonly subscriptionId: string },
-        ended: readonly FoundAddOn[],
+        ended: readonly EndedAddOn[],
         tx: TransactionContext,
     ): Promise<void> {
         if (!this.notices) return;
-        const records = ended.flatMap(({ addOn, booking }) => {
-            if (!booking) return [];
-            const endedAt = endOf(booking, asked.at);
+        const records = ended.map(({ addOn, booking, endedAt }) => {
             const content: AddOnEndedByChangeNotice = {
                 kind: 'add-on-ended-by-change',
                 tenantId: asked.tenantId,
@@ -238,15 +246,13 @@ export class CoveredAddOnEndService {
                 endedAt: endedAt.toISOString(),
                 by: asked.by,
             };
-            return [
-                {
-                    tenantId: asked.tenantId,
-                    subscriptionId: asked.subscriptionId,
-                    kind: content.kind,
-                    subject: addOnEndedByChangeSubjectOf(booking.id, endedAt),
-                    content,
-                },
-            ];
+            return {
+                tenantId: asked.tenantId,
+                subscriptionId: asked.subscriptionId,
+                kind: content.kind,
+                subject: addOnEndedByChangeSubjectOf(booking.id, endedAt),
+                content,
+            };
         });
         if (records.length > 0) await this.notices.record(records, asked.at, tx);
     }

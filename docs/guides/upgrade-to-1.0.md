@@ -9921,6 +9921,33 @@ What was charged before a late move stays as it was charged. With an add-on at 5
 December and January at 104, although January would cost 102 had the move come on its date; the 3
 counts from February (`SC-PRIC-153`).
 
+An add-on booked between the date and a late run counts from its booking (`SC-SUB-061`), and of an
+add-on that ends no more is credited than is left of what it cost (`SC-PRIC-109`). The same holds
+for a scheduled change made late. With STANDARD at 49 and DMS at 15, moved onto a version at 52 on
+1 December by a run that came on the 16th:
+
+| what the tenant did on 15 December                     | the version at 52 | December before | December now |
+| ------------------------------------------------------ | ----------------- | --------------- | ------------ |
+| booked Plus at 25, which includes DMS                  | includes DMS      | 57.48           | 65.71        |
+| booked Plus at 25, which includes DMS                  | without DMS       | 57.48           | 72.48        |
+| ended DMS at once, while a feature of it was withdrawn | includes DMS      | 43.77           | 52.00        |
+
+Now each is what it costs where the run comes on the day. A change the tenant scheduled cost 65.71 in
+the first two rows before, and costs what they say now. Credits written before the update stay as
+they are.
+
+The contract of a scheduled change made late has a line for an add-on that ran on past the date and
+ended with that booking, since its days until then are charged under it, and the totals count the
+line. In the second row, for a change the tenant scheduled, they state 92 — 52, DMS at 15 and Plus
+at 25 — where they stated 77. What is charged from January on is 77: read what a month costs from
+the account, not from the totals of such a contract. The contract of a retirement's move has no such
+line.
+
+Cancelling an invoice on which an add-on was credited at two ends takes back what the add-on's
+charge fell by, once (`SC-PRIC-136`): DMS at 15 for April, credited 7.50 as it ended at once on the
+16th and 7.50 more as a late move ended it from the 1st, gives back 5.00 where 10 of the 15 are
+still owed.
+
 A scheduled change waits for such a move. A tenant at 99 whose version is replaced by one at 94 on
 1 December, and who chose a plan at 29 from 2 December, was charged 215 for November to March where
 the job of the scheduled changes came before that of the retirements: 99, and 29 four times. The
@@ -9990,10 +10017,11 @@ left.
 7. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
    implement `contractInForceSince`: when the contract of the tenant in force at `at` began, or null
    where none is. `SubscriptionContractFreezeService` implements it. `composeForAChange` is asked for
-   these changes as well: mark the lines as `change.terms` says, end the add-ons at
-   `change.addOnsEndAt`, and with `change.onlyAsSuccessor` refuse with
-   `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where no contract is in force. `writeOfAChange` is given
-   `'kept'` as what was agreed where nobody was asked: record what the contract before it does.
+   these changes as well: mark the lines as `change.terms` says, end each of `change.addOnsEnding` at
+   its `endsAt`, or at `change.addOnsEndAt` where it names none, and with `change.onlyAsSuccessor`
+   refuse with `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where no contract is in force.
+   `writeOfAChange` is given `'kept'` as what was agreed where nobody was asked: record what the
+   contract before it does.
 8. **Where your code builds a `PlanRetirementSwitchTerms`**, a fixture included, set `openPeriods`:
    `null` where nothing is still charged.
 

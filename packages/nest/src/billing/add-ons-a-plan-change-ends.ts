@@ -28,6 +28,10 @@ import {
 import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { holdersNamed, type Named } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
+import {
+    addOnsAScheduledChangeEnds,
+    type AddOnEndingAt,
+} from './add-ons-a-scheduled-change-ends.js';
 import { runningAt, type Running } from './add-ons-running-at.js';
 import {
     addOnsABookingEnds,
@@ -231,7 +235,8 @@ function keptForTheirQuota(
  * Nothing is credited here: read ahead, for a preview or an offer, it is an
  * announcement, and nothing is charged now; read on the day, by the run that
  * makes the change, it names what that run ends, and the account credits a
- * period already charged from then.
+ * period already charged from then. Where that run comes late, an add-on booked
+ * since counts from its booking (`addOnsAScheduledChangeEnds`).
  */
 export async function addOnsOfAScheduledChange(
     ports: AddOnsOfAPlanChangePorts,
@@ -244,7 +249,7 @@ export async function addOnsOfAScheduledChange(
         { ...ports, charges: null },
         { ...change, chargeNet: 0 },
         {
-            endings: addOnsAChangeEnds(ports.standingNames, weighed),
+            endings: await addOnsAScheduledChangeEnds(ports, { ...change, running }),
             holderName: change.target.name,
             addOnsKeptForTheirQuota: keptForTheirQuota(
                 ports.standingNames,
@@ -427,7 +432,9 @@ function isChosen(addOn: Running | ChosenRunning): addOn is ChosenRunning {
 
 /** The ends a change or a booking decided, and how they are named and said. */
 interface DecidedEndings {
-    readonly endings: readonly AddOnEnding<Running, Named>[];
+    /** Each at the moment of the change, unless it says when. */
+    readonly endings: readonly (AddOnEnding<Running, Named> &
+        Partial<Pick<AddOnEndingAt, 'endsAt'>>)[];
     /** What the plan in `coveredBy` is called. */
     readonly holderName: string;
     readonly addOnsKeptForTheirQuota: AddOnKeptForItsQuotaView[];
@@ -468,7 +475,7 @@ async function creditedEndings(
         canBringForward(ports.bookings, booking) ? null : declaredEndOf(booking);
     const ending = decided.endings.map(({ addOn }) => addOn).filter((addOn) => !runsOnTo(addOn));
     const account = await accountOfEndings(ports, change, ending);
-    for (const { addOn, coverage } of decided.endings) {
+    for (const { addOn, coverage, endsAt = change.at } of decided.endings) {
         const bundleName = addOn.label;
         const coveredBy = holdersNamed(decided.holderName, coverage);
         const runsUntil = runsOnTo(addOn);
@@ -494,7 +501,7 @@ async function creditedEndings(
             subscriptionBundleId: addOn.subscriptionBundleId,
             bundleName,
             coveredBy,
-            endsAt: change.at,
+            endsAt,
             creditNet: credit.creditNet,
         });
         warnings.push(decided.endingHint(bundleName, coveredBy, credit));

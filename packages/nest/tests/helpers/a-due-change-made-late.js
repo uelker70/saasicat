@@ -1,9 +1,9 @@
 // A scheduled plan change made after its date, by the platform an application
 // starts: the renewal ran first, a run could not write the change, or the
-// tenant cancelled before any run came. That the account waits meanwhile and
-// holds the price shown from the date on, with the subscription, its add-on and
-// its contract beside it, is read from the rows, so these run over both shipped
-// adapters against PostgreSQL in theirs.
+// tenant cancelled or booked an add-on before any run came. That the account
+// waits meanwhile and holds the price shown from the date on, with the
+// subscription, its add-ons and its contract beside it, is read from the rows,
+// so these run over both shipped adapters against PostgreSQL in theirs.
 //
 // `installation` is what `a-trial-in-the-database.js` takes, on an empty
 // database.
@@ -19,6 +19,7 @@ import {
 import {
     TENANT,
     aTrialInTheDatabase,
+    bookingOf,
     charged,
     contractsOf,
     day,
@@ -27,9 +28,11 @@ import {
 } from './a-trial-in-the-database.js';
 import { PLANS } from './a-trial-to-convert.js';
 import { utc } from './charge-journal.js';
-import { ADD_ONS } from './covered-add-ons.js';
+import { ADD_ONS, addOn } from './covered-add-ons.js';
 
 const { calendar: CALENDAR } = ADD_ONS;
+/** 20 a month, and holds everything the calendar does. */
+const PLANNER = addOn('bv-planner', 'Planner', ['CALENDAR', 'PLAN'], 20);
 const { standard: STANDARD, business: BUSINESS } = PLANS;
 /** The end of the trial, from which BUSINESS is paid by the month. */
 const PAID_FROM = '2026-11-16';
@@ -40,6 +43,8 @@ const A_MONTH_LATER = '2027-01-16';
 const TWO_MONTHS_LATER = '2027-02-16';
 const MADE_ON = '2027-01-20';
 const CANCELLED_ON = '2026-12-20';
+const BOOKED_ON = '2026-12-20';
+const MADE_BEFORE_THE_MONTH_ENDS = '2027-01-05';
 
 const movedTo = (moment, columns) =>
     Object.fromEntries(columns.map((column) => [column, storedMoment(moment[column])]));
@@ -90,6 +95,7 @@ async function aChangeScheduled(t, installation) {
         subscription: { plan: BUSINESS.key, planVersionId: BUSINESS.id },
         addOns: [[CALENDAR]],
         makesScheduledChanges: true,
+        alsoSold: [PLANNER],
     });
     await world.convert();
     const at = (moment) => {
@@ -109,6 +115,10 @@ async function aChangeScheduled(t, installation) {
     return {
         ...world,
         cancelOn: (moment) => world.cancel(at(moment)),
+        bookOn: (moment, version) => {
+            at(moment);
+            return world.book(version);
+        },
         renewOn: (moment) => renewedAt(world, at(moment)),
         makeDueOn: (moment) => changes.materializeDuePlanChanges(at(moment)),
     };
@@ -211,4 +221,28 @@ export async function assertACancellationMakesTheDueChangeFirst(t, installation)
     assert.equal(day(subscription.canceledEffectiveAt), A_MONTH_LATER);
     assert.deepEqual(await world.makeDueOn(MADE_ON), { applied: 0 });
     await assertAccountHolds(world, [...PAID_ON_BUSINESS, ...FROM_THE_DATE]);
+}
+
+/**
+ * No run came by the 20th, and the tenant books Planner, which ends the calendar
+ * it holds then. The run made after leaves that end where it is, and credits
+ * nothing more: the calendar ran until Planner did.
+ */
+export async function assertAnAddOnBookedSinceCountsFromItsBooking(t, installation) {
+    const world = await aChangeScheduled(t, installation);
+    await world.renewOn(DUE_ON);
+    await world.bookOn(BOOKED_ON, PLANNER);
+
+    assert.deepEqual(await world.makeDueOn(MADE_BEFORE_THE_MONTH_ENDS), { applied: 1 });
+
+    const bookings = await world.rows('subscription_bundles', TENANT);
+    const calendar = bookings.find(({ id }) => id === bookingOf(CALENDAR));
+    assert.equal(day(calendar.canceledEffectiveAt), BOOKED_ON);
+    // 27 of 31 days: Planner at 20 for them, and the calendar's 10 back.
+    await assertAccountHolds(world, [
+        ...PAID_ON_BUSINESS,
+        ...FROM_THE_DATE,
+        month('bundle', 17.42, BOOKED_ON, A_MONTH_LATER),
+        month('bundle', -8.71, BOOKED_ON, A_MONTH_LATER),
+    ]);
 }

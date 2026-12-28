@@ -257,7 +257,10 @@ export interface ChangeOfAContract extends Pick<ContractTarget, 'plan' | 'planVe
     readonly boundAt: Date;
     /** The add-ons it ends, as its preview named them. */
     readonly addOnsEnding: readonly CoveredAddOn[];
-    /** When those end: the moment the change writes, which may be long before its contract begins. */
+    /**
+     * When those end that do not say themselves (`CoveredAddOn.endsAt`): the
+     * moment the change writes, which may be long before its contract begins.
+     */
     readonly addOnsEndAt: Date;
     /** The booking it moves onto another version of its add-on, which the contract reads it on; null where it moves none. */
     readonly addOnMoved: {

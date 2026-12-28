@@ -77,7 +77,7 @@ import {
 import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { BookingLock, SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './booking-lock.js';
-import { CoveredAddOnEndService } from './end-covered-add-ons.js';
+import { CoveredAddOnEndService, type CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
 import type { OfferedClass } from './offer-class-shown.js';
 import { quotaOverTargetBlockers } from './quota-over-target.js';
@@ -231,7 +231,7 @@ export class VersionSwitchService {
             );
             return { sub, offer, atTermEnd, contract: null };
         }
-        const { addOnsEnding } = offer;
+        const addOnsEnding = endingWithTheSwitch(offer);
         const contract = await composeTheContract(
             this.contractFreeze,
             tenantId,
@@ -298,7 +298,7 @@ export class VersionSwitchService {
             {
                 tenantId,
                 subscriptionId: sub.id ?? null,
-                addOns: offer.addOnsEnding,
+                addOns: endingWithTheSwitch(offer),
                 at: now,
                 by: { kind: 'version-switch', planKey: sub.plan },
                 recorded: sub.status !== 'TRIAL',
@@ -542,4 +542,13 @@ class SwitchNotClaimed extends ConflictException {
     constructor(readonly offer: VersionOfferTerms) {
         super(SUBSCRIPTION_CHANGED);
     }
+}
+
+/** The add-ons `offer` ends, without the instant it tells the page of each: they end with the switch. */
+function endingWithTheSwitch({ addOnsEnding }: VersionOfferTerms): readonly CoveredAddOn[] {
+    return addOnsEnding.map(({ subscriptionBundleId, bundleName, coveredBy }) => ({
+        subscriptionBundleId,
+        bundleName,
+        coveredBy,
+    }));
 }

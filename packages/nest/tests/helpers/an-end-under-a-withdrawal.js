@@ -6,17 +6,18 @@ import { DECEMBER, JANUARY } from './a-change-composed-ahead.js';
 const CONFIRMED = { by: 'web:admin@t1.example:tenant-self-service' };
 
 /**
- * `tenant`, told that `featureKey` is withdrawn from January: `endsIt()` ends the
- * subscription for it, or its first add-on where `endsAddOn`.
+ * `tenant`, told that `featureKey` is withdrawn from `from`, January unless
+ * named: `endsIt()` ends the subscription for it, or its first add-on where
+ * `endsAddOn`.
  */
-export function endsAtOnceUnder(tenant, { featureKey, endsAddOn = false }) {
+export function endsAtOnceUnder(tenant, { featureKey, endsAddOn = false, from = JANUARY }) {
     const { account, endsAtOnce } = tenant;
     const subscriptionBundleId = endsAddOn ? account.bookings[0].id : null;
     account.toldOfWithdrawal({
         id: 'fw-1',
         featureKey,
-        effectiveFrom: JANUARY,
-        announcedAt: DECEMBER,
+        effectiveFrom: from,
+        announcedAt: from < DECEMBER ? from : DECEMBER,
         liftedFrom: null,
         liftedAt: null,
     });

@@ -104,7 +104,8 @@ of it is free rather than producing a credit, and a cancellation is never refund
 kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
 another add-on comes to hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`,
-`SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it. SaaSiCat itself
+`SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it, or credited on
+one of its own where a change made late ends it as of an add-on booked since. SaaSiCat itself
 never initiates a refund.
 
 _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
@@ -113,6 +114,14 @@ _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
+          booked, and is credited once
+- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
+          booked, and is credited once
 - `packages/nest/tests/a-booking-ends-the-add-on-it-includes.test.js`
     - the route ends the add-ons the booking holds whole at the moment it starts
         - DMS ends, its end is recorded, the contract names it, and its rest is set off on one
@@ -122,6 +131,11 @@ _Tested by:_
         - ended with the subscription, the add-on owed at nothing: its 3.67, and the plan’s rest
           stays
         - ended by a change that holds it whole: taken back under the contract that credited it
+    - an add-on at 15 ended at once on the 16th, then from the 1st by a change made late
+        - April cancelled, the add-on owed at ${owed}: each credit gives back what its own days lose
+        - April cancelled between the two ends, the add-on owed at ${owed}, comes to the same
+        - cancelled again at less: each cancellation takes back its own part
+        - a take-back the operator says is not owed stays waived for both
 - `packages/nest/tests/a-contract-replaced-before-it-begins-prices-nothing.test.js`
     - a contract replaced before it began, contracts listed ${order}
         - two months are charged under the contract that replaced it, each line once
@@ -133,6 +147,14 @@ _Tested by:_
 - `packages/nest/tests/a-covered-add-on-is-credited-its-rest.test.js`
     - an add-on a change ends is credited its rest on the invoice of the change
         - day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)
+- `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
+    - Plus, which holds DMS, booked after the date of ${due}
+        - costs what it does on the day: made ${when}
+    - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
+    - DMS ended at once after the date of ${due}, which includes it
+        - is credited no more than it cost
+    - a period of DMS credited in part at the first of two ends
+        - gets the rest of what it cost at the second, and nothing from the runs after
 - `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
     - taking the offer ends the add-ons the version includes, at the moment it binds it
         - DMS ends, its end is recorded, the contract names it, and the invoice of the switch
@@ -3736,6 +3758,11 @@ _Tested by:_
         - ended with the subscription, the add-on owed at nothing: its 3.67, and the plan’s rest
           stays
         - ended by a change that holds it whole: taken back under the contract that credited it
+    - an add-on at 15 ended at once on the 16th, then from the 1st by a change made late
+        - April cancelled, the add-on owed at ${owed}: each credit gives back what its own days lose
+        - April cancelled between the two ends, the add-on owed at ${owed}, comes to the same
+        - cancelled again at less: each cancellation takes back its own part
+        - a take-back the operator says is not owed stays waived for both
     - what stands beside the month is left as it is
         - a month that began after the end, credited whole: all of it is taken back, April’s rest is
           not

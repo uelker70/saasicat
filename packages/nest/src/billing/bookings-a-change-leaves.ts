@@ -19,6 +19,9 @@ import { runsPast, type BookingToConvert } from './trial-conversion.js';
 /** A booking a contract is composed beside, and the version it is on. */
 export type BookingOnItsVersion = Pick<BookingToConvert, 'booking' | 'version' | 'movedBy'>;
 
+/** The bookings a change ends, by id, and when each does. */
+export type EndingBookings = ReadonlyMap<string, Date>;
+
 /** The bookings of a subscription once a change has ended those it ends. */
 export interface BookingsLeft {
     /** Those that ran past the moment the change takes effect: the contract carries a line for each. */
@@ -28,17 +31,17 @@ export interface BookingsLeft {
 }
 
 /**
- * `bookings` as a change that ends those `ending` names at `at` leaves them:
- * each of these ended as the change writes it, at that moment or when it began,
+ * `bookings` as a change that ends those `ending` names leaves them: each of
+ * these ended as the change writes it, at the moment named or when it began,
  * where that is later (`endOf`).
  */
 export function endedByTheChange(
     bookings: readonly SubscriptionBundleRecord[],
-    ending: ReadonlySet<string>,
-    at: Date,
+    ending: EndingBookings,
 ): SubscriptionBundleRecord[] {
     return bookings.map((booking) => {
-        if (!ending.has(booking.id)) return booking;
+        const at = ending.get(booking.id);
+        if (!at) return booking;
         const endedAt = endOf(booking, at);
         return { ...booking, canceledAt: endedAt, canceledEffectiveAt: endedAt };
     });
@@ -65,18 +68,21 @@ export interface MomentsOfAChange {
 
 /**
  * Which of `bookings` the contract of a change names, less those the change
- * itself ends (`ending`), and which it grants. One the change ends may have
- * begun after the change took effect, and so ended past that moment too; it is
- * still not agreed to beside a plan that includes it.
+ * itself ends as it takes effect (`ending`), and which it grants. One the change
+ * ends may have begun after the change took effect, and so ended past that moment
+ * too; it is still not agreed to beside a plan that includes it. One that ran on
+ * until an add-on booked since came to hold it is owed for those days, and named.
  */
 export function bookingsLeft(
     bookings: readonly BookingOnItsVersion[],
-    ending: ReadonlySet<string>,
+    ending: EndingBookings,
     { takesEffectAt, contractFrom }: MomentsOfAChange,
 ): BookingsLeft {
     const running = (at: Date) => bookings.filter(({ booking }) => runsPast(booking, at));
     return {
-        billed: running(takesEffectAt).filter(({ booking }) => !ending.has(booking.id)),
+        billed: running(takesEffectAt).filter(
+            ({ booking }) => !ending.has(booking.id) || runsPast(booking, booking.startedAt),
+        ),
         granted: running(contractFrom),
     };
 }

@@ -13,6 +13,7 @@ import { drizzlePersistence } from '../../dist/index.js';
 import {
     assertACancellationMakesTheDueChangeFirst,
     assertARunThatFailedIsMadeUpFor,
+    assertAnAddOnBookedSinceCountsFromItsBooking,
     assertTheRenewalMayComeFirst,
 } from '../../../nest/tests/helpers/a-due-change-made-late.js';
 import {
@@ -43,6 +44,11 @@ describe('a scheduled plan change made after its date, against PostgreSQL', () =
     // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
     test('no run yet, and the tenant cancels: the change is made first, and the end is that of its month', (t) =>
         assertACancellationMakesTheDueChangeFirst(t, installation));
+
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
+    // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
+    test('no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is booked, and is credited once', (t) =>
+        assertAnAddOnBookedSinceCountsFromItsBooking(t, installation));
 
     // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
     test('a retirement’s move that was due the day before: the run makes both, and each is charged from its date', (t) =>

@@ -56,6 +56,7 @@ import {
     movedByTheChange,
     type BookingOnItsVersion,
     type BookingsLeft,
+    type EndingBookings,
     type MomentsOfAChange,
 } from './bookings-a-change-leaves.js';
 import {
@@ -207,9 +208,9 @@ function billedOnly({ billed, granted }: BookingsLeft): string[] {
 interface ChangeAsLeft
     extends
         Pick<MomentsOfAChange, 'takesEffectAt'>,
-        Pick<ChangeOfAContract, 'addOnsEndAt' | 'addOnMoved' | 'terms' | 'onlyAsSuccessor'> {
-    /** The bookings it ends, by id. */
-    readonly ending: ReadonlySet<string>;
+        Pick<ChangeOfAContract, 'addOnMoved' | 'terms' | 'onlyAsSuccessor'> {
+    /** The bookings it ends, and when. */
+    readonly ending: EndingBookings;
     /** Those of them the contract has a line for, with what holds each now. */
     readonly named: readonly CoveredAddOn[];
 }
@@ -349,10 +350,9 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         if (!target.startsAgain) {
             const { effectiveFrom } = intended;
             const { next } = await this.composeAsLeft(tenantId, version, intended, {
-                ending: new Set(terms?.endsAddOns ?? []),
+                ending: new Map((terms?.endsAddOns ?? []).map((id) => [id, effectiveFrom])),
                 named: [],
                 takesEffectAt: effectiveFrom,
-                addOnsEndAt: effectiveFrom,
                 addOnMoved: null,
                 terms: null,
                 onlyAsSuccessor: false,
@@ -410,7 +410,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertBillingCycle(intended.cycle, `The contract for tenant ${tenantId}`);
         const version = await this.versionAChangeBinds(tenantId, change);
         if (!version) return null;
-        const ending = new Set(change.addOnsEnding.map((one) => one.subscriptionBundleId));
+        const ending = new Map(
+            change.addOnsEnding.map(({ subscriptionBundleId, endsAt = change.addOnsEndAt }) => [
+                subscriptionBundleId,
+                endsAt,
+            ]),
+        );
         // Read before the contract is composed: a code redeemed while it is
         // then differs under the lock, whether or not the contract names it.
         const redemption = await this.redemptionOf(tenantId);
@@ -419,7 +424,6 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ending,
                 named: change.addOnsEnding,
                 takesEffectAt: change.boundAt,
-                addOnsEndAt: change.addOnsEndAt,
                 addOnMoved: change.addOnMoved,
                 terms: change.terms,
                 onlyAsSuccessor: change.onlyAsSuccessor,
@@ -554,7 +558,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * The contract of a subscription on `version` as `intended`, with its
      * bookings as a change that takes effect at `takesEffectAt` leaves them:
      * the one `addOnMoved` names on its new version, and those `ending` names
-     * ended at `addOnsEndAt`. An end has a line where `named` says what holds
+     * ended when it says. An end has a line where `named` says what holds
      * the add-on now; one that is not named has none, which changes nothing the
      * contract is refused for.
      */
@@ -562,15 +566,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         tenantId: string,
         version: PlanVersionRow,
         intended: IntendedContract,
-        {
-            ending,
-            named,
-            takesEffectAt,
-            addOnsEndAt,
-            addOnMoved,
-            terms,
-            onlyAsSuccessor,
-        }: ChangeAsLeft,
+        { ending, named, takesEffectAt, addOnMoved, terms, onlyAsSuccessor }: ChangeAsLeft,
     ): Promise<Omit<ContractOfAChange, 'redemption'>> {
         const { effectiveFrom } = intended;
         const previous = await this.contracts.findActiveByTenantId(tenantId, effectiveFrom);
@@ -587,11 +583,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 const read = await this.bookingsOf(tenantId);
                 const booked = read && {
                     ...read,
-                    bookings: endedByTheChange(
-                        movedByTheChange(read.bookings, addOnMoved),
-                        ending,
-                        addOnsEndAt,
-                    ),
+                    bookings: endedByTheChange(movedByTheChange(read.bookings, addOnMoved), ending),
                 };
                 const left =
                     booked && (await this.bookingsLeftOf(booked.bookings, ending, moments));
@@ -944,7 +936,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     /** Those of `bookings` the contract of a change that ends `ending` names and grants, on their versions. */
     private async bookingsLeftOf(
         bookings: readonly SubscriptionBundleRecord[],
-        ending: ReadonlySet<string>,
+        ending: EndingBookings,
         moments: MomentsOfAChange,
     ): Promise<BookingsLeft> {
         const running = bookings.filter((booking) => runsPast(booking, moments.takesEffectAt));

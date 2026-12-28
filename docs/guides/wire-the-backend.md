@@ -2009,6 +2009,13 @@ period from that day was charged before the change was made:
   date. The journal charges an add-on's period without waiting for the move, so DMS's February is
   usually charged before the move runs; it is credited beside the plan's February: 55.00 less
   15.00, so 40.00, on one invoice.
+- **The same change or move made late, after the tenant booked another add-on.** The one booked
+  counts from its booking. Standard at 49 with DMS at 15, moved on 1 December onto a version at 52
+  without DMS; on 15 December the tenant books Plus at 25, which includes DMS, and the run comes on
+  the 16th. DMS ends on the 15th, as it would have had the run come on time, and is credited 8.23
+  for its last 17 of 31 days, once: December costs 72.48. The contract of a scheduled change made
+  so late keeps a line for DMS, which its first 14 days are charged under, and its totals count it:
+  92, though a month costs 77 from January on.
 - **An offer of Standard with Premium, which includes DMS, concluded in a trial with DMS and a
   Calendar add-on at 10 a month running.** The contract names the offer's lines and Calendar at
   10.00 beside them, and its totals count Calendar, so Calendar is charged from the contract on.

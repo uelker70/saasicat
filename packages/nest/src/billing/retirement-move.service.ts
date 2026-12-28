@@ -43,11 +43,14 @@
 // An add-on the replacement includes whole, with the add-ons that stay, ends
 // with the move (`SC-SUB-061`) — on the date, not when the run comes: from the
 // date the replacement grants its features, so nothing of it is owed from
-// then. Its end is recorded before the booking ends, the contract names it,
-// and the journal credits a period of it already charged from the date whole
-// on the invoice of the move. Which add-ons end is decided at the run, from
-// those running at the date; what the notice said is an announcement. A tenant
-// that fails is named in the log, and the run goes on.
+// then. An add-on booked since the date counts from its booking, and what only
+// it holds ends then (`addOnsAScheduledChangeEnds`). An end is written with its
+// record, the contract names it, and the journal credits what is left from then
+// of a period already charged: on the invoice of the move for an end on the
+// date, on one of its own, dated that day, for a later end. Which add-ons end is
+// decided at the run, from those running at the date and those booked since;
+// what the notice said is an announcement. A tenant that fails is named in the
+// log, and the run goes on.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
