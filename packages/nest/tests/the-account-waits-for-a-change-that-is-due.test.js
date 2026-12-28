@@ -99,7 +99,7 @@ describe('what the account charges while a scheduled change is due', () => {
         const said = logOf(account);
         await account.charge(DATE);
         assert.equal(said.length, 1);
-        assert.match(said[0], /tenant t1 waits for the change scheduled for 2026-12-01T00:00:00/);
+        assert.match(said[0], /tenant t1 waits for the change of its plan of 2026-12-01T00:00:00/);
     });
 
     for (const [what, sets] of [

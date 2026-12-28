@@ -24,15 +24,7 @@ import {
 const LANGUAGES = ['de', 'en'];
 const REASONS = [...RECORDED_CHANGE_FAILURES, 'not-recorded', 'log-not-read', 'no-run'];
 const KINDS = ['scheduled-change', 'retirement-move'];
-const CHARGING = [
-    'nothing',
-    'not-the-plan',
-    'old-price',
-    'never',
-    'no-contract',
-    'never-charged',
-    null,
-];
+const CHARGING = ['nothing', 'old-price', 'never', 'no-contract', 'never-charged', null];
 const SINCE = '2026-07-01T00:00:00.000Z';
 const TRIED = '2026-07-03T06:00:00.000Z';
 
@@ -264,8 +256,8 @@ describe('a contract that was refused', () => {
         };
         for (const language of LANGUAGES) {
             for (const [charging, subscriptionEnded, helps] of [
-                ['not-the-plan', false, [CHOOSING_AGAIN[language]]],
-                ['not-the-plan', true, [ONCE_ENDED[language]]],
+                ['nothing', false, [CHOOSING_AGAIN[language]]],
+                ['nothing', true, [ONCE_ENDED[language]]],
                 ['never', true, []],
             ]) {
                 const wording = worded(language, {
@@ -364,12 +356,12 @@ describe('nothing is said twice, and nothing that is not known', () => {
 
     test('a move that failed after the subscription ended names its reason and is charged once made: a run still makes it', () => {
         for (const [language, once, never] of [
-            ['de', /Sobald die Umstellung ausgeführt ist/, /nicht mehr ausgeführt/],
-            ['en', /Once the move is made/i, /will not be made any more/],
+            ['de', /Sobald der Wechsel ausgeführt ist/, /nicht mehr ausgeführt/],
+            ['en', /Once the change is made/i, /will not be made any more/],
         ]) {
             const wording = worded(language, {
                 kind: 'retirement-move',
-                charging: 'not-the-plan',
+                charging: 'nothing',
                 subscriptionEnded: true,
                 reasons: [recorded('no-party')],
             });

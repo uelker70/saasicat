@@ -167,6 +167,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     bundlePreviewProratedNow: string;
     bundlePreviewProrationDays: string;
     bundlePreviewNextPeriod: string;
+    /**
+     * An add-on booked while the plan version is being retired: from
+     * `{planDate}` the subscription continues on `{plan}`, version `{version}`,
+     * and `{bundleName}` costs `{price}` from `{date}`.
+     */
+    bundlePreviewPriceAtRetirement: string;
     bundlePreviewTrialNote: string;
     /** Where no prorated amount is due today, whatever the reason. */
     bundlePreviewNoPrice: string;
@@ -238,6 +244,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /** `{date}` is the last day a cancellation needs no notice. */
     versionRetiredCancel: string;
     versionRetiredNoAction: string;
+    /**
+     * An add-on that costs another amount beside the replacement: `{bundleName}`
+     * costs `{held}` until then, and `{price}` from `{date}`, the first day of
+     * its first period at that price.
+     */
+    versionRetiredAddOnPrice: string;
     /** The free switch to the replacement, before the date. */
     versionRetiredSwitch: string;
     /** `{version}` is the replacement's version. */
@@ -922,6 +934,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     bundlePreviewProratedNow: 'Heute anteilig fällig',
     bundlePreviewProrationDays: 'Tage',
     bundlePreviewNextPeriod: 'Regulär ab dem nächsten Abrechnungszeitraum',
+    bundlePreviewPriceAtRetirement:
+        'Ab dem {planDate} läuft Ihr Abonnement auf {plan} (Version {version}) weiter. {bundleName} kostet dann ab dem {date} {price}.',
     bundlePreviewTrialNote:
         'Während der Testphase fällt nichts an. Die Abrechnung beginnt mit dem ersten bezahlten Zeitraum.',
     bundlePreviewNoPrice: 'Heute wird nichts berechnet.',
@@ -990,6 +1004,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Bis einschließlich {date} können Sie ohne Kündigungsfrist zum Ende Ihres laufenden Abrechnungszeitraums kündigen.',
     versionRetiredNoAction:
         'Wenn Sie nichts tun, läuft Ihr Abonnement ab dann auf der neuen Version weiter.',
+    versionRetiredAddOnPrice:
+        'Ihr Zusatzpaket {bundleName} kostet bis dahin weiter {held}, ab dem {date} {price}.',
     versionRetiredSwitch: 'Jetzt wechseln',
     versionRetiredSwitchTitle: 'Jetzt zu Version {version} wechseln?',
     versionRetiredSwitchHeld:
@@ -1446,6 +1462,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     bundlePreviewProratedNow: 'Prorated amount due today',
     bundlePreviewProrationDays: 'days',
     bundlePreviewNextPeriod: 'Regular price from the next period',
+    bundlePreviewPriceAtRetirement:
+        'From {planDate} your subscription continues on {plan} (version {version}). {bundleName} then costs {price} from {date}.',
     bundlePreviewTrialNote:
         'Nothing is charged during the trial — billing starts with the first paid period.',
     bundlePreviewNoPrice: 'Nothing is charged today.',
@@ -1514,6 +1532,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'Up to and including {date}, you may cancel without notice, for the end of your current period.',
     versionRetiredNoAction:
         'If you do nothing, your subscription continues on the new version from then on.',
+    versionRetiredAddOnPrice:
+        'Your add-on {bundleName} keeps costing {held} until then, and {price} from {date}.',
     versionRetiredSwitch: 'Switch now',
     versionRetiredSwitchTitle: 'Switch to version {version} now?',
     versionRetiredSwitchHeld:

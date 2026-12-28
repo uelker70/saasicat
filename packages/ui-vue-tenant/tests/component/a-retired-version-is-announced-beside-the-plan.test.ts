@@ -66,6 +66,7 @@ const RETIREMENT: VersionRetiredNotice = {
     lastDayToCancel: '2027-01-31',
     addOnsEnding: [],
     addOnsOverlapping: [],
+    addOnsRepriced: [],
 };
 
 function aSubscription(
@@ -237,6 +238,66 @@ describe('a retired version, beside the plan', () => {
         expect(document.body.querySelector('.sp-dialog__panel')?.textContent).toContain(
             'Weil Version 1 Ihres Pakets eingestellt wird, gilt bis einschließlich 2027-01-31 keine Kündigungsfrist.',
         );
+    });
+});
+
+// @requirement SC-SUB-062 — A retirement names what each add-on costs from its date
+describe('what each add-on costs from the date, on the card', () => {
+    const repriced = (
+        bundleName: string,
+        fields: Partial<VersionRetiredNotice['addOnsRepriced'][number]>,
+    ): VersionRetiredNotice['addOnsRepriced'][number] => ({
+        subscriptionBundleId: `sb-${bundleName}`,
+        bundleName,
+        billingCycle: 'MONTHLY',
+        heldNet: 5,
+        priceNet: 3,
+        fromDay: '2027-02-01',
+        ...fields,
+    });
+    const REPRICED = {
+        ...RETIREMENT,
+        addOnsRepriced: [
+            repriced('Lager', {}),
+            repriced('Archiv', {
+                billingCycle: 'YEARLY',
+                heldNet: 50,
+                priceNet: 120,
+                fromDay: '2027-02-16',
+            }),
+        ],
+    };
+    const said = () =>
+        [...(card()?.querySelectorAll('.sp-version-retired__add-on-price') ?? [])].map((line) =>
+            line.textContent?.trim(),
+        );
+
+    test('is said for each add-on, dearer and cheaper, in its own rhythm and from its own day', async () => {
+        await aSection(REPRICED);
+
+        expect(said()).toEqual([
+            'Ihr Zusatzpaket Lager kostet bis dahin weiter € 5.00 netto/Monat, ab dem 2027-02-01 € 3.00 netto/Monat.',
+            'Ihr Zusatzpaket Archiv kostet bis dahin weiter € 50.00 netto/Jahr, ab dem 2027-02-16 € 120.00 netto/Jahr.',
+        ]);
+    });
+
+    test('is said in English', async () => {
+        await aSection(REPRICED, null, DEFAULT_I18N_EN);
+
+        expect(said()[0]).toBe(
+            'Your add-on Lager keeps costing € 5.00 net/month until then, and € 3.00 net/month from 2027-02-01.',
+        );
+    });
+
+    test('is not said where no add-on costs another amount, nor by a server that does not state it', async () => {
+        await aSection(RETIREMENT);
+        expect(said()).toEqual([]);
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+
+        olderServer = true;
+        await aSection(REPRICED);
+        expect(card()?.textContent).toContain('Version 1 Ihres Pakets wird eingestellt');
+        expect(said()).toEqual([]);
     });
 });
 

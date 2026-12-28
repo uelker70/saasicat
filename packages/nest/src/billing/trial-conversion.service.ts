@@ -103,7 +103,11 @@ export interface TrialConverted {
      */
     readonly period: { readonly start: Date; readonly end: Date } | null;
     readonly contract: ContractOfAConvertedTrial;
-    /** What this call charged; empty where the installation keeps no journal. */
+    /**
+     * What this call charged; empty where the installation keeps no journal, and
+     * where the plan's version is replaced from the day the trial ended and that
+     * move is still to come, which then charges it (`SC-PRIC-154`).
+     */
     readonly charges: readonly SubscriberChargeRecord[];
     /** The add-ons this call ended. */
     readonly addOnsEnded: readonly AddOnEndedByAConversion[];

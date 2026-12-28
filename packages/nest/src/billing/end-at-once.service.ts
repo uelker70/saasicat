@@ -393,7 +393,8 @@ export class EndAtOnceService {
      * Whether what was due on `subscription` at `now` was made before the end
      * asked for: the change of plan, not where the subscription ends at the very
      * moment of it, which settles it, and the move of a retirement. The end of
-     * an add-on alone leaves the subscription running and the move to its run.
+     * an add-on alone settles no change, so the move does not come ahead of one
+     * due before it, as in the run.
      */
     private async madeWhatWasDue(
         tenantId: string,
@@ -401,15 +402,15 @@ export class EndAtOnceService {
         booking: SubscriptionBundleRecord | null,
         now: Date,
     ): Promise<boolean> {
-        if (booking) {
-            return (await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now)) ?? false;
-        }
-        const endsAtItsDate = subscription.pendingEffectiveAt?.getTime() === now.getTime();
+        const endsAtItsDate =
+            !booking && subscription.pendingEffectiveAt?.getTime() === now.getTime();
         const makers = {
             dueChanges: endsAtItsDate ? null : this.dueChanges,
             dueMoves: this.dueMoves,
         };
-        return makesWhatWasDue(makers, tenantId, subscription, now);
+        return makesWhatWasDue(makers, tenantId, subscription, now, {
+            aheadOfItsChange: !booking,
+        });
     }
 
     /**

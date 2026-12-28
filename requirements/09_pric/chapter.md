@@ -116,12 +116,12 @@ _Tested by:_
 
 - `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
     - a scheduled plan change made after its date, against PostgreSQL
-        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
-          booked, and is credited once
+        - no run yet, and the tenant books an add-on that holds theirs: the change is made first,
+          and theirs is credited once
 - `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
     - a scheduled plan change made after its date, against PostgreSQL
-        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
-          booked, and is credited once
+        - no run yet, and the tenant books an add-on that holds theirs: the change is made first,
+          and theirs is credited once
 - `packages/nest/tests/a-booking-ends-the-add-on-it-includes.test.js`
     - the route ends the add-ons the booking holds whole at the moment it starts
         - DMS ends, its end is recorded, the contract names it, and its rest is set off on one
@@ -152,7 +152,7 @@ _Tested by:_
         - costs what it does on the day: made ${when}
     - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
     - DMS ended at once after the date of ${due}, which includes it
-        - is credited no more than it cost
+        - ended with the move, which is made first, and costs nothing from then
     - a period of DMS credited in part at the first of two ends
         - gets the rest of what it cost at the second, and nothing from the runs after
 - `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
@@ -170,6 +170,10 @@ _Tested by:_
         - on its last day nothing is left, and the new period costs its price
         - a rest worth more than the new period makes it free, and nothing is paid out
         - a rest worth exactly the new period costs nothing and is not free
+- `packages/nest/tests/what-an-add-on-costs-from-a-retirements-date.test.js`
+    - Warehouse ended at once on 5 January while the move is due
+        - the move is made first, and what is shown then is credited
+        - a move that cannot be made leaves the month uncharged: nothing is shown, nor credited
 
 <!-- END proof -->
 
@@ -1297,7 +1301,10 @@ day it is paid to, as after a renewal on time. A change that charged such a peri
 refused leaves it charged, and a tenant who cancels leaves at its end and no earlier. So it is
 where a cancellation was declared in the gap: every period up to the day it takes effect is
 charged (`SC-CANC-044`). A price a later contract states applies to the periods that start under
-it, and never to one already charged. Nothing is charged for the time between an end and a return.
+it, and never to one already charged. The contract of a scheduled change or of a retirement's move
+that is made late prices the periods from the date the subscriber was told; they wait for it
+uncharged (`SC-PRIC-147`, `SC-PRIC-154`). Nothing is charged for the time between an end and a
+return.
 
 Where it stops: a period the renewal job skipped stays uncharged
 
@@ -1360,7 +1367,7 @@ _Tested by:_
     - what ends at once in between, as at any other time
         - one the operator ends under a withdrawal: that moment, and December stays uncharged
 - `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
-    - the move comes after months of an add-on were charged at its price beside the plan retired
+    - months of an add-on begin between the date and the move
         - ${what} (the move ${when})
 - `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
     - a change into a longer rhythm once the period is over
@@ -6838,6 +6845,76 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a retirement writes
         - marks its plan line with the retirement, and adds nothing to the move
+
+<!-- END proof -->
+
+### SC-PRIC-154 — From a retirement's date an add-on costs what it costs beside the replacement
+
+🟢 💰 An add-on that runs on beside the replacement is charged at its price beside it for every period
+that starts on or after the date the subscriber was told, whether the application renews the period
+before the move or after it, and however late the move is made. While the move is due and not made,
+the account charges nothing from its date on, the add-ons included, as it does for a scheduled
+change (`SC-PRIC-147`); the move then charges each period since the date once. So it is with a trial
+that ends on that date and is converted before the move: its first periods are charged with the move,
+the add-ons at what they cost beside the replacement. With the plan at 49
+replaced by one at 99 on 1 December, and an add-on at 5 beside the first and 3 beside the second,
+November costs 54 and every month from December 102.
+
+Where it stops:
+
+- a period of the add-on that began before the date keeps its price to its end, and nothing of it is
+  prorated;
+- an add-on booked between the date and a late move costs for its first period what the tenant was
+  shown;
+- an add-on that moves to a newer version between the date and a late move is charged at its price
+  beside the version retired for each period from that date until it moved;
+- a move that fails at every run leaves the tenant uncharged, add-ons included, until somebody
+  removes the cause;
+- a change made at once brings the account up to that moment and waits for nothing.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a retirement’s move on its date, against PostgreSQL
+        - two renewals before the run: an add-on costs what it costs beside the replacement
+        - the account charged at the moment of the run: each month once, and at that price
+        - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
+          date
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a retirement’s move on its date, against PostgreSQL
+        - two renewals before the run: an add-on costs what it costs beside the replacement
+        - the account charged at the moment of the run: each month once, and at that price
+        - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
+          date
+- `packages/nest/tests/what-an-add-on-costs-from-a-retirements-date.test.js`
+    - from the date the tenant was told, whenever the move is made
+        - ${what}: ${late.join(' / ')}, moved ${when}
+        - what BUSINESS includes is not charged from the date, so nothing of it is given back
+    - an add-on booked or ended between the date and the move
+        - costs what the booking showed first, and 3 from January: moved ${when}
+        - cancelled for the end of December, it costs 3 that month: moved ${when}
+    - what comes due beside the move
+        - Scan retired on the same day costs 18 beside BUSINESS from then: ${order}
+        - from the year into the month on the same day, ${what}: both made ${when}
+    - while the move fails at every run
+        - nothing is charged from the date, and each period once it is made
+        - the add-ons are charged before their tenant is erased, which nothing is left to wait for
+        - where nothing makes a retirement’s moves, the add-ons wait for none
+    - a trial that ends on the date
+        - is charged the same, ${agreed}, converted ${order}
+        - the conversion answers nothing charged while the move is still to come
+    - an add-on that ends beside another while the move is due
+        - a booking has the move to ${to} made first, and credits the rest when asked again
+        - a booking is not held up by a move to ${to} that cannot be made, which credits it later
+        - an end undone costs the same with the move to ${to} made ${when}
+        - one that ends no other is made at once, and leaves the move to its run
+    - what a move left to a change that is never made is written when the tenant acts
+        - each month is charged once and at its price: moved ${moved}, choosing ${chosen} on
+          ${on.slice(0, 10)}
 
 <!-- END proof -->
 

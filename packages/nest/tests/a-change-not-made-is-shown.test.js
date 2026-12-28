@@ -62,7 +62,7 @@ const isInForce = ({ from, until, status }, at) =>
 
 /**
  * What the operator is told of `sub`. `notices` are the retirements it was told
- * of, `contracts` those of the tenant, `attempts` what the audit log holds —
+ * of, `contracts` those of the tenant, `bookings` its add-ons, `attempts` what the audit log holds —
  * `[action, changes, moment, tenant]` — and `log: null`, `run: false`,
  * `journal: false` and `store: false` an installation without the port, the run,
  * the account or a store of contracts. `reads` is told each read of a contract.
@@ -79,6 +79,7 @@ async function asked(
         journal = true,
         freeze = true,
         store = true,
+        bookings = [],
         reads = [],
         record,
     } = {},
@@ -111,6 +112,7 @@ async function asked(
               }
             : undefined,
         log ?? undefined,
+        { listBySubscription: async () => bookings },
     );
     return service.ofTenant('t1', now);
 }
@@ -512,7 +514,7 @@ describe('what the runs write is what the page reads', () => {
 
         const shown = await asked(sub, FIVE_MINUTES_ON, { log, notices: [noticeFor('t1')] });
 
-        assert.deepEqual(said(shown), [['retirement-move', 'not-the-plan', ['no-party']]]);
+        assert.deepEqual(said(shown), [['retirement-move', 'nothing', ['no-party']]]);
     });
 });
 
@@ -746,16 +748,16 @@ describe('the move of a retirement that is due and not made', () => {
             ...given,
         });
 
-    test('is shown with its reason, and says that the plan is not charged', async () => {
+    test('is shown with its reason, and says that nothing is charged', async () => {
         const shown = await asked(waiting(), FIVE_MINUTES_ON, theMove());
 
         assert.deepEqual(said(shown), [
-            ['retirement-move', 'not-the-plan', ['replacement-not-bookable']],
+            ['retirement-move', 'nothing', ['replacement-not-bookable']],
         ]);
         assert.equal(shown[0].since, DATE.toISOString());
     });
 
-    test('the account says the same: the plan waits, the add-on is charged', async () => {
+    test('the account says the same: from its day on neither the plan nor the add-on is charged', async () => {
         const account = anAccount({
             subscription: { currentPeriodStart: DATE, currentPeriodEnd: utc('2026-08-01') },
         });
@@ -787,10 +789,8 @@ describe('the move of a retirement that is due and not made', () => {
         const charged = await account.service.recordDueCharges('t1', TWO_DAYS_ON);
 
         assert.deepEqual(
-            charged
-                .filter(({ periodStart }) => periodStart >= DATE)
-                .map(({ source }) => source.kind ?? source),
-            ['bundle'],
+            charged.filter(({ periodStart }) => periodStart >= DATE),
+            [],
         );
     });
 
@@ -919,6 +919,14 @@ describe('the move of a retirement that is due and not made', () => {
         currentPeriodStart: utc('2026-05-01'),
         currentPeriodEnd: until,
     });
+    /** An add-on booked by the month, in its period from `from`. */
+    const bookedFor = (from) => ({
+        id: 'booking-1',
+        currentPeriodStart: from,
+        currentPeriodEnd: later(from, 31 * DAY),
+        canceledAt: null,
+        canceledEffectiveAt: null,
+    });
     for (const { what, given, now = TWO_DAYS_ON, contracts, options, expected } of [
         { what: 'in a trial', given: { status: 'TRIAL' }, expected: [null] },
         { what: 'without an account', options: { journal: false }, expected: [null] },
@@ -927,24 +935,46 @@ describe('the move of a retirement that is due and not made', () => {
             given: paidAcross(utc('2027-05-01')),
             expected: [null],
         },
+        ...Object.entries({
+            'whose period began before and runs on': [bookedFor(utc('2026-06-15')), null],
+            'whose month begins on its day': [bookedFor(DATE), 'nothing'],
+            'whose month ends as it is asked': [
+                { ...bookedFor(utc('2026-06-15')), currentPeriodEnd: TWO_DAYS_ON },
+                'nothing',
+            ],
+            'that ended before its day': [
+                {
+                    ...bookedFor(utc('2026-06-15')),
+                    currentPeriodEnd: later(DATE, -DAY),
+                    canceledAt: utc('2026-06-20'),
+                    canceledEffectiveAt: later(DATE, -DAY),
+                },
+                null,
+            ],
+        }).map(([which, [booking, charging]]) => ({
+            what: `within a year already paid, beside an add-on ${which}`,
+            given: paidAcross(utc('2027-05-01')),
+            options: { bookings: [booking] },
+            expected: [charging],
+        })),
         {
             what: 'as the period paid ends',
             given: paidAcross(TWO_DAYS_ON),
-            expected: ['not-the-plan'],
+            expected: ['nothing'],
         },
         { what: 'while it runs without a contract', contracts: [], expected: ['no-contract'] },
         {
             what: 'once it ended while its contract is still open',
             given: ended,
             now: AFTER_THE_END,
-            expected: ['not-the-plan'],
+            expected: ['nothing'],
         },
         {
             what: 'once it ended with its contract, up to which a run still charges it',
             given: ended,
             now: AFTER_THE_END,
             contracts: [contractUntil(ENDED_AT)],
-            expected: ['not-the-plan'],
+            expected: ['nothing'],
         },
         {
             what: 'once it ended with its contract, paid to the end',
@@ -958,7 +988,7 @@ describe('the move of a retirement that is due and not made', () => {
             given: { ...ended, ...paidAcross(later(ENDED_AT, -1)) },
             now: AFTER_THE_END,
             contracts: [contractUntil(ENDED_AT)],
-            expected: ['not-the-plan'],
+            expected: ['nothing'],
         },
         {
             what: 'once it was ended at once, so no run makes it any more',
@@ -1097,7 +1127,7 @@ describe('a move and a scheduled change that are both due', () => {
             },
             now: utc('2026-08-04'),
             expected: [
-                ['retirement-move', 'not-the-plan', ['not-recorded']],
+                ['retirement-move', 'nothing', ['not-recorded']],
                 ['scheduled-change', null, ['no-run']],
             ],
         },

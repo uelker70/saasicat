@@ -8,10 +8,10 @@
 // next. Before a scheduled change of that date or a later one is made, and
 // before a tenant changes the plan or takes a version offered, the subscription
 // is moved first, on its own (`makeDueMoveOf`). What the subscription pays for
-// the time between the date and the move is the replacement's price all the
-// same: the charge journal does not price a period from the retired version's
-// line once the date has come, and waits for the contract the move writes
-// (`SC-PRIC-062`).
+// the time between the date and the move is all the same what it was told, the
+// plan (`SC-PRIC-062`) and the add-ons beside it (`SC-PRIC-154`): the account
+// charges nothing from the date on until the move is made, whose contract
+// begins on the date, or says that it prices from there.
 //
 // A change the subscriber scheduled for a day before the date comes before the
 // move as well, one of the rhythm alone included, which leaves the subscription
@@ -51,12 +51,13 @@
 // something else in its place and stays on the replacement, what was left is
 // weighed beside that, from the moment they chose
 // (`weighWhatWasLeftToAChange`); another change they scheduled instead weighs
-// it as it is made. An end is written with its record, the contract names it,
-// and the journal credits what is left from then of a period already charged:
-// on the invoice of the move for an end on the date, on one of its own, dated
-// that day, for a later end. Which add-ons end is decided at the run, from
-// those running at the date and those booked since; what the notice said is an
-// announcement. A tenant that fails is named in the log, and the run goes on.
+// it as it is made. An end is written with its record, and the contract names
+// it. No period of such an add-on that would begin on the date is charged, and
+// the journal credits what is left of one charged before: on the invoice of the
+// move for an end on the date, on one of its own, dated that day, for a later
+// end. Which add-ons end is decided at the run, from those running at the date
+// and those booked since; what the notice said is an announcement. A tenant
+// that fails is named in the log, and the run goes on.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -94,9 +95,7 @@ import {
     countingOnFrom,
     failureToldApart,
     hasContractToSucceed,
-    lastMomentRunning,
     lateContractBeginsAt,
-    momentAfter,
     whyNotConcluded,
     type DueChangeFirst,
     type NotConcluded,
@@ -273,12 +272,12 @@ export class RetirementMoveService {
      * request at the same moment —, so `read` no longer stands and has to be
      * read again.
      *
-     * The period from that date waits for the contract the move writes. Once
-     * the subscription is off the version retired no run moves it, and nothing
-     * would charge that period any more. A trial is charged nothing, and waits
-     * for the run. Without a contract in force no period waits, and no run
-     * makes the move until one is: that is `none-due`, or whoever waits for
-     * the move would wait for good.
+     * The periods from that date, of the plan and of the add-ons, wait for the
+     * contract the move writes. Once the subscription is off the version retired
+     * no run moves it, and nothing would charge those of the plan any more. A
+     * trial is charged nothing, and waits for the run. Without a contract in
+     * force no period waits, and no run makes the move until one is: that is
+     * `none-due`, or whoever waits for the move would wait for good.
      *
      * `clock` is the time it is by then, where the caller has worked since
      * `now`: a contract concluded meanwhile is the one the move succeeds.
@@ -611,7 +610,10 @@ export class RetirementMoveService {
 
     /**
      * What the move of `notice` ends from `at` on, before `until`, and the
-     * contract it ends in, each as `decide` answers it.
+     * contract it ends in, each as `decide` answers it. The contract counts and
+     * prices from `at`: the date the subscriber was told, so what an add-on
+     * costs from then does not depend on when this is made, or the choice that
+     * took the place of a change (`weighWhatWasLeftToAChange`).
      */
     private async composed(
         notice: VersionRetiredNotice,
@@ -629,13 +631,8 @@ export class RetirementMoveService {
         } catch (error) {
             throw new MoveNotMade({ reason: 'add-ons-not-ended', error: String(error) });
         }
-        // It takes the place of a contract that runs from now on. After the end
-        // of the subscription it begins as a run on time writes it, just after
-        // the date: what the add-ons cost beside the replacement counts from the
-        // first period that starts after it.
-        const hasEnded = lastMomentRunning(ending, now) < now;
         const begins = await lateContractBeginsAt(this.contractFreeze, tenantId, ending, {
-            from: hasEnded ? momentAfter(new Date(notice.effectiveAt)) : now,
+            from: at,
             now,
         });
         const { replacement } = notice;
@@ -646,10 +643,9 @@ export class RetirementMoveService {
                 {
                     plan: replacement.planKey,
                     planVersionId: replacement.planVersionId,
-                    // The journal charges the replacement from the date without
-                    // being told (`SC-PRIC-062`), so the contract says no
-                    // earlier moment it prices from.
-                    boundAt: begins,
+                    // Where the contract cannot begin then, it says that it
+                    // prices from that moment, the add-ons included.
+                    boundAt: at,
                     addOnsEnding: addOns.addOnsEnding,
                     addOnsEndAt: at,
                     addOnMoved: null,

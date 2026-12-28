@@ -63,7 +63,10 @@ export interface PlanInRhythmAhead extends PlanInRhythm {
 }
 
 /** A plan a subscription is already set to move to, with what it holds, and when it moves there. */
-export interface PlanAhead extends PlanBeside, PlanInRhythmAhead {}
+export interface PlanAhead extends PlanBeside, PlanInRhythmAhead {
+    /** The number of the version a retirement moves it onto, which names it to a subscriber. */
+    readonly version?: number;
+}
 
 /**
  * Every reason `version`, billed in `addOnCycle`, cannot run beside `plan`, in

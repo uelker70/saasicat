@@ -9,6 +9,7 @@
 // retirement whose replacement costs more.
 
 import type { AddOnOverlappingView } from './add-ons-a-change-ends.js';
+import type { CalendarDay } from './zoned-day.js';
 import type { WithDays } from './days-beside-moments.js';
 import type { RetirementSwitchTerms } from './retirement-switch.js';
 import type { VersionChange } from './subscription.types.js';
@@ -61,16 +62,57 @@ export interface AddOnEndingAtRetirement {
 }
 
 /**
+ * An add-on that costs another amount beside the replacement than beside the
+ * version retired, dearer or cheaper (`SC-SUB-062`).
+ */
+export interface AddOnPriceAtRetirement {
+    readonly subscriptionBundleId: string;
+    readonly bundleName: string;
+    /** The rhythm both prices are paid in: the add-on's own, which need not be the plan's. */
+    readonly billingCycle: string;
+    /** What a period costs until then, net. */
+    readonly heldNet: number;
+    /** What a period costs from `fromDay`, net. */
+    readonly priceNet: number;
+    /**
+     * The first day of the add-on's first period that begins on the date or
+     * after it, in the installation's zone: a period begun before is charged at
+     * `heldNet` to its end.
+     */
+    readonly fromDay: CalendarDay;
+}
+
+/**
+ * What the preview of an add-on booking says where a retirement the subscriber
+ * was told of moves the subscription to a plan the add-on costs another amount
+ * beside (`SC-SUB-062`).
+ */
+export interface BookingPriceAtRetirement {
+    /** The day the subscription continues on the replacement. */
+    readonly planDay: CalendarDay;
+    /** The replacement: its plan, by key, and its version. */
+    readonly planKey: string;
+    readonly planVersion: number;
+    /** The day the add-on's first period at the new price begins. */
+    readonly fromDay: CalendarDay;
+    /** Its price from then, net, a cycle of the rhythm it is booked in. */
+    readonly priceNet: number;
+}
+
+/**
  * What the move at the date does to the add-ons running beside the plan, as
  * it stands when this is said: those the replacement includes whole end on the
- * date, and one cancelled for a later day that the application's booking store
- * cannot end sooner runs to that day, paid twice. It is an announcement, not a
- * promise: the move decides again on the date, from the add-ons running then —
- * one cancelled meanwhile is not ended, one booked meanwhile may be.
+ * date, one cancelled for a later day that the application's booking store
+ * cannot end sooner runs to that day, paid twice, and one priced otherwise
+ * beside the replacement's plan costs that from then. It is an announcement,
+ * not a promise: the move decides again on the date, from the add-ons running
+ * then — one cancelled meanwhile is not ended, one booked meanwhile may be.
  */
 export interface AddOnsAtRetirement {
     readonly addOnsEnding: readonly AddOnEndingAtRetirement[];
     readonly addOnsOverlapping: readonly AddOnOverlappingView[];
+    /** Those that run on and cost another amount; one that costs the same is not among them. */
+    readonly addOnsRepriced: readonly AddOnPriceAtRetirement[];
 }
 
 /**
@@ -110,12 +152,13 @@ export type VersionRetiredNoticeWithDays = WithDays<VersionRetiredNotice, 'effec
 
 /**
  * The one reminder of a retirement, where staying put costs the subscription
- * something (`SC-SUB-034`): sent 14 days before the retirement takes effect,
- * once per subscription and retired version. It says again what the
- * retirement notice said, and what a switch taken now would cost. Its
- * `billingCycle` is still the rhythm billed at the date, read again from the
- * subscription as it stands when the reminder is sent: a change of rhythm
- * scheduled since the announcement is in it.
+ * something (`SC-SUB-034`), an add-on that gets dearer included
+ * (`SC-SUB-062`): sent 14 days before the retirement takes effect, once per
+ * subscription and retired version. It says again what the retirement notice
+ * said, and what a switch taken now would cost. Its `billingCycle` is still the
+ * rhythm billed at the date, read again from the subscription as it stands when
+ * the reminder is sent, and so are the add-ons: a change of rhythm scheduled
+ * since the announcement, and an add-on booked or cancelled since, is in it.
  */
 export interface VersionRetirementReminder extends Omit<VersionRetiredNotice, 'kind'> {
     readonly kind: 'version-retirement-reminder';

@@ -79,11 +79,11 @@ properties it has while doing it.
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 115     |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 61      |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 53      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 153     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 154     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -100,7 +100,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 947 entries: 🟢 745 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 949 entries: 🟢 747 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 179 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),

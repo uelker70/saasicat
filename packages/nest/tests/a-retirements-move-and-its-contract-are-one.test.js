@@ -115,7 +115,7 @@ describe('what the months cost once the move and its contract are one', () => {
     });
 
     for (const nights of [6, 9]) {
-        test(`a run ${nights} nights late charges December once, and gives back the DMS it was charged for`, async (t) => {
+        test(`a run ${nights} nights late charges December once, and nothing of the DMS it ends`, async (t) => {
             const tenant = await aTenantTold(t);
             await renews(tenant, at('2026-12-01T03:00'));
             const [dms] = tenant.account.bookings;
@@ -126,16 +126,12 @@ describe('what the months cost once the move and its contract are one', () => {
             assert.deepEqual(ends(tenant.account), [[dms.id, DECEMBER.toISOString()]]);
             assert.deepEqual(
                 tenant.account.entries().filter(([start]) => start === '2026-12-01'),
-                [
-                    ['2026-12-01', 'bundle', 'renewal', 15],
-                    ['2026-12-01', 'bundle', 'credit', -15],
-                    ['2026-12-01', 'plan', 'renewal', 99],
-                ],
+                [['2026-12-01', 'plan', 'renewal', 99]],
             );
         });
     }
 
-    test('an add-on cancelled for later has ended when the run comes: it is in no contract, and its last month is charged once', async (t) => {
+    test('an add-on cancelled for later has ended when the run comes: the contract names it for the month it ran, which is charged once', async (t) => {
         const tenant = await aTenantTold(
             t,
             { startedAt: JANUARY, addOns: [SIGNING] },
@@ -153,8 +149,11 @@ describe('what the months cost once the move and its contract are one', () => {
         assert.deepEqual(await runs(tenant, at('2027-03-12T00:15')), MOVED);
 
         const contract = await tenant.contractAt(new Date());
-        assert.equal(Number(contract.priceSnapshot.totalNet), 99);
-        assert.deepEqual(linesOf(contract), [['BUSINESS', 'pv-business', 99]]);
+        assert.equal(Number(contract.priceSnapshot.totalNet), 111);
+        assert.deepEqual(linesOf(contract), [
+            ['BUSINESS', 'pv-business', 99],
+            ['SIGNING', 'bv-signing', 12],
+        ]);
         assert.equal(planLineOf(contract).metadata.pricedFrom, undefined);
         const ofSigning = tenant.account.ledger.rows.filter(
             (row) => row.source === 'bundle' && row.periodStart >= FEBRUARY,
@@ -355,8 +354,7 @@ describe('what the contract of the move names', () => {
             'bv-archive',
             12,
         ]);
-        // Its December had begun, at the price agreed for it, when the contract did.
-        assert.deepEqual(await tenant.chargedBy(MONTHS), [64, 114, 111, 111]);
+        assert.deepEqual(await tenant.chargedBy(MONTHS), [64, 111, 111, 111]);
     });
 
     const besideStandardOnly = (id, name, feature) =>

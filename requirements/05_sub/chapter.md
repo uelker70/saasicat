@@ -1380,12 +1380,12 @@ together, or none of them is, so no subscription runs on the replacement under t
 contract. The contract keeps the notice period and the terms the subscriber agreed to. Each move is
 written to the audit log as the platform's job. A move that cannot be made — no party for the
 contract, a replacement that no longer takes bookings, a contract that cannot be written — is
-recorded there once and tried again by every run, and the charge journal waits for it
-(`SC-PRIC-062`). A run that comes only after the subscription has ended still makes the move, and
-the period from the date is charged at the replacement's price; its contract begins before the end
-and ends with the subscription, and none begins after it. Where it stops: a subscription ended at
-once has no contract left to succeed, and is not moved. A tenant who ends it so themselves has a due
-move made first (`SC-CHG-051`).
+recorded there once and tried again by every run, and the account waits for it, the add-ons included
+(`SC-PRIC-062`, `SC-PRIC-154`). A run that comes only after the subscription has ended still makes
+the move, and the period from the date is charged at the replacement's price, and the add-ons at
+what they cost beside it; its contract begins before the end and ends with the subscription, and
+none begins after it. Where it stops: a subscription ended at once has no contract left to succeed,
+and is not moved. A tenant who ends it so themselves has a due move made first (`SC-CHG-051`).
 
 _Source:_ #357, #339
 
@@ -1400,6 +1400,10 @@ _Tested by:_
         - an add-on booked first: the run waits, decides again, and its contract names it
         - the move first: an add-on booked waits, and joins the contract of the replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
+        - two renewals before the run: an add-on costs what it costs beside the replacement
+        - the account charged at the moment of the run: each month once, and at that price
+        - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
+          date
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
           once
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
@@ -1409,6 +1413,10 @@ _Tested by:_
         - an add-on booked first: the run waits, decides again, and its contract names it
         - the move first: an add-on booked waits, and joins the contract of the replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
+        - two renewals before the run: an add-on costs what it costs beside the replacement
+        - the account charged at the moment of the run: each month once, and at that price
+        - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
+          date
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
           once
 - `packages/nest/tests/a-cancellation-that-has-landed-makes-the-move-that-was-due-first.test.js`
@@ -1422,8 +1430,10 @@ _Tested by:_
         - ${what}: in force until the end and not after, and not closed
         - declared at that very moment: closed
 - `packages/nest/tests/a-due-move-is-made-before-what-ends-the-subscription.test.js`
+    - the end of an add-on alone
+        - comes after the move, and the tenant is asked again once
+        - is not held up by a move that cannot be made
     - what leaves a due move to its run
-        - the end of an add-on alone
         - a cancellation to the end of the period
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where retiring is wired, it also takes effect
@@ -1461,10 +1471,9 @@ _Tested by:_
     - what the months cost once the move and its contract are one
         - on time: DMS ends, and December costs the replacement
         - Signing booked in another tab as the run decides: moved in the same run, beside it
-        - a run ${nights} nights late charges December once, and gives back the DMS it was charged
-          for
-        - an add-on cancelled for later has ended when the run comes: it is in no contract, and its
-          last month is charged once
+        - a run ${nights} nights late charges December once, and nothing of the DMS it ends
+        - an add-on cancelled for later has ended when the run comes: the contract names it for the
+          month it ran, which is charged once
         - from 49 to 55 on 1 February with ${what}, moved on ${run}: January to May cost ${total}
     - a move that cannot be written leaves nothing of it, and the next run makes it
         - the store fails at the ${place}
@@ -1526,19 +1535,19 @@ the add-ons count from that moment on beside the plan they chose or stay on, and
 includes ends then, not before; where they scheduled another change for a later day, that change
 weighs them as it is made. One cancelled or ended since the date holds nothing any more when a later
 run weighs it, so another that only it included runs on, or ends with a later booking. The contract
-of the move names each end, and a period already charged for the add-on from that date is credited
-on the invoice of the move, beside the plan's period from the date: DMS at 15 a month, charged for
-February before the move ran, leaves 55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled
-for later ends on the date where the booking store can bring its end forward, and runs to its own
-day where it cannot. The operator's preview of a retirement counts the subscriptions that hold such
-an add-on as a warning (`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as something that stops the
-announcement, and the notice names to the subscriber the add-ons that end on the date and those that
-run to a day of their own — as they stand when it is told; what ends is read again on the date. An
-add-on that cannot run beside the replacement still stops the announcement (`SC-SUB-037`). Where the
-add-ons cannot be read or ended, or the contract of the move cannot be written, nothing of the move
-is written, the add-ons run on, and it stays due for the next run, with the audit reason
-`add-ons-not-ended` where that was why; a failure for one subscription names it and leaves the
-others moving.
+of the move names each end, and nothing of it is charged from that date, whenever the move is made
+(`SC-PRIC-154`): with DMS at 15 a month and a replacement at 55 from 1 February, February costs
+55.00. Of a period of the add-on that began before the date and was charged, the rest from the date
+is credited on the invoice of the move. An add-on cancelled for later ends on the date where the
+booking store can bring its end forward, and runs to its own day where it cannot. The operator's
+preview of a retirement counts the subscriptions that hold such an add-on as a warning
+(`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as something that stops the announcement, and the
+notice names to the subscriber the add-ons that end on the date and those that run to a day of their
+own — as they stand when it is told; what ends is read again on the date. An add-on that cannot run
+beside the replacement still stops the announcement (`SC-SUB-037`). Where the add-ons cannot be read
+or ended, or the contract of the move cannot be written, nothing of the move is written, the add-ons
+run on, and it stays due for the next run, with the audit reason `add-ons-not-ended` where that was
+why; a failure for one subscription names it and leaves the others moving.
 
 _Source:_ #539, #339
 
@@ -1581,10 +1590,10 @@ _Tested by:_
     - the move at the date ends the add-ons the replacement includes
         - DMS ends on the date, its end is recorded and named in the contract, and nothing of it is
           charged from the date (Example H)
-        - a period of DMS charged from the date before the move is credited whole, on one invoice
-          with the replacement’s first period (Example H)
-        - a run that comes days late ends DMS on the date all the same, and credits the whole period
-          charged from it
+        - no period of DMS from the date is charged before the move, and the invoice holds the
+          replacement’s first period alone (Example H)
+        - a run that comes days late ends DMS on the date all the same, and nothing of it is charged
+          from there
         - an add-on held twice before ends as well, as does one under a minimum term (Example M)
         - one cancelled for a later day ends on the date, brought forward
         - one cancelled for a later day that the store cannot bring forward runs to that day, and
@@ -1620,10 +1629,9 @@ _Tested by:_
     - what the months cost once the move and its contract are one
         - on time: DMS ends, and December costs the replacement
         - Signing booked in another tab as the run decides: moved in the same run, beside it
-        - a run ${nights} nights late charges December once, and gives back the DMS it was charged
-          for
-        - an add-on cancelled for later has ended when the run comes: it is in no contract, and its
-          last month is charged once
+        - a run ${nights} nights late charges December once, and nothing of the DMS it ends
+        - an add-on cancelled for later has ended when the run comes: the contract names it for the
+          month it ran, which is charged once
         - from 49 to 55 on 1 February with ${what}, moved on ${run}: January to May cost ${total}
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the subscriptions that run without a contract
@@ -1634,6 +1642,10 @@ _Tested by:_
         - are all reached where the platform writes no contracts
         - leave an announcement nobody to tell where every subscription is one
         - hear nothing of the announcement
+- `packages/nest/tests/what-an-add-on-costs-from-a-retirements-date.test.js`
+    - what a move left to a change that is never made is written when the tenant acts
+        - each month is charged once and at its price: moved ${moved}, choosing ${chosen} on
+          ${on.slice(0, 10)}
 - `packages/ui-vue/tests/component/an-operator-retires-a-version-in-the-cockpit.test.ts`
     - a retirement whose replacement includes an add-on some subscriptions hold
         - says so as a warning, not a refusal, and the announcement still goes
@@ -1649,6 +1661,78 @@ _Tested by:_
         - in English, as the move, not as the switch the card offers
         - stands apart from what switching now does: on the date by itself on the card, with its
           credit in the question
+
+<!-- END proof -->
+
+### SC-SUB-062 — A retirement names what each add-on costs from its date
+
+🟢 💰 An add-on can cost another amount beside the replacement than beside the version retired, and
+from the date it is charged that (`SC-PRIC-154`). The subscriber reads it before the date, dearer
+and cheaper alike: in the notice, in the reminder, on the card beside the plan, and, for an add-on
+booked once the retirement has been told, in the booking dialog before confirming. Each names the
+add-on, its price from then with its rhythm, and the first day of the add-on's first period that
+costs it, which need not be the day the plan moves; the first three name the price until then as
+well. The operator's preview holds the same for each subscription reached.
+
+The notice and the operator's preview say it of the add-ons as they stand when they are made, the
+reminder as they stand when it is sent, and the card repeats the notice. A reminder also goes out
+where only an add-on gets dearer and the plan costs nothing more, beside the cases `SC-SUB-034`
+names; one that only gets cheaper is no reason for it.
+
+Where it stops:
+
+- an add-on that ends with the move, or before a period at the new price begins, is not among them,
+  and neither is one whose version cannot be read;
+- where a change of the subscriber's own takes the subscription off the version by the date, the
+  booking dialog names no price from it;
+- the prices are those of the catalogue, before a promo code or a special term;
+- the message itself is the application's, which is handed the add-ons with the notice
+  (`addOnsRepriced`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-booking-fits-every-plan-ahead.test.js`
+    - the preview of a booking on a version being retired
+        - names the plan and version it continues on, and what the add-on costs from then
+        - names a dearer price as well
+        - names the date in a trial, whose periods begin once it ends
+        - booked after the date, before the move is made: names the end of the first period, which
+          costs what is shown
+        - names nothing where nothing changes for the add-on
+        - names nothing where the subscription ends, or leaves the version, by then
+        - names nothing of a booking it refuses
+- `packages/nest/tests/a-retirement-reminds-once.test.js`
+    - a reminder of a retirement, for the add-ons beside the plan
+        - is sent where only an add-on gets dearer, and names every add-on whose price changes as
+          they stand now
+        - is not sent where an add-on only gets cheaper: staying put costs nothing
+        - names the cheaper add-on as well where the plan is what gets dearer
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - the add-ons that cost another amount beside the replacement
+        - are named to the operator and to the subscriber, dearer and cheaper alike, with both
+          prices, the rhythm and the day
+        - are priced in the rhythm of the booking, not in the plan’s
+        - name the first day of the add-on’s own period, where that begins after the date
+        - name that day in the installation’s zone
+        - are not named where they end with the move, or before a period of theirs begins at the new
+          price
+        - are not named beside a newer version of the same plan, which prices no add-on otherwise
+        - are priced on the version each runs on by then, and one that cannot be read is left out
+        - are told as they stand when a notice that waited is sent
+- `packages/ui-vue-tenant/tests/component/a-booking-names-its-price-from-a-retirements-date.test.ts`
+    - the booking dialog, while the plan version is being retired
+        - says from when the add-on costs what beside the replacement, by the name of its plan
+        - says it in English, by the plan’s key where no name is known, and in the rhythm booked
+        - says nothing where the price stays, nor for a server that does not state it
+- `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
+    - what each add-on costs from the date, on the card
+        - is said for each add-on, dearer and cheaper, in its own rhythm and from its own day
+        - is said in English
+        - is not said where no add-on costs another amount, nor by a server that does not state it
 
 <!-- END proof -->
 
@@ -2185,6 +2269,8 @@ _Tested by:_
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the preview of a retirement
         - names the last day to cancel in the installation’s zone
+    - the add-ons that cost another amount beside the replacement
+        - name that day in the installation’s zone
     - the run that sends what an announcement could not
         - a notice sent late names the date counted from its sending, and the day before it
         - a notice sent late names the day before its date in the installation’s zone

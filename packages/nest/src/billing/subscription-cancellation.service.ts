@@ -505,7 +505,7 @@ export class SubscriptionCancellationService {
             dueChanges: isSettled ? null : this.dueChanges,
             dueMoves: endsAt ? this.dueMoves : null,
         };
-        return makesWhatWasDue(makers, tenantId, sub, now, endsAt);
+        return makesWhatWasDue(makers, tenantId, sub, now, { endsAt });
     }
 
     /**

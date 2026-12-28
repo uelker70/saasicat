@@ -76,7 +76,14 @@ import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-
 import { freezeHealedByTheJournal, intendedContractOf } from './freeze-contract-after.js';
 import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
-import { addOnsViewOf, endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
+import {
+    addOnsViewOf,
+    endsTheAddOnsShown,
+    type AddOnsOfAPlanChange,
+} from './add-ons-a-plan-change-ends.js';
+import { makesWhatWasDue } from './make-what-was-due.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import {
     AddOnsBesideAChangeService,
     type SubscriptionBesideABooking,
@@ -264,6 +271,18 @@ export function buildTenantSubscriptionBundlesController(
             @Optional()
             @Inject(ContractAheadService)
             private readonly contractsAhead: ContractAheadService | null = null,
+            // Present where a run makes the changes subscribers schedule, and
+            // where plan versions are retired: what is due is made before a
+            // booking ends another add-on.
+            @Optional()
+            @Inject(PendingPlanMaterializationService)
+            private readonly dueChanges: Pick<
+                PendingPlanMaterializationService,
+                'makeDueChangeOf'
+            > | null = null,
+            @Optional()
+            @Inject(RetirementMoveService)
+            private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
         ) {}
 
         /** The installation's zone, which every day handed out here is read in. */
@@ -431,6 +450,7 @@ export function buildTenantSubscriptionBundlesController(
             const beside = this.besideABooking(tenantId, sub, at);
             const addOns =
                 (await this.addOnBookings?.ofBooking(beside, dto.bundleVersionId, 0)) ?? null;
+            await this.assertNothingWasDue(tenantId, sub, addOns, at);
             // Checked before anything is written: the subscriber is credited
             // only as the page they agreed on said.
             if (addOns && dto.addOnsEnding && !endsTheAddOnsShown(addOns, dto.addOnsEnding)) {
@@ -518,6 +538,7 @@ export function buildTenantSubscriptionBundlesController(
                 planCalendar: resolvePlanCalendar(sub),
                 // Asked only about a purchase: a cancellation has no plan to fit.
                 plansAhead: hasAdd ? await this.plansAheadOf(sub) : [],
+                subscription: sub,
             };
             const preview = hasAdd
                 ? withDays(
@@ -768,6 +789,29 @@ export function buildTenantSubscriptionBundlesController(
             };
             const addOns = reactivation?.addOns ?? null;
             return { sub, at, ...contract, beside, addOns, input };
+        }
+
+        /**
+         * Has what is due on the plan of `sub` made before `addOns` end beside
+         * the one booked at `at`, and refuses where any was: the account waits
+         * for it from its date on, so the page showed no rest of an add-on that
+         * it credits once that is made. One that cannot be made holds nobody up.
+         * A cancellation undone asks for none of it: the add-on it keeps has run
+         * since that date, from which the step ends what it includes, so there
+         * is no rest to credit.
+         */
+        private async assertNothingWasDue(
+            tenantId: string,
+            sub: SubscriptionUsageRecord,
+            addOns: AddOnsOfAPlanChange | null,
+            at: Date,
+        ): Promise<void> {
+            if (!addOns || addOns.addOnsEnding.length === 0) return;
+            const makers = { dueChanges: this.dueChanges, dueMoves: this.dueMoves };
+            const beside = { aheadOfItsChange: false };
+            if (await makesWhatWasDue(makers, tenantId, sub, at, beside)) {
+                throw new ConflictException(SUBSCRIPTION_CHANGED);
+            }
         }
 
         private requireUserId(req: RequestLike): string {

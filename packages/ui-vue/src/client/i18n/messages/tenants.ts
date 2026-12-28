@@ -55,8 +55,6 @@ export const tenantsMessages = defineMessages(
                 charging: {
                     nothing:
                         'Seitdem wird nichts berechnet. Sobald der Wechsel ausgeführt ist, wird das Ausstehende zum neuen Preis berechnet.',
-                    'not-the-plan':
-                        'Seitdem wird der Plan nicht berechnet. Sobald die Umstellung ausgeführt ist, wird das Ausstehende zum Preis der neuen Version berechnet.',
                     'old-price': 'Berechnet wird weiter der bisherige Plan.',
                     never: 'Das Abonnement ist beendet, und die Umstellung wird nicht mehr ausgeführt. Der Plan wurde von diesem Tag bis zum Ende nicht berechnet.',
                     'never-charged':
@@ -371,8 +369,6 @@ export const tenantsMessages = defineMessages(
                 charging: {
                     nothing:
                         'Nothing has been charged since. Once the change is made, what is outstanding is charged at the new price.',
-                    'not-the-plan':
-                        'The plan has not been charged since. Once the move is made, what is outstanding is charged at the new version’s price.',
                     'old-price': 'The previous plan is still being charged.',
                     never: 'The subscription has ended, and the move will not be made any more. The plan was not charged from that day to the end.',
                     'never-charged':

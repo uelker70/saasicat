@@ -22,6 +22,7 @@ import {
     BundleRetirementSwitchService,
     BundleVersionRetirementService,
     ContractsUnderRetirementService,
+    PendingPlanMaterializationService,
     PlanChangePreviewService,
     RetirementMoveService,
     RetirementReminderService,
@@ -32,6 +33,7 @@ import {
 import { BundlesService, PlanVersionsService } from '../dist/catalog/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import {
+    SignedInGuard,
     bootable,
     controllersIn,
     everythingOnOptions,
@@ -144,6 +146,34 @@ describe('where retiring is wired, it also takes effect', () => {
         assert.ok(
             actions.includes('PLAN_VERSION_RETIREMENT_MOVE_FAILED'),
             'and a move that could not be made',
+        );
+        await moduleRef.close();
+    });
+
+    // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+    test('the add-on routes make what is due on the plan by the same runs', async () => {
+        const options = installation(termsConfirmed);
+        const pendingPlanQueryPort = { findDuePendingPlanChanges: async () => [] };
+        const root = SaaSiCatModule.forRoot(
+            bootable({
+                ...options,
+                // The routes resolve the same guards tenant billing does.
+                subscriptionBundles: { extraProviders: [SignedInGuard] },
+                tenantBilling: { ...options.tenantBilling, pendingPlanQueryPort },
+            }),
+        );
+        const moduleRef = await Test.createTestingModule({ imports: [root] }).compile();
+        const { controller } = controllersIn(root)
+            .flatMap(handlersOf)
+            .find(({ route }) => route === 'POST billing/subscription-bundles');
+        const { dueMoves, dueChanges } = moduleRef.get(controller, { strict: false });
+
+        assert.ok(dueMoves);
+        assert.equal(dueMoves, moduleRef.get(RetirementMoveService, { strict: false }));
+        assert.ok(dueChanges);
+        assert.equal(
+            dueChanges,
+            moduleRef.get(PendingPlanMaterializationService, { strict: false }),
         );
         await moduleRef.close();
     });

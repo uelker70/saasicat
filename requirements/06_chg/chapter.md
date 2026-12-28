@@ -766,14 +766,6 @@ _Source:_ #539
 
 _Tested by:_
 
-- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
-    - a scheduled plan change made after its date, against PostgreSQL
-        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
-          booked, and is credited once
-- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
-    - a scheduled plan change made after its date, against PostgreSQL
-        - no run yet, and the tenant books an add-on that holds theirs: theirs ends as that is
-          booked, and is credited once
 - `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
     - undoing the cancellation of an add-on, which books it again
         - goes through once the change it was cancelled for is replaced by one to a plan that does
@@ -1726,10 +1718,11 @@ _Source:_ #339 (decided 2026-12-25)
 🟢 💰 Whoever cancels, changes plan or comes back does so on the subscription they were told they
 have. Where a scheduled change is due and not made, it is made first: before a change of plan the
 tenant asks for, before they cancel, before they end the subscription or an add-on at once under a
-withdrawal (`SC-PRIC-075`), and before they come back after an end, on their own or through a
-checkout offer. Where that moved what the page showed, nothing of what was asked for is done, and
-the tenant is asked again with what now holds. An offer is concluded all the same: it states its own
-price, and what was owed before it is charged at the price of the change.
+withdrawal (`SC-PRIC-075`), before they book an add-on that ends another it includes, and before
+they come back after an end, on their own or through a checkout offer. Where that moved what the
+page showed, nothing of what was asked for is done, and the tenant is asked again with what now
+holds. An offer is concluded all the same: it states its own price, and what was owed before it is
+charged at the price of the change.
 
 A cancellation is shown and decided from the date of the change, whether it is made by then or not:
 in the period of the new plan that runs, and with the notice agreed for it. Cancelled on 10
@@ -1770,7 +1763,12 @@ Where it stops:
   end and the cancellation, as for an add-on cancelled in those hours. After any other end a run
   still makes the move (`SC-SUB-060`), also where it could not be made as a cancellation landed on
   the end of a period just over.
-- The end of an add-on alone, and a cancellation that takes effect later, leave the move to its run.
+- A cancellation that takes effect later leaves the move to its run, and so does the booking of an
+  add-on that ends no other. The end of an add-on alone, at once or beside another booked that
+  includes it, has it made first, but not ahead of a change due before it. Where it cannot be made,
+  the rest of that add-on is shown as nothing and credited once it is.
+- A cancellation of an add-on taken back makes nothing first. That add-on has run since the date of
+  what is due, which therefore ends from there what the two include together, and charges none of it.
 
 _Source:_ #339 (decided 2026-12-25)
 
@@ -1782,6 +1780,8 @@ _Tested by:_
     - a scheduled plan change made after its date, against PostgreSQL
         - no run yet, and the tenant cancels: the change is made first, and the end is that of its
           month
+        - no run yet, and the tenant books an add-on that holds theirs: the change is made first,
+          and theirs is credited once
 - `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
@@ -1790,6 +1790,8 @@ _Tested by:_
     - a scheduled plan change made after its date, against PostgreSQL
         - no run yet, and the tenant cancels: the change is made first, and the end is that of its
           month
+        - no run yet, and the tenant books an add-on that holds theirs: the change is made first,
+          and theirs is credited once
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
@@ -1863,6 +1865,9 @@ _Tested by:_
         - keeps Office where another request cancels Planner as it is weighed
         - keeps every add-on the plan they stay on does not include
         - has no add-on ended by the end of the subscription, which ends them all
+- `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
+    - where retiring is wired, it also takes effect
+        - the add-on routes make what is due on the plan by the same runs
 - `packages/nest/tests/a-retirements-move-waits-for-a-change-scheduled-before-it.test.js`
     - a tenant who acts before either is made
         - changes the plan: both are made, and the page asks again once
@@ -1921,6 +1926,7 @@ _Tested by:_
     - an end at once while a change is due
         - ${ends} ends once the change is made and the credit shown is the one booked
         - where ${why}, the subscription ends all the same
+        - where it is refused, the add-on ends all the same, and nothing uncharged is credited
         - one the port does not name, or that nothing makes, stands in no end’s way
         - at the very moment of the change the subscription’s end settles it, the add-on’s does not
 - `packages/nest/tests/an-add-on-booking-moves-at-its-date.test.js`
@@ -1968,6 +1974,15 @@ _Tested by:_
         - on the caller’s transaction, nothing is said where ${what}
         - without one, nothing is said: the change is made
         - without ${what}, it is concluded as before
+- `packages/nest/tests/what-an-add-on-costs-from-a-retirements-date.test.js`
+    - Warehouse ended at once on 5 January while the move is due
+        - the move is made first, and what is shown then is credited
+        - a move that cannot be made leaves the month uncharged: nothing is shown, nor credited
+    - an add-on that ends beside another while the move is due
+        - a booking has the move to ${to} made first, and credits the rest when asked again
+        - a booking is not held up by a move to ${to} that cannot be made, which credits it later
+        - an end undone costs the same with the move to ${to} made ${when}
+        - one that ends no other is made at once, and leaves the move to its run
 
 <!-- END proof -->
 

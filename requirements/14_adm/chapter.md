@@ -3995,13 +3995,13 @@ _Source:_ #339
 
 ### SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 
-🟢 💰 While a scheduled change of plan is due and not made, the account charges nothing from its date
-on (`SC-PRIC-147`), and while the move of a retirement is, it does not charge the plan
-(`SC-PRIC-062`). The tenant's page in the administration says so above everything else: which of the
-two was not made and since what day, what that means for what is charged, and why, with what the
-operator can do. A refusal is told in the words of the refusal (`SC-LANG-005`), and no code is
-shown. One for an add-on that does not fit the new plan names that add-on, and one for the party to
-the contract says what is missing there.
+🟢 💰 While a scheduled change of plan or the move of a retirement is due and not made, the account
+charges nothing from its date on, the add-ons included (`SC-PRIC-147`, `SC-PRIC-154`). The tenant's
+page in the administration says so above everything else: which of the two was not made and since
+what day, what that means for what is charged, and why, with what the operator can do. A refusal is
+told in the words of the refusal (`SC-LANG-005`), and no code is shown. One for an add-on that does
+not fit the new plan names that add-on, and one for the party to the contract says what is missing
+there.
 
 Whether it is due is judged at the moment of the question, by the rule the run decides by. A change
 that was made, settled by a cancellation or taken back is not shown. The reasons are those recorded
@@ -4077,8 +4077,8 @@ _Tested by:_
         - a move due beside it is shown as ever, though the tenant never had a contract
         - ${what}, its contracts are read ${expected.length ? 'once' : 'not at all'}
     - the move of a retirement that is due and not made
-        - is shown with its reason, and says that the plan is not charged
-        - the account says the same: the plan waits, the add-on is charged
+        - is shown with its reason, and says that nothing is charged
+        - the account says the same: from its day on neither the plan nor the add-on is charged
         - is not shown where ${what}
         - is shown beside the change that waits for it, each with its own reason
         - told for a day after that of a scheduled change › it waits for the change: the change

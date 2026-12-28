@@ -153,12 +153,11 @@ describe('both runs come only after the subscription ended', () => {
             charged: [99, 94 + 10.45 + 2.13, 29 + 12 + 5, 0],
         },
         { what: 'the move alone', kind: MOVE_ALONE, charged: [49, 99, 99, 0] },
-        // 5 for December, as booked, and 3 beside the replacement from January.
         {
-            what: 'the move alone, beside an add-on that costs less from the period after it',
+            what: 'the move alone, beside an add-on that costs less from its date on',
             kind: MOVE_ALONE,
             booked: [['2026-11-20', WAREHOUSE]],
-            charged: [49 + 1.83, 99 + 5, 99 + 3, 0],
+            charged: [49 + 1.83, 99 + 3, 99 + 3, 0],
         },
     ]) {
         test(`${what}: both are made, each month at its price, and once`, async (t) => {
@@ -241,36 +240,27 @@ const freeFor = (months) => ({
     billingCycle: 'monthly',
 });
 
-// Warehouse costs 5 in December, whenever the move comes: that month began
-// before the contract with BUSINESS did.
+// Warehouse costs 3 from December, whenever the move comes: that month begins
+// on the date the tenant was told.
 // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
-describe('the move comes after months of an add-on were charged at its price beside the plan retired', () => {
-    for (const { what, lines = [], onTime, inJanuary, afterTheEnd } of [
-        {
-            what: 'those months stay at 5, and 3 counts from the next one',
-            onTime: [54, 99 + 5, 99 + 3, 0],
-            inJanuary: [54, 99 + 5, 99 + 5, 0],
-            afterTheEnd: [54, 99 + 5, 99 + 5, 0],
-        },
+describe('months of an add-on begin between the date and the move', () => {
+    for (const { what, lines = [], charged } of [
+        { what: 'they cost 3, as beside BUSINESS', charged: [54, 99 + 3, 99 + 3, 0] },
         {
             what: 'free for two months, it is free for the same two',
             lines: [freeFor(2)],
-            onTime: [49, 99, 99 + 3, 0],
-            inJanuary: [49, 99, 99 + 5, 0],
-            afterTheEnd: [49, 99, 99 + 5, 0],
+            charged: [49, 99, 99 + 3, 0],
         },
         {
             what: 'free for three months, it is free for the same three',
             lines: [freeFor(3)],
-            onTime: [49, 99, 99, 0],
-            inJanuary: [49, 99, 99, 0],
-            afterTheEnd: [49, 99, 99, 0],
+            charged: [49, 99, 99, 0],
         },
     ]) {
-        for (const [when, moment, charged] of [
-            ['on time', '2026-12-01T00:15', onTime],
-            ['on 10 January', '2027-01-10T00:15', inJanuary],
-            ['after the end', '2027-02-05T00:15', afterTheEnd],
+        for (const [when, moment] of [
+            ['on time', '2026-12-01T00:15'],
+            ['on 10 January', '2027-01-10T00:15'],
+            ['after the end', '2027-02-05T00:15'],
         ]) {
             test(`${what} (the move ${when})`, async (t) => {
                 const tenant = await aTenantChangingItsPlan(t, {

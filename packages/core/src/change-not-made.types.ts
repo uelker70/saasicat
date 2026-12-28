@@ -47,9 +47,8 @@ export type ChangeNotMadeKind = 'scheduled-change' | 'retirement-move';
 /**
  * What the change being due and not made means for what is charged.
  *
- * - `nothing`: nothing is charged from its date until it is made.
- * - `not-the-plan`: the plan is not, from its date until the move is made —
- *   also once the subscription has ended, up to that end.
+ * - `nothing`: nothing is charged from its date until it is made, the add-ons
+ *   included — also once the subscription has ended, up to that end.
  * - `old-price`: the plan it leaves goes on being charged.
  * - `never`: the subscription was ended at once, no run makes the move any
  *   more, and the plan stays uncharged from its date to that end.
@@ -58,7 +57,7 @@ export type ChangeNotMadeKind = 'scheduled-change' | 'retirement-move';
  *   run that makes the change writes the first.
  */
 export type ChangeNotMadeCharging =
-    'nothing' | 'not-the-plan' | 'old-price' | 'never' | 'no-contract' | 'never-charged';
+    'nothing' | 'old-price' | 'never' | 'no-contract' | 'never-charged';
 
 /** One reason, and when a run recorded it. */
 export interface AdminChangeNotMadeReason {

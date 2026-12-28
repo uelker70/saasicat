@@ -118,6 +118,12 @@
                             <small>{{ cycleUnit }}</small>
                         </strong>
                     </div>
+                    <p
+                        v-if="priceAtRetirement"
+                        class="sp-bundle-preview__note sp-bundle-preview__price-at-retirement"
+                    >
+                        {{ priceAtRetirement }}
+                    </p>
                     <div v-if="addPreview.firstPeriodEndDays" class="sp-bundle-preview__price-row">
                         <span>{{ i18n.bundlePreviewFirstPeriodLabel }}</span>
                         <strong>{{
@@ -214,6 +220,7 @@ import WithdrawnFeatureMark from '../WithdrawnFeatureMark.vue';
 import { writeDay } from '../day-as-instant.js';
 import { messageText } from '../message-parts.js';
 import { issueSentence } from '../refusal-of.js';
+import { bookingPriceSentence } from './add-ons-at-retirement.js';
 import '../ui/tenant-ui.css';
 import type {
     BundleAddPreviewShape,
@@ -279,6 +286,17 @@ const otherWarnings = computed(() =>
     (props.preview?.warnings ?? []).filter(
         (w) => w.code !== REDUNDANT_WARNING_CODE && !HINTS_THE_ADD_ON_LINES_SAY.has(w.code),
     ),
+);
+
+/** What the add-on costs once a retirement of the plan version has moved the subscription. */
+const priceAtRetirement = computed(
+    () =>
+        addPreview.value &&
+        bookingPriceSentence(addPreview.value, (key) => props.planLabel?.(key) ?? key, {
+            formatCurrency: props.formatCurrency,
+            formatDate: props.formatDate,
+            i18n: i18n.value,
+        }),
 );
 
 const addOnCreditsI18n = computed(() => addOnCreditsOnConfirmingI18n(i18n.value));

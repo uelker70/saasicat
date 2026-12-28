@@ -9916,11 +9916,6 @@ nothing still owed on its line, or leave the charge out where you write the invo
 not affected: one whose subscription ended before its move or switch was charged at the version it
 ran on before the update too.
 
-What was charged before a late move stays as it was charged. With an add-on at 5 beside the plan at
-49 and at 3 beside its replacement at 99 from 1 December, a move that comes on 10 January leaves
-December and January at 104, although January would cost 102 had the move come on its date; the 3
-counts from February (`SC-PRIC-153`).
-
 An add-on booked between the date and a late run counts from its booking (`SC-SUB-061`), and of an
 add-on that ends no more is credited than is left of what it cost (`SC-PRIC-109`). The same holds
 for a scheduled change made late. With STANDARD at 49 and DMS at 15, moved onto a version at 52 on
@@ -10197,6 +10192,67 @@ left.
 **There is no migration, and no codemod step.** `SC-BUN-110` supersedes `SC-BUN-081`, `SC-BUN-111`
 supersedes `SC-BUN-087`, `SC-BUN-112` supersedes `SC-BUN-091`, `SC-BUN-113` supersedes `SC-BUN-095`,
 `SC-BUN-114` supersedes `SC-BUN-098`, and `SC-BUN-115` supersedes `SC-BUN-090`.
+
+### An add-on costs its price beside the replacement from a retirement's date
+
+An add-on can be priced by the plan it runs beside. A tenant pays 49 a month for a plan version and
+5 for Warehouse, and the version is replaced on 1 December by one at 99, beside which Warehouse is
+priced at 3 a month. December cost 104 even where the move came on time, and where it came on 10
+January, January cost 104 as well: the account charged the add-on before the move had written its
+contract. Now December and January cost 102 each, whenever the move is made (`SC-PRIC-154`). A
+dearer add-on is charged from the date as well: Scan at 12, and at 20 beside the replacement, makes
+December cost 119 in place of 111.
+
+| Warehouse at 5, then 3; the plan at 49, then 99 from 1 December | November, December, January, February before | now               |
+| --------------------------------------------------------------- | -------------------------------------------- | ----------------- |
+| the move is made on its date                                    | 54, 104, 102, 102                            | 54, 102, 102, 102 |
+| on 10 January                                                   | 54, 104, 104, 102                            | 54, 102, 102, 102 |
+| on 5 February                                                   | 54, 104, 104, 104                            | 54, 102, 102, 102 |
+
+For that, the account waits for the move as it does for a scheduled change: while a move is due and
+not made, `recordDueCharges` charges this tenant nothing from the date on, the add-ons included,
+where it charged the add-ons before. The run that makes the move charges what waited. An add-on the
+replacement includes is therefore no longer charged from the date and credited on the invoice of the
+move; it is not charged at all. The deletion of a tenant waits for no move and charges what is open
+as it stands.
+
+A period charged before the update stays as it was charged.
+
+**The subscriber is told before the date** (`SC-SUB-062`): the notice, the reminder and the card
+beside the plan name each add-on that will cost another amount, with both prices and the first day at
+the new one, and the booking dialog says it of an add-on booked meanwhile. The reminder also goes out
+where only an add-on gets dearer.
+
+| before                                                                                                                            | after                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VersionRetiredNotice`, `VersionRetirementReminder`, `RetirementReachedRow` (`@saasicat/core`)                                    | `+ addOnsRepriced: AddOnPriceAtRetirement[]`: the add-ons that cost another amount from the date, `[]` where none does                                                                                                                          |
+| `POST billing/subscription-bundles/preview` of a booking                                                                          | `+ priceAtRetirement`: `planDay`, `planKey`, `planVersion`, `fromDay` and `priceNet`, or `null` where a retirement changes nothing for the add-on                                                                                               |
+| the add-ons in a `version-retirement-reminder`                                                                                    | as they stand when it is sent, in place of what the notice said                                                                                                                                                                                 |
+| `ChangeNotMadeCharging` (`@saasicat/core`), `charging` of `GET admin/tenants/:slug/changes-not-made`                              | without `'not-the-plan'`: a move that is due and not made answers `'nothing'`, as a change does                                                                                                                                                 |
+| `tenants.detail.changesNotMade` of a language of your own for the administration                                                  | without the two texts named `'not-the-plan'`                                                                                                                                                                                                    |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                               | `+ versionRetiredAddOnPrice`, with `{bundleName}`, `{held}`, `{date}` and `{price}`, and `bundlePreviewPriceAtRetirement`, with `{planDate}`, `{plan}`, `{version}`, `{bundleName}`, `{date}` and `{price}`; required where you write all of it |
+| ending an add-on at once under a withdrawal while a move is due                                                                   | the move is made first; where that moved what the page showed, `409 CANCELLATION_TERMS_CHANGED`                                                                                                                                                 |
+| `POST billing/subscription-bundles`, where it ends another add-on while a change or a move of the plan is due                     | what is due is made first; where that moved the subscription, `409 SUBSCRIPTION_CHANGED` once, nothing booked                                                                                                                                   |
+| `TrialConversionService.convert`, where the plan's version is replaced from the day the trial ended and the move is still to come | `charges` is empty; the move writes the first charges                                                                                                                                                                                           |
+| the constructor of `SubscriberChargeService`                                                                                      | takes the `VersionRetirementRepository` as its last argument, optional; without it nothing waits for a move                                                                                                                                     |
+| the constructor of `ChangesNotMadeService`                                                                                        | takes the `SubscriptionBundleRepository` as its last argument, optional                                                                                                                                                                         |
+| the constructor of `RetirementReminderService`                                                                                    | takes the `VersionRetirementService` as its last argument, optional; without it a reminder names the add-ons as the notice did                                                                                                                  |
+| the constructor of `BundleRetirementReminderService`                                                                              | takes the `PlanStepsWaitedForService` as its last argument, required                                                                                                                                                                            |
+
+1. **Where your `SubscriptionNoticePort` writes the message of a retirement**, say `addOnsRepriced`
+   in `version-retired` and in `version-retirement-reminder`, a sentence for each add-on
+   ([Retiring a Version for Running Subscriptions](wire-the-backend.md#retiring-a-version-for-running-subscriptions)
+   has one, and the shipped messages have it in German). Without it the subscriber learns the price
+   only from the plan section.
+2. **Where a page of yours shows the retirement or the booking dialog**, show `addOnsRepriced` of
+   `retirement` (`GET billing/usage`) and `priceAtRetirement` of the preview. The shipped pages do.
+3. **Where your code or a test reads `'not-the-plan'`**, take it out; the compiler names the places.
+   A tenant page of your own says for a move what it says for a change: nothing is charged from the
+   date on.
+4. **Where you build one of the services above by hand**, or one of the notices in a fixture, pass
+   what the table names.
+
+**There is no migration, and no codemod step.** `SC-PRIC-154` and `SC-SUB-062` are new.
 
 ## What the codemod leaves to you
 

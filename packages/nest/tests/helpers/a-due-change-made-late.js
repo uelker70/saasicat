@@ -28,7 +28,7 @@ import {
 } from './a-trial-in-the-database.js';
 import { PLANS } from './a-trial-to-convert.js';
 import { utc } from './charge-journal.js';
-import { ADD_ONS, addOn } from './covered-add-ons.js';
+import { ADD_ONS, addOn, refusedWith } from './covered-add-ons.js';
 
 const { calendar: CALENDAR } = ADD_ONS;
 /** 20 a month, and holds everything the calendar does. */
@@ -225,15 +225,18 @@ export async function assertACancellationMakesTheDueChangeFirst(t, installation)
 
 /**
  * No run came by the 20th, and the tenant books Planner, which ends the calendar
- * it holds then. The run made after leaves that end where it is, and credits
- * nothing more: the calendar ran until Planner did.
+ * it holds then: the change is made first, and the tenant is asked again. The run
+ * after finds nothing left to make, and the calendar is credited from Planner's
+ * booking on.
  */
 export async function assertAnAddOnBookedSinceCountsFromItsBooking(t, installation) {
     const world = await aChangeScheduled(t, installation);
     await world.renewOn(DUE_ON);
+    await assert.rejects(world.bookOn(BOOKED_ON, PLANNER), refusedWith('SUBSCRIPTION_CHANGED'));
+    await assertOnStandardIn(world, DUE_ON, A_MONTH_LATER);
     await world.bookOn(BOOKED_ON, PLANNER);
 
-    assert.deepEqual(await world.makeDueOn(MADE_BEFORE_THE_MONTH_ENDS), { applied: 1 });
+    assert.deepEqual(await world.makeDueOn(MADE_BEFORE_THE_MONTH_ENDS), { applied: 0 });
 
     const bookings = await world.rows('subscription_bundles', TENANT);
     const calendar = bookings.find(({ id }) => id === bookingOf(CALENDAR));

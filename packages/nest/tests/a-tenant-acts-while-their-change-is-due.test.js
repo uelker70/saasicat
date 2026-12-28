@@ -572,10 +572,12 @@ describe('an end at once while a change is due', () => {
         };
     }
 
-    // 22 of 31 days: of 99 and 3 before the change, of 49 and 5 after it.
+    // 22 of 31 days: of 99 and 3 before the change, of 49 and 5 after it. The end
+    // of Warehouse alone settles no change, so its account waits: of December
+    // nothing is charged yet, and nothing would be given back.
     for (const [ends, shownBefore, shownAfter] of [
         ['the subscription', 70.26 + 2.13, 34.77 + 3.55],
-        ['the add-on', 2.13, 3.55],
+        ['the add-on', 0, 3.55],
     ]) {
         test(`${ends} ends once the change is made and the credit shown is the one booked`, async (t) => {
             const tenant = await toldOfAWithdrawal(t, { ends });
@@ -608,6 +610,18 @@ describe('an end at once while a change is due', () => {
             assert.deepEqual(theRunRecorded(tenant), ONE_FAILURE);
         });
     }
+
+    test('where it is refused, the add-on ends all the same, and nothing uncharged is credited', async (t) => {
+        const tenant = await toldOfAWithdrawal(t, { ends: 'the add-on' });
+        const [[, place, error]] = REASONS;
+        tenant.failAt(place, error());
+
+        const shown = await tenant.creditShown();
+        const { creditNet } = await tenant.endsIt();
+
+        assert.deepEqual([shown, creditNet, tenant.credited()], [0, 0, 0]);
+        assert.deepEqual(tenant.warehouse.canceledEffectiveAt, THE_TENTH);
+    });
 
     test('one the port does not name, or that nothing makes, stands in no end’s way', async (t) => {
         for (const options of [{ names: () => [] }, { scheduledChangesAreMade: false }]) {

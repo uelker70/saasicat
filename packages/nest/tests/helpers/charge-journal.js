@@ -284,7 +284,8 @@ export function aJournal(rows = []) {
  * the test reads them too; a run takes the account's turn on `transactions`,
  * and has `contractsAhead` write a contract its bookings moved away from.
  * `scheduledChangesAreMade: false` is an installation without the run that
- * makes scheduled changes, and `timeZone` the installation's zone.
+ * makes scheduled changes, `versionsAreRetired: false` one without the run that
+ * makes a retirement's moves, and `timeZone` the installation's zone.
  */
 export function anAccount({
     subscription: overrides = {},
@@ -297,6 +298,7 @@ export function anAccount({
     transactions = null,
     contractsAhead = null,
     scheduledChangesAreMade = true,
+    versionsAreRetired = true,
     timeZone = 'UTC',
 } = {}) {
     const subscription = {
@@ -360,6 +362,7 @@ export function anAccount({
             contractsAhead,
             scheduledChangesAreMade ? { findDuePendingPlanChanges: async () => [] } : null,
             { timeZone },
+            versionsAreRetired ? {} : null,
         );
     const contractData = ({
         effectiveFrom = utc('2026-01-01'),

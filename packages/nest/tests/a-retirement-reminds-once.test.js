@@ -59,6 +59,8 @@ async function aRun({
     delivered = true,
     underContract = null,
     names = NAMES_AS_WRITTEN,
+    bookings = null,
+    addOns = null,
 } = {}) {
     const record = await (delivered ? told : recorded)(...notices);
     const service = new RetirementReminderService(
@@ -70,6 +72,7 @@ async function aRun({
         null,
         underContract,
         names,
+        retirementServiceOver({ subs, record, bookings, versions: addOns }),
     );
     return { service, record, port, subs };
 }
@@ -405,6 +408,85 @@ describe('the one reminder of a retirement', () => {
 
         assert.equal(retirement.progress.reminded, 1);
         assert.equal(retirement.progress.waiting, 3, 'beside the states, not instead of one');
+    });
+});
+
+// @requirement SC-SUB-062 — A retirement names what each add-on costs from its date
+describe('a reminder of a retirement, for the add-ons beside the plan', () => {
+    /** The replacement costs what the version retired costs, so only an add-on can cost more. */
+    const NOTHING_DEARER = { replacement: { ...REPLACEMENT_SIDE, monthlyNet: 49, yearlyNet: 490 } };
+    const addOnBesidePlus = (label, monthlyNet) => ({
+        label,
+        features: [label.toUpperCase()],
+        quotas: {},
+        compatibility: { planIds: [] },
+        monthlyNet: '5.00',
+        yearlyNet: '50.00',
+        pricingOverrides: [{ planId: 'PLUS', monthlyNet }],
+    });
+    const ADD_ONS = {
+        'bv-signing': addOnBesidePlus('Signing', '12.00'),
+        'bv-warehouse': addOnBesidePlus('Warehouse', '3.00'),
+    };
+    const addOns = {
+        findVersionById: async (id) => (ADD_ONS[id] ? { id, ...ADD_ONS[id] } : null),
+    };
+    /** `t1` holding the add-on versions `ids`, booked after it was told. */
+    const holding = (ids, notice = NOTHING_DEARER) =>
+        aRun({
+            notices: [noticeFor('t1', notice)],
+            addOns,
+            bookings: {
+                listActiveBySubscription: async (subscriptionId) =>
+                    ids.map((id) => ({
+                        id: `sb-${id}`,
+                        subscriptionId,
+                        bundleVersionId: id,
+                        billingCycle: 'MONTHLY',
+                        currentPeriodEnd: DATE,
+                        canceledAt: null,
+                        canceledEffectiveAt: null,
+                        pendingBundleVersionId: null,
+                        pendingVersionEffectiveAt: null,
+                    })),
+            },
+        });
+    const repricedIn = (port) =>
+        port.sent.map(({ addOnsRepriced }) =>
+            addOnsRepriced.map(({ bundleName, heldNet, priceNet, fromDay }) => [
+                bundleName,
+                heldNet,
+                priceNet,
+                fromDay,
+            ]),
+        );
+
+    test('is sent where only an add-on gets dearer, and names every add-on whose price changes as they stand now', async () => {
+        const { service, port } = await holding(['bv-signing', 'bv-warehouse']);
+
+        assert.deepEqual(await service.remindDue(REMIND_AT), { told: 1, failed: 0 });
+
+        assert.deepEqual(repricedIn(port), [
+            [
+                ['Signing', 5, 12, '2026-07-01'],
+                ['Warehouse', 5, 3, '2026-07-01'],
+            ],
+        ]);
+    });
+
+    test('is not sent where an add-on only gets cheaper: staying put costs nothing', async () => {
+        const { service, port } = await holding(['bv-warehouse']);
+
+        assert.deepEqual(await service.remindDue(REMIND_AT), { told: 0, failed: 0 });
+        assert.deepEqual(port.sent, []);
+    });
+
+    test('names the cheaper add-on as well where the plan is what gets dearer', async () => {
+        const { service, port } = await holding(['bv-warehouse'], {});
+
+        await service.remindDue(REMIND_AT);
+
+        assert.deepEqual(repricedIn(port), [[['Warehouse', 5, 3, '2026-07-01']]]);
     });
 });
 

@@ -16,6 +16,7 @@ import {
 import { AdminAuditService, RLS_BYPASS_PORT_TOKEN } from '../../dist/admin/index.js';
 import {
     PlanCatalogModule,
+    RetirementMoveService,
     TenantBillingModule,
     TrialConversionService,
 } from '../../dist/billing/index.js';
@@ -27,7 +28,7 @@ import { PromoCodesService } from '../../dist/promo/index.js';
 import { transactionsWithContracts } from './a-contract-ahead.js';
 import { PARTIES, anAccount, line, utc } from './charge-journal.js';
 import { fakeSubscriberRepo } from './conclusion.js';
-import { addOnLine, bookingStore, versionOf } from './covered-add-ons.js';
+import { addOnLine, bookingStore, noticeStoreOver, versionOf } from './covered-add-ons.js';
 import { discoveryWhere } from './features-of-the-code.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
 import { TAX_SETTINGS } from './tax-adapter.js';
@@ -213,7 +214,55 @@ function convertingPort(account, bindsPlanVersion) {
             });
             return { converted };
         },
+        /** Binds a retirement's replacement, which opens no window and keeps the change scheduled. */
+        async changePlanImmediate(_tenantId, input) {
+            const row = account.subscription;
+            const claimed = row.planVersion.id === input.expectedPlanVersionId;
+            if (claimed) {
+                Object.assign(row, {
+                    plan: input.planId,
+                    planVersion: bindingTo(planOnVersion(input.quotedPlanVersionId)),
+                });
+            }
+            return { claimed };
+        },
     };
+}
+
+/** Tells the trial of `account` that its version is retired for `replacement` from its end on. */
+function toldOfTheReplacement(account, replacement) {
+    const { id: subscriptionId, planVersion } = account.subscription;
+    const named = ({ id, key, features, monthlyNet, yearlyNet }) => ({
+        planKey: key,
+        planVersionId: id,
+        version: 1,
+        features,
+        quotas: {},
+        monthlyNet,
+        yearlyNet,
+        validUntil: null,
+        endsAt: null,
+    });
+    const kind = 'version-retired';
+    account.told.push({
+        tenantId: 't1',
+        subscriptionId,
+        kind,
+        subject: planVersion.id,
+        delivery: { recipients: ['anna@kundin.example'], channel: 'email' },
+        content: {
+            kind,
+            tenantId: 't1',
+            subscriptionId,
+            retirementId: 'ret-1',
+            changes: [],
+            retired: named(planOnVersion(planVersion.id)),
+            replacement: named(replacement),
+            billingCycle: account.subscription.billingCycle,
+            effectiveAt: TRIAL_ENDED.toISOString(),
+            lastDayToCancel: '2026-11-15',
+        },
+    });
 }
 
 const day = (at) => at.toISOString().slice(0, 'YYYY-MM-DD'.length);
@@ -230,6 +279,8 @@ const day = (at) => at.toISOString().slice(0, 'YYYY-MM-DD'.length);
  * null for a tenant without one, `taxAdapter` who decides the tax. `ports`
  * replaces methods of the write port and `store` those of the booking store;
  * `boundVersion` is what the application's source answers as the version bound.
+ * `continuesOn` is the plan the tenant was told replaces theirs, retired from
+ * the trial's end on, which the run of the moves then makes (`runsTheMoves`).
  * `retired` lists add-on versions the bookings were told are retired, and
  * `withdrawn` the features withdrawn from the trial's end on, by `id` and
  * `featureKey`. `replacing` names, for each feature the code says replaced
@@ -253,6 +304,7 @@ export async function aTrial(
         ports = {},
         store: storeOverrides = {},
         boundVersion = (id) => versionRow(planOnVersion(id)),
+        continuesOn = null,
         retired = [],
         auditFails = false,
         replacing = {},
@@ -270,6 +322,7 @@ export async function aTrial(
             ...withdrawal,
         });
     }
+    if (continuesOn) toldOfTheReplacement(account, continuesOn);
     const store = Object.assign(bookingStore(account), storeOverrides);
     const allVersions = new Map(versions.map((version) => [version.id, version]));
     const bundles = {
@@ -277,6 +330,11 @@ export async function aTrial(
     };
     const rowOf = async (tenantId) =>
         subscription && tenantId === 't1' ? { ...account.subscription, tenantId } : null;
+    const notices = continuesOn ? noticeStoreOver(account) : account.notices;
+    const boundTo = async (id) =>
+        account.subscription.planVersion?.id === id
+            ? [{ tenantId: 't1', subscription: await rowOf('t1') }]
+            : [];
 
     const writes = { ...convertingPort(account, bindsPlanVersion), ...ports };
     const seen = { audited: [], bypassed: 0, meanwhile: [] };
@@ -315,7 +373,10 @@ export async function aTrial(
             },
         },
         { provide: DISCOVERY_SNAPSHOT_TOKEN, useValue: discoveryWhere(replacing) },
-        { provide: PromoCodesService, useValue: { redeemedCodeFor: async () => code } },
+        {
+            provide: PromoCodesService,
+            useValue: { redeemedCodeFor: async () => code, redeemedAt: async () => null },
+        },
         {
             provide: AdminAuditService,
             useValue: {
@@ -340,7 +401,7 @@ export async function aTrial(
         },
         {
             provide: Symbol.for('saasicat/nest/SubscriptionNoticeRepository'),
-            useValue: account.notices,
+            useValue: notices,
         },
     ];
     const bookingPortsWhere = (reads) =>
@@ -370,7 +431,10 @@ export async function aTrial(
             }),
             TenantBillingModule.forRoot({
                 authGuards: [class Guard {}],
-                subscriptionUsagePort: { findForTenant: rowOf },
+                subscriptionUsagePort: {
+                    findForTenant: rowOf,
+                    ...(continuesOn && { listBoundToVersion: boundTo }),
+                },
                 usageSnapshotPort: { snapshot: async () => ({}) },
                 subscriptionWritePort: writes,
                 ...bookingPortsWhere(books === true),
@@ -392,14 +456,22 @@ export async function aTrial(
                     },
                     ...(journal && { chargeJournal: { ledgerRepository: account.ledger } }),
                 }),
-                ...(withdrawn.length > 0 && {
-                    notices: { port: { notify: async () => null }, record: account.notices },
+                ...((withdrawn.length > 0 || continuesOn) && {
+                    notices: { port: { notify: async () => null }, record: notices },
                     versionNotices: {
                         includeCron: false,
-                        featureWithdrawals: {
-                            repository: { list: async () => account.withdrawals },
-                            transactionRunner: transactions,
-                        },
+                        ...(withdrawn.length > 0 && {
+                            featureWithdrawals: {
+                                repository: { list: async () => account.withdrawals },
+                                transactionRunner: transactions,
+                            },
+                        }),
+                        ...(continuesOn && {
+                            retirements: {
+                                repository: { list: async () => [] },
+                                transactionRunner: transactions,
+                            },
+                        }),
                     },
                 }),
             }),
@@ -429,6 +501,11 @@ export async function aTrial(
         async convert({ now = AN_HOUR_LATE, tenantId = 't1', ...options } = {}) {
             t.mock.timers.setTime(now.getTime());
             return service.convert(tenantId, options, now);
+        },
+        /** The run at `now` that moves a subscription whose version is retired by then. */
+        async runsTheMoves(now) {
+            t.mock.timers.setTime(now.getTime());
+            return moduleRef.get(RetirementMoveService).moveDue(now);
         },
         /** Every contract of the tenant, in the order they were written. */
         contracts: async () => (await all()).sort((a, b) => a.id.localeCompare(b.id)),

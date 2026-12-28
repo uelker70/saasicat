@@ -136,7 +136,7 @@ describe('a cancellation while a retirement’s move is due and not made', () =>
             if (lands === MONTH_ENDS) {
                 assert.deepEqual(contractsOf(tenant).at(-1), [
                     'pv-standard-3',
-                    '2026-12-01T14:00:00.001Z',
+                    '2026-12-01T14:00:00.000Z',
                     MONTH_ENDS.toISOString(),
                 ]);
             }

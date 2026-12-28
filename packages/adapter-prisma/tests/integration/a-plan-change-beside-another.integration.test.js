@@ -39,9 +39,12 @@ import {
 import {
     assertABookingWaitsForTheMove,
     assertACancellationBesideTheRunIsChargedOnce,
+    assertADeletionChargesTheAddOnsFirst,
     assertAFailedMoveLeavesThePlan,
     assertAMoveAfterTheEndIsCharged,
     assertASecondRunMovesNothing,
+    assertAnAddOnCostsTheReplacementsPrice,
+    assertTheAccountBesideTheRunChargesOnce,
     assertTheMoveFollowsABooking,
 } from '../../../nest/tests/helpers/a-retirements-move-beside-another.js';
 import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
@@ -204,6 +207,18 @@ describe('a retirement’s move on its date, against PostgreSQL', () => {
     // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
     test('a run after the subscription ended: the last month is charged at the replacement, once', (t) =>
         assertAMoveAfterTheEndIsCharged(t, installation));
+
+    // @requirement SC-PRIC-154 — From a retirement's date an add-on costs what it costs beside the replacement
+    test('two renewals before the run: an add-on costs what it costs beside the replacement', (t) =>
+        assertAnAddOnCostsTheReplacementsPrice(t, installation));
+
+    // @requirement SC-PRIC-154 — From a retirement's date an add-on costs what it costs beside the replacement
+    test('the account charged at the moment of the run: each month once, and at that price', (t) =>
+        assertTheAccountBesideTheRunChargesOnce(t, installation));
+
+    // @requirement SC-PRIC-154 — From a retirement's date an add-on costs what it costs beside the replacement
+    test('a deletion while the move is due: the add-on is charged as it ran, and the plan to the date', (t) =>
+        assertADeletionChargesTheAddOnsFirst(t, installation));
 
     for (const order of ['the tenant first', 'the run first']) {
         // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to

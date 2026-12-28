@@ -34,6 +34,7 @@ import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import type {
     QuotedTaxView,
     BillingCycle,
+    BookingPriceAtRetirement,
     BundleCoverage,
     BundleRepository,
     BundleRow,
@@ -85,6 +86,8 @@ import {
 } from './bundle-period.js';
 import { shareOfWholeCycle } from './bundle-period-share.js';
 import type { BillingCalendar } from './billing-period.js';
+import { bookingPriceAtRetirement } from './add-on-prices-at-retirement.js';
+import type { RetiringSubscription } from './retirement-reach.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import {
@@ -194,6 +197,12 @@ export interface SubscriptionBundlePreviewContext {
      * booking would.
      */
     plansAhead: readonly PlanAhead[];
+    /**
+     * The subscription as its row stands: the periods it still has ahead say
+     * from when the add-on costs what it costs beside a retirement's
+     * replacement. Left out, the preview names no such price.
+     */
+    subscription?: RetiringSubscription;
 }
 
 export interface BundlePreviewSnapshot {
@@ -231,6 +240,13 @@ export interface SubscriptionBundleAddPreviewDto
     proration: ProrationDto | null;
     /** List price per follow-up period in the current cycle; null = no price maintained. */
     nextPeriodPriceNet: number | null;
+    /**
+     * What it costs once a retirement the subscriber was told of has moved the
+     * subscription to another plan, and from when (`SC-SUB-062`). Null where
+     * that changes nothing for the add-on, and where a blocker refuses the
+     * booking.
+     */
+    priceAtRetirement: BookingPriceAtRetirement | null;
     minimumTermMonths: number;
     /** Projected minimum-term end from `now`; null = no minimum term. */
     minimumTermEndsAt: Date | null;
@@ -562,6 +578,15 @@ export class SubscriptionBundlePreviewService {
             billingCycle,
             proration,
             nextPeriodPriceNet: priceNet,
+            priceAtRetirement:
+                blockers.length === 0 && ctx.subscription
+                    ? bookingPriceAtRetirement(
+                          { version: bundleVersion, billingCycle, firstPeriodEnd, priceNet },
+                          ctx.subscription,
+                          ctx.plansAhead,
+                          zone,
+                      )
+                    : null,
             minimumTermMonths,
             // The same cap the mutation applies, for the same reason and by the
             // same rule: a zero-month term stays uncommitted.

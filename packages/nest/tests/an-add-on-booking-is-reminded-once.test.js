@@ -47,7 +47,8 @@ async function announced(options = {}) {
 /**
  * The reminder run over `world`, asking the real switch what a switch now
  * would cost. `ahead` are the plans the subscriptions are set to move to;
- * `port` is the application's, the world's unless said.
+ * `port` is the application's, the world's unless said, and `planSteps` says
+ * what becomes of the steps of a plan that are due, none unless said.
  */
 function reminding(
     world,
@@ -58,6 +59,7 @@ function reminding(
         plansAhead,
         catalogue = world.catalogue,
         underContract = null,
+        planSteps = NOTHING_DUE_ON_THE_PLAN,
     } = {},
 ) {
     const plans = plansAhead ?? { of: async () => ahead, inRhythmOf: async () => ahead };
@@ -70,7 +72,7 @@ function reminding(
         { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
         // Nothing frozen, charged, set, read of catalogues or written: only asked.
         ...Array(5).fill(null),
-        NOTHING_DUE_ON_THE_PLAN,
+        planSteps,
     );
     return new BundleRetirementReminderService(
         world.notices,
@@ -83,6 +85,8 @@ function reminding(
         bypass,
         null,
         underContract,
+        null,
+        planSteps,
     );
 }
 
@@ -203,6 +207,73 @@ describe('the one reminder of an add-on retirement', () => {
                 notice.planKey,
             ]),
             [['sb-t2', 'STANDARD']],
+        );
+    });
+
+    // Both on Standard, where v2 is dearer than v1; on Pro it costs the same.
+    for (const [what, step] of Object.entries({
+        'the change to Pro': { change: true },
+        'the move to Pro by a retirement': {
+            ahead: [{ planKey: 'PRO', billingCycle: 'YEARLY', from: NOW, by: 'retirement' }],
+        },
+    })) {
+        for (const [isMade, reminded] of [
+            [true, ['sb-t2']],
+            [false, ['sb-t1', 'sb-t2']],
+        ]) {
+            test(`prices it beside Pro once ${what} is due and still made: ${isMade}`, async () => {
+                const evenOnPro = {
+                    ...REPLACEMENT,
+                    pricingOverrides: [{ planId: 'PRO', monthlyNet: '9.90', yearlyNet: '99.00' }],
+                };
+                const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
+                const world = await announced({ subscriptions, versions: [RETIRED, evenOnPro] });
+                if (step.change) {
+                    subscriptions[0] = subscriptionOf('t1', {
+                        pendingPlan: 'PRO',
+                        pendingBillingCycle: 'YEARLY',
+                        pendingEffectiveAt: NOW,
+                    });
+                }
+                const aheadOf = async ({ id }) => (id === 'sub-t1' && step.ahead ? step.ahead : []);
+
+                await reminding(world, {
+                    plansAhead: { of: aheadOf, inRhythmOf: aheadOf },
+                    planSteps: {
+                        dueStepsOf: async (tenantId) => ({
+                            waitedForSince: null,
+                            areStillToCome: tenantId === 't1' && isMade,
+                        }),
+                    },
+                }).remindDue(REMIND_AT);
+
+                assert.deepEqual(
+                    remindersSent(world.port).map((notice) => notice.subscriptionBundleId),
+                    reminded,
+                );
+            });
+        }
+    }
+
+    test('a trial is reminded at the price beside the plan it chose, which its conversion makes', async () => {
+        const evenOnPro = {
+            ...REPLACEMENT,
+            pricingOverrides: [{ planId: 'PRO', monthlyNet: '9.90', yearlyNet: '99.00' }],
+        };
+        const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
+        const world = await announced({ subscriptions, versions: [RETIRED, evenOnPro] });
+        subscriptions[0] = subscriptionOf('t1', {
+            status: 'TRIAL',
+            pendingPlan: 'PRO',
+            pendingBillingCycle: 'YEARLY',
+            pendingEffectiveAt: NOW,
+        });
+
+        await reminding(world).remindDue(REMIND_AT);
+
+        assert.deepEqual(
+            remindersSent(world.port).map((notice) => notice.subscriptionBundleId),
+            ['sb-t2'],
         );
     });
 
@@ -483,6 +554,9 @@ describe('the day of an add-on reminder', () => {
                 ),
                 null,
                 { timeZone: 'Europe/Berlin' },
+                null,
+                null,
+                NOTHING_DUE_ON_THE_PLAN,
             );
         };
 

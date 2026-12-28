@@ -116,7 +116,7 @@ export interface ChargeDerivationInput {
     contracts: readonly ContractCharged[];
     /**
      * The same contracts in the window each was in force in, which says what a
-     * booking made while a scheduled change was due was shown to cost. Where
+     * booking made while a change of the plan was due was shown to cost. Where
      * left out, they are as `contracts` has them.
      */
     contractsAsWritten?: readonly ContractCharged[];

@@ -28,6 +28,13 @@
             :format-date="formatDate"
             :i18n="atTheDateI18n"
         />
+        <p
+            v-for="{ id, sentence } in addOnPrices"
+            :key="id"
+            class="sp-version-retired__text sp-version-retired__add-on-price"
+        >
+            {{ sentence }}
+        </p>
 
         <div v-if="switchTerms && mayChange" class="sp-version-retired__actions">
             <TenantButton variant="solid" tone="accent" :loading="busy" @click="confirming = true">
@@ -86,10 +93,11 @@
 // The version the tenant is on is being retired: when the subscription moves
 // to the replacement, what changes, and until when it may be cancelled without
 // notice. What it says is what the subscriber was told, read off the notice.
-// What the move on the date does to the add-ons beside the plan is said with
-// what happens if the tenant does nothing; where the subscription may switch
-// before the date, the card offers it and says, in its question, what it costs,
-// what it does to the add-ons now and what it still charges for the time before.
+// What the move on the date does to the add-ons beside the plan, and what each
+// costs from then, is said with what happens if the tenant does nothing; where
+// the subscription may switch before the date, the card offers it and says, in
+// its question, what it costs, what it does to the add-ons now and what it still
+// charges for the time before.
 // Taking it is the section's, which owns the request.
 
 import { computed, ref, useId } from 'vue';
@@ -105,7 +113,12 @@ import AddOnCredits from '../plan/AddOnCredits.vue';
 import ConfirmBlockers from '../plan/ConfirmBlockers.vue';
 import TaxNote from '../plan/TaxNote.vue';
 import { openPeriodsSentence } from '../plan/open-periods.js';
-import { addOnsAtRetirement } from './add-ons-at-retirement.js';
+import {
+    addOnPricesAtRetirement,
+    addOnsAtRetirement,
+    pricePerCycle,
+    type PriceWording,
+} from './add-ons-at-retirement.js';
 import VersionComparison from './VersionComparison.vue';
 import { writeDay } from '../day-as-instant.js';
 
@@ -162,6 +175,13 @@ const chargedBefore = computed(() =>
 const atTheDate = computed(() => addOnsAtRetirement(props.retirement));
 const atTheDateI18n = computed(() => addOnCreditsAtRetirementI18n(i18n.value));
 
+const wording = computed<PriceWording>(() => ({
+    formatCurrency: props.formatCurrency,
+    formatDate: props.formatDate,
+    i18n: i18n.value,
+}));
+const addOnPrices = computed(() => addOnPricesAtRetirement(props.retirement, wording.value));
+
 const lead = computed(() =>
     i18n.value.versionRetiredLead
         .replace('{date}', effectiveDate.value)
@@ -175,12 +195,7 @@ const replacementHeading = computed(() =>
         .replace('{version}', replacementVersion.value),
 );
 
-const unit = computed(() =>
-    props.billingCycle === 'YEARLY'
-        ? i18n.value.wizardPriceUnitYearly
-        : i18n.value.wizardPriceUnitMonthly,
-);
-const priced = (amount: number) => `${props.formatCurrency(amount)} ${unit.value}`;
+const priced = (amount: number) => pricePerCycle(amount, props.billingCycle, wording.value);
 
 const switchText = computed(() => {
     const terms = props.switchTerms;

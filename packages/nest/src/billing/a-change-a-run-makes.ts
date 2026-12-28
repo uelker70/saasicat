@@ -59,7 +59,7 @@ export function countingOnFrom(now: Date): () => Date {
  * The last moment before `moment` a contract's dates can name: they are
  * stored to the millisecond, and a JavaScript date holds no finer time.
  */
-function momentBefore(moment: Date): Date {
+export function momentBefore(moment: Date): Date {
     return new Date(moment.getTime() - 1);
 }
 
@@ -103,10 +103,11 @@ export function hasContractToSucceed(
  * either order, each in place of the contract the one before wrote: however many
  * there are, each begins after the last and leaves the next one room.
  *
- * So the contract may name periods that are charged already: an add-on's, at
- * its price beside the plan it takes the place of. Those stand as they were
- * charged, though this contract names another price from its first day
- * (`SC-PRIC-153`).
+ * One that begins later than its change says from when it prices
+ * (`contractsAsPriced`). Neither charges a period again: from the date of a
+ * change of plan the account waits with all of them, and what is charged before
+ * stands as it was charged, though this contract names another price from its
+ * first day (`SC-PRIC-153`).
  */
 export async function lateContractBeginsAt(
     contractFreeze: Pick<ContractFreezePort, 'contractInForceSince'> | null,

@@ -1,13 +1,14 @@
 // The contracts of a tenant as they price its account, where one of them began
 // later than the change it records.
 //
-// A scheduled change counts its periods, and its price, from the date the
-// subscriber was shown, however late the run comes that makes it. Its contract
-// cannot always begin there: one that began since — an add-on booked or
-// cancelled in between — is in force, and nothing is written over what was
-// agreed. The contract then begins when it is written, and its plan line says
-// from when it prices. Pure, and read nowhere but in the account: which
-// contract was in force on a day is still what the contracts say.
+// A scheduled change and the move of a retirement count their periods, and
+// their prices, from the date the subscriber was shown, however late the run
+// comes that makes them. Their contract cannot always begin there: one that
+// began since — an add-on booked or cancelled in between — is in force, and
+// nothing is written over what was agreed. The contract then begins when it is
+// written, and its plan line says from when it prices. Pure, and read nowhere
+// but in the account: which contract was in force on a day is still what the
+// contracts say.
 
 import { neverInForce, planPricedFrom } from '@saasicat/core';
 
@@ -34,20 +35,35 @@ export interface LateContract<T extends ContractCharged = ContractCharged> {
  * each change made late, in the order they began. A contract that continues
  * such a one line for line carries its mark on, so the earliest that carries a
  * date is the one the change wrote; the others price from where they begin.
+ *
+ * Two changes may take effect at the same moment and both be made late: a
+ * retirement's move, and a new rhythm on that day. The second then carries the
+ * same date and names another plan line, and what holds from there is its own.
  */
 export function lateContracts<T extends ContractCharged>(
     contracts: readonly T[],
 ): LateContract<T>[] {
-    const late = new Map<number, LateContract<T>>();
+    const late: LateContract<T>[] = [];
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
         if (contract.status === 'scheduled' || neverInForce(contract)) continue;
         const pricesFrom = planPricedFrom(contract);
         if (!pricesFrom) continue;
-        if (!late.has(pricesFrom.getTime())) {
-            late.set(pricesFrom.getTime(), { contract, pricesFrom });
-        }
+        const before = late.findLast((one) => +one.pricesFrom === +pricesFrom);
+        if (before && namesTheSamePlan(contract, before.contract)) continue;
+        late.push({ contract, pricesFrom });
     }
-    return [...late.values()];
+    return late;
+}
+
+/** Whether `one` names the version of the plan that `other` does, in the same rhythm. */
+function namesTheSamePlan(one: ContractCharged, other: ContractCharged): boolean {
+    const [named, before] = [one, other].map(({ lineItems }) =>
+        lineItems.find(({ kind }) => kind === 'plan'),
+    );
+    return (
+        named?.sourceVersionId === before?.sourceVersionId &&
+        named?.billingCycle === before?.billingCycle
+    );
 }
 
 /**

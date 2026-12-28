@@ -46,6 +46,9 @@ export function noticeFor(tenantId, overrides = {}) {
         billingCycle: 'MONTHLY',
         effectiveAt: DATE.toISOString(),
         lastDayToCancel: '2026-06-30',
+        addOnsEnding: [],
+        addOnsOverlapping: [],
+        addOnsRepriced: [],
         ...overrides,
     };
 }

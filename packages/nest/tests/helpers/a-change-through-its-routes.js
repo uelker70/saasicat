@@ -546,6 +546,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         contracts: account.contracts,
         transactions,
         bookingLock: lockOf('booking'),
+        dueChanges,
+        dueMoves,
     });
 
     /** The early switch to a retired add-on version's replacement, and the newer versions offered. */

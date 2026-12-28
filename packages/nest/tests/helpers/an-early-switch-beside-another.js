@@ -104,9 +104,9 @@ export async function aTenantTold(
     t,
     installation,
     addOns,
-    { replacement = BUSINESS, retiredFrom = RETIRED_FROM } = {},
+    { replacement = BUSINESS, retiredFrom = RETIRED_FROM, alsoSold } = {},
 ) {
-    const world = await aPaidMonth(t, installation, addOns, { retiresVersions: true });
+    const world = await aPaidMonth(t, installation, addOns, { retiresVersions: true, alsoSold });
     await toldOfTheRetirement(world, { retired: STANDARD, replacement, on: retiredFrom });
     const switches = world.provided(RetirementSwitchService);
     return { ...world, switchesEarly: () => switches.switchNow(TENANT, BUSINESS.id) };

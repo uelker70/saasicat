@@ -378,7 +378,7 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
         assert.deepEqual(credits(account), []);
     });
 
-    test('a period of DMS charged from the date before the move is credited whole, on one invoice with the replacement’s first period (Example H)', async (t) => {
+    test('no period of DMS from the date is charged before the move, and the invoice holds the replacement’s first period alone (Example H)', async (t) => {
         const { account, run, charge } = await aTenant(t);
         const dms = account.bookings[0];
         rollIntoFebruary(account);
@@ -388,18 +388,15 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
         await charge(at('2027-02-01T00:20:00.000Z'));
 
         endsAtTheDate(dms);
-        assert.deepEqual(credits(account), [[dms.id, -15]]);
+        assert.deepEqual(credits(account), []);
         const contract = await moveContractOf(account);
         assert.deepEqual(invoiceAt(account, contract, RETIRED_ON), {
-            charges: [
-                ['renewal', 'plan', 55],
-                ['credit', 'bundle', -15],
-            ],
-            totalNet: 40,
+            charges: [['renewal', 'plan', 55]],
+            totalNet: 55,
         });
     });
 
-    test('a run that comes days late ends DMS on the date all the same, and credits the whole period charged from it', async (t) => {
+    test('a run that comes days late ends DMS on the date all the same, and nothing of it is charged from there', async (t) => {
         const { account, run, charge } = await aTenant(t);
         const dms = account.bookings[0];
         rollIntoFebruary(account);
@@ -410,7 +407,10 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
 
         endsAtTheDate(dms);
         assert.deepEqual(ends(account), [[dms.id, RETIRED_ON.toISOString()]]);
-        assert.deepEqual(credits(account), [[dms.id, -15]]);
+        assert.deepEqual(
+            account.entries().filter(([start]) => start >= '2027-02-01'),
+            [['2027-02-01', 'plan', 'renewal', 55]],
+        );
     });
 
     test('an add-on held twice before ends as well, as does one under a minimum term (Example M)', async (t) => {

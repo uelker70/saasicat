@@ -37,13 +37,16 @@ const PLUS = addOn('bv-plus', 'Plus', ['DMS', 'PLUS'], 25);
 const OFFICE = addOn('bv-office', 'Office', ['DMS', 'CALENDAR'], 15);
 const PLANNER = addOn('bv-planner', 'Planner', ['CALENDAR', 'PLAN'], 10);
 
-const retiredOnto = (version) => (tenant) =>
-    tenant.tellsOfTheRetirement('pv-standard', version, DECEMBER);
+const retiredOnto =
+    (version, from = DECEMBER) =>
+    (tenant) =>
+        tenant.tellsOfTheRetirement('pv-standard', version, from);
 const scheduled = (plan, version) => (tenant) =>
     tenant.schedule({ plan, names: version, at: DECEMBER });
 
 const DUE = {
     'a move onto 52 with DMS': retiredOnto('pv-standard-5'),
+    'a move onto 52 with DMS on the 10th': retiredOnto('pv-standard-5', at('2026-12-10T00:00')),
     'a move onto 52 without DMS': retiredOnto('pv-standard-3'),
     'a move onto BUSINESS at 99 with DMS': retiredOnto('pv-business'),
     'a change to 52 with DMS': scheduled('STANDARD', 'pv-standard-5'),
@@ -80,6 +83,11 @@ async function aTenant(t, { due, addOns = [DMS], acts = async () => {}, madeAt }
 }
 
 const books = (version) => (tenant) => tenant.book(version);
+/** Books what ends another add-on: asked again, for what is due is made first. */
+const booksAskedAgain = (version) => async (tenant) => {
+    await assert.rejects(tenant.book(version), refusedWith('SUBSCRIPTION_CHANGED'));
+    await tenant.book(version);
+};
 const endsDmsAtOnce = (tenant) =>
     endsAtOnceUnder(tenant, { featureKey: 'DMS', endsAddOn: true, from: DECEMBER }).endsIt();
 const bookingOf = ({ account }, version) =>
@@ -97,15 +105,17 @@ for (const [due, months] of [
     // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
     // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
     describe(`Plus, which holds DMS, booked after the date of ${due}`, () => {
-        for (const [when, madeAt] of [
-            ['on the day', ON_THE_DAY],
-            ['two weeks late', TWO_WEEKS_LATE],
+        for (const [when, madeAt, acts] of [
+            ['on the day', ON_THE_DAY, books(PLUS)],
+            ['by the booking, two weeks late', TWO_WEEKS_LATE, booksAskedAgain(PLUS)],
         ]) {
             test(`costs what it does on the day: made ${when}`, async (t) => {
-                const tenant = await aTenant(t, { due, acts: books(PLUS), madeAt });
+                const tenant = await aTenant(t, { due, acts, madeAt });
 
                 assert.deepEqual(await tenant.chargedBy(MONTHS), months);
-                const endsOn = due.includes('without') ? THE_FIFTEENTH : DECEMBER;
+                const endsOn = due.includes('without')
+                    ? bookingOf(tenant, PLUS).startedAt
+                    : DECEMBER;
                 assert.deepEqual(bookingOf(tenant, DMS).canceledEffectiveAt, endsOn);
                 assert.equal(bookingOf(tenant, PLUS).canceledAt, null);
             });
@@ -245,8 +255,10 @@ for (const [due, month] of [
 ]) {
     // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
     describe(`DMS ended at once after the date of ${due}, which includes it`, () => {
-        test('is credited no more than it cost', async (t) => {
-            const tenant = await aTenant(t, { due, acts: endsDmsAtOnce, madeAt: TWO_WEEKS_LATE });
+        test('ended with the move, which is made first, and costs nothing from then', async (t) => {
+            const acts = (tenant) =>
+                assert.rejects(endsDmsAtOnce(tenant), refusedWith('CANCELLATION_TERMS_CHANGED'));
+            const tenant = await aTenant(t, { due, acts, madeAt: TWO_WEEKS_LATE });
 
             assert.deepEqual(await tenant.chargedBy(MONTHS), [64, month, month]);
             assert.deepEqual(bookingOf(tenant, DMS).canceledEffectiveAt, DECEMBER);
@@ -258,14 +270,22 @@ for (const [due, month] of [
 describe('a period of DMS credited in part at the first of two ends', () => {
     test('gets the rest of what it cost at the second, and nothing from the runs after', async (t) => {
         const tenant = await aTenant(t, {
-            due: 'a move onto 52 with DMS',
-            acts: endsDmsAtOnce,
+            due: 'a move onto 52 with DMS on the 10th',
+            acts: async (one) => {
+                one.beforeAMoveLocks(() => {
+                    throw new Error('the store is down');
+                });
+                await endsDmsAtOnce(one);
+                one.beforeAMoveLocks(() => {});
+            },
             madeAt: TWO_WEEKS_LATE,
         });
         const { id } = bookingOf(tenant, DMS);
+        // Of December, paid before the 10th: 17 of 31 days from the 15th, and 5
+        // more once the move has ended it on the 10th.
         const credited = [
             [id, -8.23],
-            [id, -6.77],
+            [id, -2.42],
         ];
 
         assert.deepEqual(credits(tenant.account), credited);

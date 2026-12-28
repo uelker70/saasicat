@@ -114,7 +114,8 @@ async function catalogueSeeded(pool, addOns) {
             await inserted(pool, 'bundles', { id: bundleId, bundleKey, label, updatedAt });
         }
         const { id, version, features, monthlyNet } = sold;
-        const row = { id, bundleId, version, features, monthlyNet };
+        const pricingOverrides = JSON.stringify(sold.pricingOverrides ?? []);
+        const row = { id, bundleId, version, features, monthlyNet, pricingOverrides };
         await inserted(pool, 'bundle_versions', { ...row, ...onSaleFrom(LONG_AGO) });
     }
 }

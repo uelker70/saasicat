@@ -234,7 +234,8 @@ const sourceOver = (account, bookings, { alsoSold, priceOf }) => ({
  * entitlements and the source still read. `saysWhatIsBound: false` is a
  * subscription record that does not say which version is bound, as the freeze
  * reads it after a change. `scheduledChangesAreMade: false` is an installation
- * without the run that makes scheduled changes. `timeZone` is the zone of the
+ * without the run that makes scheduled changes, `versionsAreRetired: false` one
+ * without the run that makes a retirement's moves. `timeZone` is the zone of the
  * installation, and `noticeDays` the notice its contract agreed. `discovery`
  * is what the code says of its features, none unless named; `plannedOnly` names
  * those the catalogue marks as without code, and `withdrawals` the features the
@@ -263,6 +264,7 @@ export async function aTenantAboutToChange(
         unreadable = null,
         saysWhatIsBound = true,
         scheduledChangesAreMade = true,
+        versionsAreRetired = true,
         timeZone = 'UTC',
         noticeDays,
         discovery = null,
@@ -296,6 +298,7 @@ export async function aTenantAboutToChange(
             ? { recordReductions: (...given) => healing.reductions.recordReductions(...given) }
             : null,
         scheduledChangesAreMade,
+        versionsAreRetired,
         timeZone,
     });
     for (const version of [...addOns, ...unnamed]) {

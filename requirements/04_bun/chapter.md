@@ -3724,6 +3724,8 @@ _Tested by:_
         - reminds nobody where staying put costs nothing: no dearer, nothing taken away
         - reminds where a feature is taken away, whatever the price
         - prices it for the plan the add-on runs beside at the date, not as the notice said
+        - prices it beside Pro once ${what} is due and still made: ${isMade}
+        - a trial is reminded at the price beside the plan it chose, which its conversion makes
         - judges a booking billed with its plan in the rhythm that plan is billed in at the date
         - leaves alone a booking that switched or has cancelled, and one whose subscription ends by
           the date

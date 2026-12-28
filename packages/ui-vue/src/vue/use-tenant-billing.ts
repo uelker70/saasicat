@@ -14,6 +14,7 @@
 import {
     BUNDLE_PRICE_LOOKUP_LIMIT,
     type AnnouncedDeletion,
+    type BookingPriceAtRetirement,
     type BundleRetirementSwitchResult,
     type BundleRetirementSwitchTerms,
     type BundleStanding,
@@ -577,6 +578,12 @@ export interface BundleAddPreviewShape extends AddOnsOfAChangeShape, QuotedTaxVi
         prorataDeltaNet: number;
     } | null;
     nextPeriodPriceNet: number | null;
+    /**
+     * What it costs once a retirement has moved the subscription to another
+     * plan, and from when; null where that changes nothing. Absent where a
+     * server answers that predates it.
+     */
+    priceAtRetirement?: BookingPriceAtRetirement | null;
     minimumTermMonths: number;
     minimumTermEndsAt: string | null;
     /**

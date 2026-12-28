@@ -1780,9 +1780,9 @@ Nor is it deleted before that, once its subscription has ended
 not made above everything else, with its day, what that means for what is charged, and the reason the
 audit log holds. The move of a retirement
 ([Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions)) that
-was not made is shown the same way; the plan alone waits for that one, and the add-ons go on being
-charged. That holds after the subscription has ended as well, since the next run still makes the
-move; only of one ended at once does the page say that the move will not be made any more. A failed
+was not made is shown the same way, and the account waits for that one as well, the add-ons included
+(`SC-PRIC-154`). That holds after the subscription has ended as well, since the next run still makes
+the move; only of one ended at once does the page say that the move will not be made any more. A failed
 attempt is shown at once. Without one, the page waits two days for the run, then says that no
 attempt is on record: your job does not run, or `findDuePendingPlanChanges` does not name this
 tenant. The reason is read through the persistence bundle's `AuditQueryPort`, or yours as
@@ -1858,23 +1858,26 @@ What your code does for it:
   `minimumTermUntil` where it is not `null`. No compiler finds a field it leaves unread; the
   persistence contract of `@saasicat/persistence-testing` does.
 
-**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-051`). Before
-a plan change, a cancellation, an end at once under a withdrawal and a return, the platform makes the
-due change itself. Where that moved what the page showed, nothing of the request is done, and the
-answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
-`409 CANCELLATION_TERMS_CHANGED`, and for a return `409 TENANT_RETURN_PLAN_CHANGE_MADE` or
-`409 TENANT_RETURN_DUE_CHANGED`: load the page's
-data again and let the tenant confirm what now holds. A tenant on a retired plan or add-on version
-whose date has come is moved to its replacement first in the same way, before a plan change and
-before they take a version offered, but after a change that was due before that date:
-`409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or `409 BUNDLE_VERSION_OFFER_CHANGED`. On a
-retired plan version, a tenant who ends the subscription at once is moved first as well
-(`409 CANCELLATION_TERMS_CHANGED`), and so is one who comes back after its end, on their own or
-through a checkout offer. So is one whose cancellation has landed as they declare it, as on the
-afternoon of the day their period ended: the day it lands on stays, and they are not asked again.
-Where the move fails then, a run makes it later, as after any other cancellation; only a subscription
-that ended the moment it was cancelled leaves a run no contract for it. This needs no
-`pendingPlanQueryPort`. A change or a move that cannot be made holds the tenant up in none of these.
+**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-051`).
+Before a plan change, a cancellation, an end at once under a withdrawal and a return, the platform
+makes the due change itself. Where that moved what the page showed, nothing of the request is done,
+and the answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once `409
+CANCELLATION_TERMS_CHANGED`, and for a return `409 TENANT_RETURN_PLAN_CHANGE_MADE` or `409
+TENANT_RETURN_DUE_CHANGED`: load the page's data again and let the tenant confirm what now holds. A
+tenant on a retired plan or add-on version whose date has come is moved to its replacement first in
+the same way, before a plan change and before they take a version offered, but after a change that
+was due before that date: `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or `409
+BUNDLE_VERSION_OFFER_CHANGED`. On a retired plan version, a tenant who ends the subscription at once
+is moved first as well (`409 CANCELLATION_TERMS_CHANGED`), and so is one who comes back after its
+end, on their own or through a checkout offer. So is one whose cancellation has landed as they
+declare it, as on the afternoon of the day their period ended: the day it lands on stays, and they
+are not asked again. Where the move fails then, a run makes it later, as after any other
+cancellation; only a subscription that ended the moment it was cancelled leaves a run no contract
+for it. This needs no `pendingPlanQueryPort`. A tenant who books an add-on that ends another it
+includes has what is due on the plan made first too, and is asked again with `409
+SUBSCRIPTION_CHANGED`: until then the account charges nothing from the date on, and the page would
+show no credit for the add-on that ends. A change or a move that cannot be made holds the tenant up
+in none of these.
 
 **A cancellation lands where it would after a change made on time**, and the account shows that day
 from the date on, made or not. Moved from the month to the year on 1 December and cancelled on the
@@ -2006,16 +2009,16 @@ period from that day was charged before the change was made:
   and ends on that day when the change is made. Where the run comes two days late and the account
   has charged DMS's November meanwhile, its 15.00 are credited on the invoice of the change.
 - **Version 1 retired onto version 2 at 55, which includes DMS, on 1 February.** DMS ends on the
-  date. The journal charges an add-on's period without waiting for the move, so DMS's February is
-  usually charged before the move runs; it is credited beside the plan's February: 55.00 less
-  15.00, so 40.00, on one invoice.
+  date. The account charges nothing from the date until the move is made, the add-ons included
+  (`SC-PRIC-154`), so no February of DMS is charged, however late the move comes: February costs
+  55.00.
 - **The same change or move made late, after the tenant booked another add-on.** The one booked
   counts from its booking. Standard at 49 with DMS at 15, moved on 1 December onto a version at 52
   without DMS; on 15 December the tenant books Plus at 25, which includes DMS, and the run comes on
-  the 16th. DMS ends on the 15th, as it would have had the run come on time, and is credited 8.23
-  for its last 17 of 31 days, once: December costs 72.48. The contract of a scheduled change made
-  so late keeps a line for DMS, which its first 14 days are charged under, and its totals count it:
-  92, though a month costs 77 from January on.
+  the 16th. DMS ends on the 15th, as it would have had the run come on time, and costs 6.77 for its
+  first 14 of 31 days: December costs 72.48. The contract of a scheduled change made so late keeps a
+  line for DMS, which its first 14 days are charged under, and its totals count it: 92, though a
+  month costs 77 from January on.
 - **A move made late beside a change of plan that cannot be made.** Standard at 49 is moved on
   1 December onto a version at 52 with DMS, and a change to ECO at 29, without DMS, is due on the
   2nd. The tenant runs Office at 15, which grants DMS and the calendar, and on 15 December books
@@ -2148,9 +2151,9 @@ For a retirement the operator reads it before the announcement: the preview
 in `warnings`, as `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS` with `count`, `planKey` and `version`, which
 the plan cockpit shows as a warning beside the blockers; it does not hold the announcement back.
 Each row of `reached` names the add-ons in `addOnsEnding` and `addOnsOverlapping`, read at that
-subscription's date. The `version-retired` notice carries the same two lists, as they stand when it
-is sent, and the tenant's retirement card says them with the date. What ends is read again on the
-date.
+subscription's date, and in `addOnsRepriced` those that run on and cost another amount beside the
+replacement. The `version-retired` notice carries the same three lists, as they stand when it is
+sent, and the tenant's retirement card says them with the date. What ends is read again on the date.
 
 **A concluded offer.** A tenant who booked an add-on in a trial, before any contract, keeps it when
 it concludes a checkout offer. The contract names each add-on running beside the offer that the
@@ -3505,6 +3508,9 @@ invoice. You write none of these yourself, and you do not call `recordDueCharges
   where you name nobody. Pass `web:<email>:<context>` where a person converts the trial.
 - **Add-ons**: one the plan includes whole ends as paid time begins and is not charged. One cancelled
   in the trial for a later day is charged until that day.
+- **Beside a retirement**: where the plan's version is replaced from the very day the trial ended and
+  that move is not made yet, `charges` is empty. The run that makes the move writes the first charges,
+  at the replacement's price and at what the add-ons cost beside it (`SC-PRIC-154`).
 
 The answer says what was done: `converted`, the `period`, the `contract` with its `outcome` (`kept`,
 `replaced`, `first` or `none`), the `charges` and the add-ons in `addOnsEnded`. Call it as often as
@@ -5036,10 +5042,20 @@ effect, the `effectiveAt` instant and `lastDayToCancel` — the last whole calen
 instant in the installation's zone (`config/saas.yaml#timeZone`, UTC where the file names none), on
 which it may cancel without notice, and `addOnsEnding` and `addOnsOverlapping`: the add-ons the move
 ends on the date and those that run to a day of their own, as they stand when it is sent. A notice
-your port could not send is
-sent by the next quarter-hourly run. A subscription hears of a version's retirement once: a second
-announcement of the same version skips the ones the first one told. The tenant's plan section
-shows the same notice beside the plan (`SC-SUB-030`).
+your port could not send is sent by the next quarter-hourly run. A subscription hears of a version's
+retirement once: a second announcement of the same version skips the ones the first one told. The
+tenant's plan section shows the same notice beside the plan (`SC-SUB-030`).
+
+**An add-on can cost another amount from the date** (`SC-PRIC-154`), where it is priced by the plan
+it runs beside and the replacement is a version of another plan. Your message has to say so, since
+the subscriber decides by it whether to stay (`SC-SUB-062`). `addOnsRepriced` holds each such
+add-on, dearer or cheaper: `bundleName`, `heldNet` and `priceNet` in its own `billingCycle`, and
+`fromDay`, the first day of its first period at the new price — not always the day of `effectiveAt`,
+as the add-on's period may end later. One sentence each will do, as the shipped card says it: “Your
+add-on Warehouse keeps costing €5.00 net/month until then, and €3.00 net/month from 1 December.” The
+German one is `versionRetiredAddOnPrice` in the messages of `@saasicat/ui-vue-tenant`. Whoever books
+an add-on once the retirement has been told reads its price from the date before they confirm: the
+preview of the booking carries it as `priceAtRetirement`, and the shipped dialog says it.
 
 **Nothing happens before the notice arrives.** A retirement counts from its notice reaching at least
 one administrator (`SC-SUB-038`). Until then it moves nothing, reminds nobody, offers no switch,
@@ -5058,16 +5074,16 @@ cannot. The plan cockpit counts the subscriptions not told yet beside the retire
 replacement cannot be terminated while any of them waits:
 `PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED`.
 
-**The one reminder.** Where staying put costs a subscription something — the replacement is
-dearer in the rhythm it is billed in at the date, or takes a feature away or lowers a quota — the
-same run reminds it once, 14 days before the date (`SC-SUB-034`). Your port is handed a
-`version-retirement-reminder` notice: what the retirement notice said — its `billingCycle` the
-rhythm billed at the date, read again as the subscription stands when it is reminded — and
-`switchTerms`, what a switch taken now would cost, or `null` where the subscription cannot switch
-now. A price that rises only in another rhythm is no reason to remind. A run that did not
-happen on the day is caught up until the date. Nobody is reminded who has cancelled, switched, or
-leaves the version by the date through a change of their own. The plan cockpit counts the reminded
-subscriptions beside the retired version.
+**The one reminder.** Where staying put costs a subscription something — the replacement is dearer
+in the rhythm it is billed in at the date, or takes a feature away or lowers a quota, or an add-on
+costs more from the date (`SC-SUB-062`) — the same run reminds it once, 14 days before the date
+(`SC-SUB-034`). Your port is handed a `version-retirement-reminder` notice: what the retirement
+notice said — its `billingCycle` the rhythm billed at the date and the three lists of add-ons read
+again as they stand when it is reminded — and `switchTerms`, what a switch taken now would cost, or
+`null` where the subscription cannot switch now. A price that rises only in another rhythm is no
+reason to remind. A run that did not happen on the day is caught up until the date. Nobody is
+reminded who has cancelled, switched, or leaves the version by the date through a change of their
+own. The plan cockpit counts the reminded subscriptions beside the retired version.
 
 **What happens at the date.** The quarter-hourly run that sends version notices also moves every
 subscription whose date has come and that is still on the retired version onto the replacement,
@@ -5076,35 +5092,37 @@ A subscription that has ended by its date is left alone, and so is one whose own
 takes it off the version by then; a change scheduled for later survives the move, and its run makes
 the move first where that is still to come (`SC-CHG-052`); one due before the date that changes the
 rhythm alone is made before the move
-([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). The move ends
-every add-on the replacement holds whole together with the add-ons that stay, on the date, and
-credits a period of it already charged from then on the invoice of the move
+([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). The move ends every
+add-on the replacement holds whole together with the add-ons that stay, on the date
 ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)).
 The move writes a successor contract, and the charge journal charges every period from the date at
-the replacement's price once that contract exists, however late it comes (`SC-PRIC-062`). It keeps
-the notice period and the terms the subscriber agreed to. A run that comes only after the
-subscription has ended still makes the move: a version at 49 replaced by one at 52 from 1 February,
-on a subscription that ends on 1 March and is moved after it, charges 49 for January and 52 for
-February. Its contract begins in place of the one in force at the end, on the date or, where that
-one began later, just after it did, and ends with the subscription. An add-on's month charged before
-the move came stays at the price beside the retired version (`SC-PRIC-153`). One ended at once has no
-contract left to succeed and is not moved; a tenant who ends it so under a feature withdrawal, or by
-a cancellation that has landed as they declare it, has a due move made first (`SC-CHG-051`). Each
-move is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by
-the actor `job:platform:retirement-moves`. The move, the add-ons it ends and its contract are
-written on one transaction: where one of them cannot be written, none is, and the subscription and
-its add-ons stay as they were. A move that cannot be made is audited as
-`PLAN_VERSION_RETIREMENT_MOVE_FAILED`, once per reason, tried again by every run, and shown as
-overdue beside the retired version in the plan cockpit, with the ones moved, waiting and ended
-(`SC-SUB-033`). One of them carries the reason `no-contract`: the subscription's contract
-ended after the announcement and none is in force, so the move would write one nobody concluded; it
-is made by the first run after one is (`SC-SUB-055`). `contract-refused` names the refusal in `code`
-and its values in `params`, such as the add-on that has no price beside the replacement, and is
-audited anew for the next code or add-on; `contract-not-written` carries the store's `error`. Of the
-ones not told yet it says why each notice waits — the retirement no longer reaches them, the
-replacement's plan could not carry their add-ons at the date, the twelve-month limit, or nobody has
-been reached yet, each counted by the first that holds it back (`SC-SUB-039`). With
-`versionNotices.includeCron: false`, call `VersionRetirementService.sendUndelivered(new Date())`,
+the replacement's price once that contract exists, and every period of an add-on at its price beside
+the replacement, however late the move comes (`SC-PRIC-062`, `SC-PRIC-154`). Until then it charges
+this tenant nothing from the date on: with a plan at 49 replaced by one at 99 on 1 December, and an
+add-on at 5 beside the first and 3 beside the second, November costs 54, and December and January
+102 each, whether the move is made on its date or on 10 January. The contract keeps the notice
+period and the terms the subscriber agreed to. A run that comes only after the subscription has
+ended still makes the move: a version at 49 replaced by one at 52 from 1 February, on a subscription
+that ends on 1 March and is moved after it, charges 49 for January and 52 for February. Its contract
+begins in place of the one in force at the end, on the date or, where that one began later, just
+after it did, and ends with the subscription. One ended at once has no contract left to succeed and
+is not moved; a tenant who ends it so under a feature withdrawal, or by a cancellation that has
+landed as they declare it, has a due move made first (`SC-CHG-051`). Each move is audited as
+`PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by the actor
+`job:platform:retirement-moves`. The move, the add-ons it ends and its contract are written on one
+transaction: where one of them cannot be written, none is, and the subscription and its add-ons stay
+as they were. A move that cannot be made is audited as `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, once
+per reason, tried again by every run, and shown as overdue beside the retired version in the plan
+cockpit, with the ones moved, waiting and ended (`SC-SUB-033`). One of them carries the reason
+`no-contract`: the subscription's contract ended after the announcement and none is in force, so the
+move would write one nobody concluded; it is made by the first run after one is (`SC-SUB-055`).
+`contract-refused` names the refusal in `code` and its values in `params`, such as the add-on that
+has no price beside the replacement, and is audited anew for the next code or add-on;
+`contract-not-written` carries the store's `error`. Of the ones not told yet it says why each notice
+waits — the retirement no longer reaches them, the replacement's plan could not carry their add-ons
+at the date, the twelve-month limit, or nobody has been reached yet, each counted by the first that
+holds it back (`SC-SUB-039`). With `versionNotices.includeCron: false`, call
+`VersionRetirementService.sendUndelivered(new Date())`,
 `RetirementReminderService.remindDue(new Date())` and `RetirementMoveService.moveDue(new Date())`
 from your own scheduler, as you call `VersionNoticeService.sendDue`. The first sends the notices an
 announcement could not send at once; a scheduler without it leaves those retirements waiting for

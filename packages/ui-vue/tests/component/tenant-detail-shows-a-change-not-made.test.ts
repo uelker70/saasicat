@@ -142,7 +142,7 @@ describe('the tenant detail shows a change of plan that was not made', () => {
 
     test('a move and a change are two notices, in the order they came', async () => {
         const { notices } = await mountPage(async () => [
-            { ...CHANGE, kind: 'retirement-move', charging: 'not-the-plan', reasons: [NO_PARTY] },
+            { ...CHANGE, kind: 'retirement-move', charging: 'nothing', reasons: [NO_PARTY] },
             CHANGE,
         ]);
 

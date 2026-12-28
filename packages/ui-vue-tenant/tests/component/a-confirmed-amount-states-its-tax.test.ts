@@ -318,6 +318,7 @@ describe('switching before a retirement', () => {
             lastDayToCancel: '2027-01-31',
             addOnsEnding: [],
             addOnsOverlapping: [],
+            addOnsRepriced: [],
         },
         ['effectiveAt'],
     );

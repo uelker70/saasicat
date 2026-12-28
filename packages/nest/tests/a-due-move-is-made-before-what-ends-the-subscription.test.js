@@ -145,20 +145,40 @@ describe('a move that cannot be made', () => {
 });
 
 // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
-describe('what leaves a due move to its run', () => {
-    test('the end of an add-on alone', async (t) => {
+describe('the end of an add-on alone', () => {
+    const endsWarehouse = async (t) => {
         const tenant = endsAtOnceUnder(await aTenantNotMoved(t, { addOns: [WAREHOUSE] }), {
             featureKey: 'WAREHOUSE',
             endsAddOn: true,
         });
         tenant.at(at('2027-01-05T09:00'));
+        return tenant;
+    };
+
+    test('comes after the move, and the tenant is asked again once', async (t) => {
+        const tenant = await endsWarehouse(t);
+
+        await assert.rejects(tenant.endsIt(), refusedWith('CANCELLATION_TERMS_CHANGED'));
+        assert.equal(tenant.account.bookings[0].canceledAt, null);
+        await tenant.endsIt();
+
+        assert.deepEqual(actionsOf(tenant), [MOVED]);
+        assert.deepEqual(tenant.account.bookings[0].canceledEffectiveAt, new Date());
+    });
+
+    test('is not held up by a move that cannot be made', async (t) => {
+        const tenant = await endsWarehouse(t);
+        cannotBeMoved(tenant);
 
         await tenant.endsIt();
 
-        assert.deepEqual([isBoundTo(tenant), actionsOf(tenant)], ['pv-standard', []]);
-        assert.deepEqual(await tenant.runsTheMoves(new Date()), { moved: 1, failed: 0 });
+        assert.deepEqual([isBoundTo(tenant), actionsOf(tenant)], ['pv-standard', [MOVE_FAILED]]);
+        assert.deepEqual(tenant.account.bookings[0].canceledEffectiveAt, new Date());
     });
+});
 
+// @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
+describe('what leaves a due move to its run', () => {
     test('a cancellation to the end of the period', async (t) => {
         const tenant = await aTenantNotMoved(t);
         tenant.at(at('2027-01-05T09:00'));
