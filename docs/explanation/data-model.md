@@ -571,7 +571,8 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     scheduled change or a retirement's move on its date take the lock of
     invariant 1 (`SC-BUN-098`), a run one tenant at a time, each on a
     transaction of its own. `SubscriptionBundleRepository.add`, `reactivate`,
-    `findById`, `cancel`, `endNow`, `openFirstPeriod` and `openNextPeriod`, the plan writes of
+    `findById`, `cancel`, `endNow`, `moveToVersion`, `scheduleVersion`,
+    `unscheduleVersion`, `openFirstPeriod` and `openNextPeriod`, the plan writes of
     invariant 7, `cancelSubscription` and `convertTrial` write and read on the
     transaction they are given, so a booking or a change and the ends it makes
     stand or fall with the transaction that holds the lock, and the next holder

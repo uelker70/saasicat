@@ -1196,8 +1196,8 @@ export function createMemoryHarness() {
                 tx,
             );
         },
-        async moveToVersion(id, from, to, { whileCancellation } = {}) {
-            const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
+        async moveToVersion(id, from, to, { whileCancellation } = {}, tx) {
+            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             if (
                 !row ||
                 row.bundleVersionId !== from ||
@@ -1205,11 +1205,10 @@ export function createMemoryHarness() {
             ) {
                 return null;
             }
-            row.bundleVersionId = to;
-            return toSubscriptionBundleRecord(row);
+            return writeBooking(row, { bundleVersionId: to }, tx);
         },
-        async scheduleVersion(id, { from, to, effectiveAt, agreement, whileCancellation }) {
-            const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
+        async scheduleVersion(id, { from, to, effectiveAt, agreement, whileCancellation }, tx) {
+            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             if (
                 !row ||
                 row.bundleVersionId !== from ||
@@ -1218,18 +1217,28 @@ export function createMemoryHarness() {
             ) {
                 return null;
             }
-            row.pendingBundleVersionId = to;
-            row.pendingVersionEffectiveAt = effectiveAt;
-            Object.assign(row, pendingAgreementColumns(agreement));
-            return toSubscriptionBundleRecord(row);
+            return writeBooking(
+                row,
+                {
+                    pendingBundleVersionId: to,
+                    pendingVersionEffectiveAt: effectiveAt,
+                    ...pendingAgreementColumns(agreement),
+                },
+                tx,
+            );
         },
-        async unscheduleVersion(id, to) {
-            const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
+        async unscheduleVersion(id, to, tx) {
+            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             if (!row || row.pendingBundleVersionId !== to) return null;
-            row.pendingBundleVersionId = null;
-            row.pendingVersionEffectiveAt = null;
-            Object.assign(row, pendingAgreementColumns(null));
-            return toSubscriptionBundleRecord(row);
+            return writeBooking(
+                row,
+                {
+                    pendingBundleVersionId: null,
+                    pendingVersionEffectiveAt: null,
+                    ...pendingAgreementColumns(null),
+                },
+                tx,
+            );
         },
         async listScheduledVersionsDue(asOf) {
             return state.subscriptionBundles

@@ -7122,7 +7122,7 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
    charged; it can be booked again from the add-on page.
 
 - **The persistence contract** (`@saasicat/persistence-testing`) checks 1 against a store that
-  declares `transactions`, in "an end written on the caller's transaction".
+  declares `transactions`, in "a write to a booking on the caller's transaction".
 - **What does not take the lock**: the cancellation or version switch of an add-on; the add-ons a
   conclusion holds whole end after it lets the lock go. A change of plan and the activation at
   onboarding take it — see the next section.

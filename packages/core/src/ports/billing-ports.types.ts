@@ -434,6 +434,10 @@ export interface SubscriptionBundleRepository {
      * puts it back where the contract of the switch cannot be written; in a
      * trial, where a switch writes no contract, it stays so.
      *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `cancel`'s do, and a null leaves the transaction usable; a store that
+     * ignores `tx` moves the booking for good even where the caller rolls back.
+     *
      * An add-on retirement moves a booking at its date, and a subscriber by
      * taking a newer version offered (`SC-BUN-058`). Optional, so a repository
      * written before it keeps working; retiring an add-on version over one
@@ -447,6 +451,7 @@ export interface SubscriptionBundleRepository {
             /** The cancellation the caller read the booking with: the write is conditional on it. */
             whileCancellation?: BookingCancellationRead;
         },
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Schedules the booking `subscriptionBundleId` to continue on the add-on
@@ -466,6 +471,10 @@ export interface SubscriptionBundleRepository {
      * switch whatever the cancellation; the run clears the switch of a booking
      * that has ended by its moment (`SC-BUN-081`).
      *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `moveToVersion`'s do; a store that ignores `tx` leaves the switch
+     * scheduled even where the caller rolls back.
+     *
      * Optional, and so are the two methods after it: without all three, a
      * newer version that takes something away is not offered.
      */
@@ -480,15 +489,21 @@ export interface SubscriptionBundleRepository {
             /** The cancellation the caller read the booking with: the write is conditional on it. */
             whileCancellation?: BookingCancellationRead;
         },
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Clears the switch scheduled for the booking `subscriptionBundleId`, and
      * answers it as it now stands; null where no switch to `to` is scheduled
      * any more, or it is gone. Its version stays as it is.
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `moveToVersion`'s do; a store that ignores `tx` drops the switch the
+     * subscriber took even where the caller rolls back.
      */
     unscheduleVersion?(
         subscriptionBundleId: string,
         to: string,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Every booking, in every tenant and whatever its state, with a switch
