@@ -311,7 +311,8 @@ export function buildTenantSubscriptionBundlesController(
                     const retirementSwitch = retirement
                         ? ((await this.bundleSwitches?.openFor(sub, view, now)) ?? null)
                         : null;
-                    const offer = (await this.versionOffers?.offerFor(sub, view, now)) ?? null;
+                    const offer =
+                        (await this.versionOffers?.offerFor(tenantId, sub, view, now)) ?? null;
                     const reactivation = await this.reactivationOf(tenantId, sub, view, now);
                     return { booking: view, retirement, retirementSwitch, offer, reactivation };
                 }),

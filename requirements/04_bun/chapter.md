@@ -3506,12 +3506,18 @@ after the date may switch, and its cancellation stands, while one that ends by t
 subscription does, has nothing to move to — and not while the plan the add-on runs beside, or the
 rhythm it is billed in, changes before the date: a change scheduled to land before it, or a
 retirement told to move the subscription to another plan before it. A retirement onto another
-version of the same plan changes neither. The confirmation says what the switch costs until the date
-and after it, and that cancelling without the minimum term is no longer available once switched:
-that right rests on the booking being on the version retired (`SC-BUN-045`). A page that named
-another version than the replacement is refused with the retirement as it stands, and the switch and
-its contract are written together or not at all: where one of them cannot be written, the switch is
-refused and the booking stays on the version it had.
+version of the same plan changes neither. While a change of the plan, or a move of it, is due and a
+run is still to make it, the switch waits for it, whichever version of the plan it leads to; so it
+does while a switch of the booking itself is due and not made. One that no run ever makes closes
+nothing, and the switch is then priced beside the plan and in the rhythm the subscription keeps.
+Where contracts are kept and none is in force, a change of the plan closes it all the same, since
+its run makes it without one; a move and a switch of the booking wait for a contract and close
+nothing. The confirmation says what the switch costs until the date and after it, and that
+cancelling without the minimum term is no longer available once switched: that right rests on the
+booking being on the version retired (`SC-BUN-045`). A page that named another version than the
+replacement is refused with the retirement as it stands, and the switch and its contract are written
+together or not at all: where one of them cannot be written, the switch is refused and the booking
+stays on the version it had.
 
 _Source:_ #357, #339
 
@@ -3529,6 +3535,12 @@ _Tested by:_
         - a contract the database refuses: nothing stands, and the next switch is whole
         - an add-on booked first: the switch waits, is refused as changed, and made again names it
         - the switch first: an add-on booked waits, and joins the contract of the new version
+- `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
+    - since when a tenant’s plan waits, for the switches of an add-on
+        - is the day of a change, where a run makes changes
+        - is no day of a change where nothing makes it
+        - is the day of a retirement’s move
+        - is no day of a move without a contract to succeed, and that of a change all the same
 - `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
     - the early switch to a retirement’s replacement is recorded too
         - with who took it, the versions and the last day the price is held
@@ -3589,6 +3601,17 @@ _Tested by:_
         - the plan changed in another tab: refused as changed, the contract of that plan standing
         - the add-on ended: refused as changed, then as having nothing to switch
         - in a trial: refused, with nothing written
+- `packages/nest/tests/an-add-on-switch-waits-for-what-is-due-first.test.js`
+    - ${way}, with ${due} due ${given}
+        - costs ${months.join(' / ')} where the runs come on the day
+        - and the same where none has come by the 15th
+    - ${way}, while ${due} fails until 10 January
+        - stays closed, writes nothing, and costs what it does on the day
+    - what no run makes closes nothing: ${what}
+        - ${way} is made at once
+    - beside a step that never comes, the early switch costs what it does beside the plan they keep
+        - what
+        - but beside BUSINESS where the move waits only for the contract the switch writes
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
     - the tenant’s add-on route and a retirement told
         - lists beside the retirement what switching now would cost, where it may
@@ -3845,9 +3868,12 @@ scheduled for the end of the booking's running term — the later of the end of 
 and its minimum term, never after the subscription ends — and the booking stays on its version until
 then. Today's usage is not checked against it, as cancelling the add-on does not check it either.
 The switch goes ahead only while the version named is still the one offered; otherwise nothing
-changes and the offer as it stands comes back. Where contracts are frozen, a switch at once writes a
-successor contract that marks the booking's new line, and the booking's move and that contract are
-written together, or neither is: a store that fails is answered with
+changes and the offer as it stands comes back. While a change or a move of the plan is due that the
+early switch of an add-on waits for (`SC-BUN-106`), and the plan it leads to, together with the
+add-ons that stay, holds every feature of the add-on, no newer version is offered: the add-on ends
+with it. One that adds to a quota runs on, and is offered as before. Where contracts are frozen, a
+switch at once writes a successor contract that marks the booking's new line, and the booking's move
+and that contract are written together, or neither is: a store that fails is answered with
 `BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`, and the booking stays on its version. The audit trail records
 who took it.
 
@@ -3959,6 +3985,16 @@ _Tested by:_
           before the run
         - is charged half of it for half a February, once the plan moved from the 31st to the 28th
         - charges no difference for a contract written again later without the switch’s mark
+- `packages/nest/tests/an-add-on-switch-waits-for-what-is-due-first.test.js`
+    - ${way}, with ${due} due ${given}
+        - costs ${months.join(' / ')} where the runs come on the day
+        - and the same where none has come by the 15th
+    - ${way}, while ${due} fails until 10 January
+        - stays closed, writes nothing, and costs what it does on the day
+    - what no run makes closes nothing: ${what}
+        - ${way} is made at once
+    - no newer version is offered where the plan and another add-on hold it together, and it ends
+      with the move
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a switch to a newer add-on version writes
         - marks the line of the version taken with the booking, the version left and its moment, and

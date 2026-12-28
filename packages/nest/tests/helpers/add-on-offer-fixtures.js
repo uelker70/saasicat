@@ -14,6 +14,7 @@ import {
     BundleVersionSwitchService,
 } from '../../dist/billing/index.js';
 import {
+    NOTHING_DUE_ON_THE_PLAN,
     NOW,
     RETIRED,
     addOnVersion,
@@ -267,6 +268,7 @@ export function offering({
         { of: async () => told },
         settings,
         entitlements,
+        NOTHING_DUE_ON_THE_PLAN,
     );
     const switches = new BundleVersionSwitchService(
         offers,
@@ -304,7 +306,7 @@ export const bookingIn = (world, id) => world.store.rows.find((row) => row.id ==
 /** What `offers.offerFor` answers for the booking of `tenantId` at `at`. */
 export async function offerOf(world, tenantId = 't1', at = NOW) {
     const sub = await world.usage.findForTenant(tenantId);
-    return world.offers.offerFor(sub, bookingIn(world, `sb-${tenantId}`), at);
+    return world.offers.offerFor(tenantId, sub, bookingIn(world, `sb-${tenantId}`), at);
 }
 
 /** The retirement of Reports v1 told to the booking of `tenantId`, onto `replacement` on 1 December. */

@@ -20,16 +20,27 @@
 // alone. The difference is priced from the catalogue for the plan the
 // subscription is on, not from the notice, whose prices are those of the plan
 // it was told for, and it stays as agreed: a change of plan after the switch
-// prices the add-on anew and takes the same difference off. It is not open in a
-// trial, which has no contract to hold a price on, nor for a booking that does
-// not run past the date, which has nothing to move to; nor where the plan the
-// subscription is bound to and the add-ons that stay hold every feature of the
-// replacement already, since from the switch on they would be paid for twice
-// (the plan may have come to hold it after the notice). It is decided before the
-// lock on the subscription and written under it (`BookingLock.writeAsDecided`),
-// claimed only while the booking is still on the version retired and its
-// cancellation stands as it was read. The switch and its contract are written on
-// one transaction or not at all.
+// prices the add-on anew and takes the same difference off.
+//
+// It is closed as well while a step that is due has not been made and a run is
+// still to make it. One of the plan (`PlanStepsWaitedForService`) closes it
+// whichever version it leads to: that plan may include the add-on, which then
+// ends on the date of the step, and the replacement taken in the meantime would
+// be paid for beside it. One of the booking itself, a switch its subscriber
+// scheduled, takes it off the version retired from a day that has passed. The
+// early switch takes the place of neither, so it can wait for the run; what no
+// run makes closes nothing, or it would stay closed for good, and the switch is
+// priced beside the plan and in the rhythm the subscription keeps.
+//
+// It is not open in a trial, which has no contract to hold a price on, nor for a
+// booking that does not run past the date, which has nothing to move to; nor
+// where the plan the subscription is bound to and the add-ons that stay hold
+// every feature of the replacement already, since from the switch on they would
+// be paid for twice (the plan may have come to hold it after the notice). It is
+// decided before the lock on the subscription and written under it
+// (`BookingLock.writeAsDecided`), claimed only while the booking is still on the
+// version retired and its cancellation stands as it was read. The switch and its
+// contract are written on one transaction or not at all.
 
 import {
     ConflictException,
@@ -42,6 +53,7 @@ import {
 } from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
+    NO_SCHEDULED_CHANGE,
     addsToAQuota,
     dayInZone,
     installationZoneOf,
@@ -67,7 +79,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
-import { addOnMisfits, misfitRefusal } from './add-on-fits-plan.js';
+import { addOnMisfits, misfitRefusal, type PlanInRhythm } from './add-on-fits-plan.js';
 import { BookingLock, StandingMoved } from './booking-lock.js';
 import { bundleVersionSide } from './bundle-version-sides.js';
 import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
@@ -87,8 +99,9 @@ import {
     writeTheContract,
     writeWithItsContract,
 } from './contract-of-a-change.js';
-import { intendedContractOf } from './freeze-contract-after.js';
+import { intendedContractOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
 import type { PlansAhead } from './plans-ahead.js';
+import { PlanStepsWaitedForService, type DuePlanSteps } from './plan-steps-waited-for.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { PLANS_AHEAD_TOKEN, SUBSCRIPTION_USAGE_PORT_TOKEN } from './tenant-billing.tokens.js';
@@ -145,6 +158,10 @@ export class BundleRetirementSwitchService {
         // The lock a switch is written under; the module always provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // Whether a step of the plan is due that a run still makes; the module
+        // always provides it.
+        @Inject(PlanStepsWaitedForService)
+        private readonly planSteps: Pick<PlanStepsWaitedForService, 'dueStepsOf'>,
     ) {}
 
     /** What switching the booking now would cost, or null where it cannot switch. */
@@ -303,6 +320,11 @@ export class BundleRetirementSwitchService {
                 refusal: refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_IN_TRIAL),
             };
         }
+        if (await this.isDueToSwitchItself(notice.tenantId, sub, booking, now)) {
+            return {
+                refusal: refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_NOT_PENDING),
+            };
+        }
         const [retired, replacement] = await Promise.all([
             this.versionNamed(notice.retired.bundleVersionId),
             this.versionNamed(notice.replacement.bundleVersionId),
@@ -310,14 +332,15 @@ export class BundleRetirementSwitchService {
         const bundleName = replacement.label;
         const date = new Date(notice.effectiveAt);
         const movesOn = dayInZone(date, installationZoneOf(this.settings));
-        // Key and rhythm are all it asks of the plans ahead, so it reads no
-        // plan version.
-        const ahead = await this.plansAhead.inRhythmOf(sub);
+        const due = await this.planSteps.dueStepsOf(notice.tenantId, sub, now);
         // The plan for every moment the price would be held: the last one
         // before the date included, a change landing on the date not.
-        const plan = planAt(sub, now, ahead);
-        const lastBefore = planAt(sub, new Date(date.getTime() - 1), ahead);
-        if (plan.planKey !== lastBefore.planKey || plan.billingCycle !== lastBefore.billingCycle) {
+        const { plan, lastBefore } = await this.plansUntil(date, sub, now, due);
+        if (
+            due.waitedForSince !== null ||
+            plan.planKey !== lastBefore.planKey ||
+            plan.billingCycle !== lastBefore.billingCycle
+        ) {
             return {
                 refusal: new UnprocessableEntityException({
                     code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES,
@@ -378,6 +401,48 @@ export class BundleRetirementSwitchService {
             rhythm,
         )!;
         return { notice, terms: { ...terms, billingCycle: rhythm } };
+    }
+
+    /**
+     * The plan `sub` is on now and the one it is on at the last moment before
+     * `date`. A step that is due counts as made where it is still to come; where
+     * no run ever makes it, the subscription stays on the plan and in the rhythm
+     * it has, so only what lies ahead of `now` counts.
+     */
+    private async plansUntil(
+        date: Date,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+        { areStillToCome }: DuePlanSteps,
+    ): Promise<{ readonly plan: PlanInRhythm; readonly lastBefore: PlanInRhythm }> {
+        const isNeverMade = (from: Date | null) => !areStillToCome && from !== null && from <= now;
+        const asItStands = isNeverMade(sub.pendingEffectiveAt)
+            ? { ...sub, ...NO_SCHEDULED_CHANGE }
+            : sub;
+        // Key and rhythm are all that is asked of the plans ahead, so no plan
+        // version is read.
+        const ahead = (await this.plansAhead.inRhythmOf(asItStands)).filter(
+            ({ from }) => !isNeverMade(from),
+        );
+        return {
+            plan: planAt(asItStands, now, ahead),
+            lastBefore: planAt(asItStands, new Date(date.getTime() - 1), ahead),
+        };
+    }
+
+    /**
+     * Whether a switch `booking` has scheduled itself is due at `now` and its run
+     * still makes it: not while the subscription is without a contract, since
+     * that run waits until one is in force.
+     */
+    private async isDueToSwitchItself(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        { pendingVersionEffectiveAt: switchesAt }: SubscriptionBundleRecord,
+        now: Date,
+    ): Promise<boolean> {
+        if (!switchesAt || switchesAt > now) return false;
+        return !(await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now));
     }
 
     /**

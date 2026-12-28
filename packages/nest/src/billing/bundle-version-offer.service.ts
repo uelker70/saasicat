@@ -21,7 +21,11 @@
 // early switch's to offer and one that takes something away waits for the move
 // (`leftToTheRetirement`); a newer version that applies at once stands beside
 // the notice. A booking that ends by the retirement's date is not reached by
-// it, and is offered as any other.
+// it, and is offered as any other. While a step of the plan is due that a run is
+// still to make (`PlanStepsWaitedForService`), and the plan it leads to and the
+// add-ons that stay hold every feature of the version booked, nothing is offered:
+// the add-on ends on the date of that step, and a newer version taken in the
+// meantime would run on beside what holds the one booked already.
 //
 // One that takes something away waits for the end of the booking's running
 // term: the later of the end of the period it is in and its minimum term,
@@ -38,6 +42,7 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+    addsToAQuota,
     classifyVersionOffer,
     type BillingCycle,
     type BundleRepository,
@@ -53,6 +58,7 @@ import {
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { coverageOfAVersionMovedTo } from './add-on-covered.js';
@@ -69,6 +75,7 @@ import { bundleVersionSide, comparedFieldsOfSide } from './bundle-version-sides.
 import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
+import { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
 import { planFeaturesAt, type PlansAhead } from './plans-ahead.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
@@ -85,6 +92,13 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
  * read, by id with the reason, to say so once rather than once a booking.
  */
 export type UnreadPlans = Map<string, string>;
+
+/** The plan a subscription is on and those ahead of it, and where one that cannot be read is noted. */
+interface PlansOfASubscription {
+    readonly sub: SubscriptionUsageRecord;
+    readonly ahead: readonly PlanInRhythmAhead[];
+    readonly unread: UnreadPlans | null;
+}
 
 @Injectable()
 export class BundleVersionOfferService {
@@ -121,15 +135,21 @@ export class BundleVersionOfferService {
         // wherever this module is; null only in a service constructed directly.
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements: NamesOfFeatures | null = null,
+        // Whether a step of the plan is due that a run still makes; the module
+        // always provides it.
+        @Inject(PlanStepsWaitedForService)
+        private readonly planSteps: Pick<PlanStepsWaitedForService, 'dueStepsOf'>,
     ) {}
 
     /**
-     * The offer beside `booking`, or null where there is none it could take.
+     * The offer beside `booking`, of the subscription `sub` of `tenantId`, or
+     * null where there is none it could take.
      * Where the plan on the day it would take effect cannot be read, none is
      * made, and the subscription goes into `unread` where one is given;
      * without one, it is logged here.
      */
     async offerFor(
+        tenantId: string,
         sub: SubscriptionUsageRecord,
         booking: SubscriptionBundleRecord,
         now: Date,
@@ -180,22 +200,17 @@ export class BundleVersionOfferService {
                 ? this.scheduledFor(sub, booking, offered, bundle, now)
                 : now;
         if (!takesEffectAt) return null;
-        const plansOn = { sub, at: takesEffectAt, ahead, unread };
-        const features = await this.planFeaturesOn(plansOn);
-        if (features === null) return null;
-        const coverage = await coverageOfAVersionMovedTo(
-            {
-                bookings: this.bookings,
-                bundles: this.bundles,
-                addOnsAhead: this.addOnsAhead,
-                standingNames,
-            },
-            booking.subscriptionId,
-            offered,
-            { features },
-            takesEffectAt,
-        );
-        if (coverage.covered) return null;
+        const beside = { booking, standingNames, plans: { sub, ahead, unread } };
+        if (!(await this.bringsMoreThanIsHeld(offered, takesEffectAt, beside))) return null;
+        // An add-on that adds to a quota runs on beside what holds its features:
+        // the step ends nothing of it.
+        if (
+            !addsToAQuota(bound) &&
+            (await this.planSteps.dueStepsOf(tenantId, sub, now)).waitedForSince !== null &&
+            !(await this.bringsMoreThanIsHeld(bound, now, beside))
+        ) {
+            return null;
+        }
 
         return withDays(
             {
@@ -233,6 +248,41 @@ export class BundleVersionOfferService {
     }
 
     /**
+     * Whether `version` of the add-on of `booking` holds a feature that neither
+     * the plan at `at` nor the add-ons that stay do; false as well where that
+     * plan cannot be read, so nothing is offered on a guess.
+     */
+    private async bringsMoreThanIsHeld(
+        version: BundleVersionRow,
+        at: Date,
+        {
+            booking,
+            standingNames,
+            plans,
+        }: {
+            readonly booking: SubscriptionBundleRecord;
+            readonly standingNames: StandingNames;
+            readonly plans: PlansOfASubscription;
+        },
+    ): Promise<boolean> {
+        const features = await this.planFeaturesOn({ ...plans, at });
+        if (features === null) return false;
+        const coverage = await coverageOfAVersionMovedTo(
+            {
+                bookings: this.bookings,
+                bundles: this.bundles,
+                addOnsAhead: this.addOnsAhead,
+                standingNames,
+            },
+            booking.subscriptionId,
+            version,
+            { features },
+            at,
+        );
+        return !coverage.covered;
+    }
+
+    /**
      * The features of the plan the subscription is on at `at`
      * (`planFeaturesAt`). Only where a move `ahead` onto another version of
      * the same plan lands by then is what that version holds read; null where
@@ -243,12 +293,7 @@ export class BundleVersionOfferService {
         at,
         ahead,
         unread,
-    }: {
-        sub: SubscriptionUsageRecord;
-        at: Date;
-        ahead: readonly PlanInRhythmAhead[];
-        unread: UnreadPlans | null;
-    }): Promise<readonly string[] | null> {
+    }: PlansOfASubscription & { readonly at: Date }): Promise<readonly string[] | null> {
         if (!ahead.some((plan) => plan.from <= at)) return sub.planVersion.features;
         let holding: readonly PlanAhead[];
         try {

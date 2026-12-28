@@ -5230,20 +5230,31 @@ and a subscription, an add-on or a contract that moved meanwhile `409 SUBSCRIPTI
 nothing written either way. The difference is priced from the catalogue for the plan the
 subscription is on, so the switch opens only while neither that plan nor its rhythm changes before
 the date — by a scheduled change, or by a told retirement onto another plan — and refuses otherwise
-with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`. Once agreed, the difference stays: a change of plan
-after the switch prices the add-on anew and takes the same difference off. It opens after a trial,
-for a booking that runs past the date, and it ends the cancellation without the minimum term, which
-rests on the booking being on the version retired. Where the plan the subscription is bound to,
-together with the other add-ons running that no cancellation is declared for, holds every feature of
-the replacement already — the tenant booked one that brings the rest after the notice, say —, the
-switch is refused with `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` (422), whose `bundleName`,
-`coveredBy` — the plan by its name in the catalogue first, then each add-on — and `date`, a day, say
-what holds it, and that the booking is weighed again on that day and ends then instead of moving
-where the plan and the other add-ons still hold it (`SC-BUN-076`, `SC-BUN-113`); for a replacement
-that adds to a quota, `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same
-values, says that it moves on that day all the same. The booking list's `retirementSwitch` is null
-then. The booking list carries `retirementSwitch` — what switching now costs, in the rhythm the
-booking is billed in now — beside `retirement`, null where the booking may not switch.
+with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`. It refuses the same way while such a step is due and
+not made yet, whichever version of the plan it leads to: the plan may include the add-on from that
+day, and the replacement would be paid for beside it. While a switch of the booking itself is due
+and not made, it refuses with `RETIREMENT_SWITCH_NOT_PENDING`. It opens again, where there is still
+something to switch, once a run has made the step; one that no run ever makes — your application
+passes no `pendingPlanQueryPort`, or the tenant's cancellation settles it — closes nothing, and the
+switch is priced beside the plan and in the rhythm the subscription keeps. A change your
+`pendingPlanQueryPort` does not name keeps the switch closed until it does: with the port in place,
+a change that is due is one a run is about to make. Where contracts are kept and the tenant has none
+in force, a change of the plan that is due closes the switch all the same, since its run makes it
+without one; a retirement's move and a switch of the booking wait for a contract, and close nothing.
+Once agreed, the difference stays: a change of plan after the switch prices the add-on anew and
+takes the same difference off. It opens after a trial, for a booking that runs past the date, and it
+ends the cancellation without the minimum term, which rests on the booking being on the version
+retired. Where the plan the subscription is bound to, together with the other add-ons running that
+no cancellation is declared for, holds every feature of the replacement already — the tenant booked
+one that brings the rest after the notice, say —, the switch is refused with
+`BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` (422), whose `bundleName`, `coveredBy` — the plan by
+its name in the catalogue first, then each add-on — and `date`, a day, say what holds it, and that
+the booking is weighed again on that day and ends then instead of moving where the plan and the
+other add-ons still hold it (`SC-BUN-076`, `SC-BUN-113`); for a replacement that adds to a quota,
+`BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same values, says that it moves
+on that day all the same. The booking list's `retirementSwitch` is null then. The booking list
+carries `retirementSwitch` — what switching now costs, in the rhythm the booking is billed in now —
+beside `retirement`, null where the booking may not switch.
 
 **A replacement the tenant already has.** A tenant on Business, which includes the document store,
 books the Archive add-on for the export its version 1 brings beside a document store. Version 2
@@ -5370,9 +5381,12 @@ only in part, or one that grants no feature, is offered as before. Where that pl
 the booking is offered nothing and the log names the subscription — once per run for the notices.
 Beside a retirement told for the version booked, the replacement is left to the early switch, which
 holds the price, and nothing that takes something away is offered until the move has been made; a
-newer version that applies at once stands beside the notice. A booking that ends by the retirement's
-date is not reached by it and is offered as any other; in a trial, the replacement waits for the
-trial to end, as the early switch does.
+newer version that applies at once stands beside the notice. While a change or a move of the plan is
+due that a run is still to make, and the plan it leads to, together with the add-ons that stay,
+holds every feature of the add-on, nothing is offered beside it, since the add-on ends with that
+step (`SC-BUN-107`); one that adds to a quota runs on, and its offer stands. A booking that ends by
+the retirement's date is not reached by it and is offered as any other; in a trial, the replacement
+waits for the trial to end, as the early switch does.
 
 **Taking it.** `POST /billing/subscription-bundles/:id/version-offer/accept` with the version the
 page showed and the kind of offer it was (`{ bundleVersionId, class }`), for the tenant's

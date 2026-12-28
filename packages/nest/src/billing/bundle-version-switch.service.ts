@@ -237,7 +237,7 @@ export class BundleVersionSwitchService {
     /** The switch `shown` decided at `now`, before the lock, or its refusal, thrown. */
     private async decide(tenantId: string, shown: OfferShown, now: Date): Promise<SwitchDecided> {
         const { sub, booking } = await this.read(tenantId, shown.subscriptionBundleId);
-        const offer = await this.offers.offerFor(sub, booking, now);
+        const offer = await this.offers.offerFor(tenantId, sub, booking, now);
         if (!isTheOneShown(offer, shown)) throw offerChanged(shown.bundleVersionId, offer);
         if (offer.class === 'takes-something-away') {
             // The switch ends in a contract from its moment: its party is asked
@@ -373,7 +373,8 @@ export class BundleVersionSwitchService {
     ): Promise<ConflictException> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         const booking = sub ? await this.bookings.findById(shown.subscriptionBundleId) : null;
-        const offer = sub && booking ? await this.offers.offerFor(sub, booking, at) : null;
+        const offer =
+            sub && booking ? await this.offers.offerFor(tenantId, sub, booking, at) : null;
         return isTheOneShown(offer, shown)
             ? new ConflictException(SUBSCRIPTION_CHANGED)
             : offerChanged(shown.bundleVersionId, offer);

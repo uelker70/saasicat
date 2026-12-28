@@ -19,6 +19,7 @@ import {
     CoveredAddOnEndService,
     EndAtOnceService,
     PlanChangePreviewService,
+    PlanStepsWaitedForService,
     PlansAheadService,
     RetirementMoveService,
     RetirementSwitchService,
@@ -569,6 +570,13 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         const addOnsAhead = { of: (id) => retirements.addOnsAhead(id) };
         const audit = auditLogFailing(audited, 0);
         const contractFreeze = options.keepsContracts === false ? null : freeze;
+        const planSteps = new PlanStepsWaitedForService(
+            settings,
+            scheduledChangesAreMade ? query : null,
+            dueMoves,
+            notices,
+            contractFreeze,
+        );
         const dueMovesOfAddOns = new BundleRetirementMoveService(
             bookings,
             usageWithTheVersion,
@@ -611,6 +619,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             addOnsAhead,
             settings,
             entitlements,
+            planSteps,
         );
         const contractsAhead = new ContractAheadService(
             tenant.contracts,
@@ -649,6 +658,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 settings,
                 catalogs,
                 lock,
+                planSteps,
             ),
         };
     }
@@ -702,6 +712,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         /** The newer version offered beside the booking of `version`, or null. */
         offerOf: async (version) =>
             addOnSwitches.offers.offerFor(
+                't1',
                 await subscribed(),
                 { ...bookingOn(version) },
                 new Date(),

@@ -114,6 +114,14 @@ export function catalogueOf(versions, { deleted = [] } = {}) {
     return bundles;
 }
 
+/** The steps of a plan where none is due (`PlanStepsWaitedForService`). */
+export const NOTHING_DUE_ON_THE_PLAN = {
+    dueStepsOf: async () => ({
+        waitedForSince: null,
+        areStillToCome: false,
+    }),
+};
+
 /**
  * The plans `subscription` is set to move to by the change it scheduled, as
  * `PlansAhead` lists them where each plan's version on sale holds one feature

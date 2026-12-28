@@ -19,6 +19,7 @@ import {
 } from '../dist/billing/index.js';
 import {
     ACTOR,
+    NOTHING_DUE_ON_THE_PLAN,
     NOW,
     REPLACEMENT,
     RETIRED,
@@ -67,6 +68,9 @@ function reminding(
         world.usage,
         plans,
         { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
+        // Nothing frozen, charged, set, read of catalogues or written: only asked.
+        ...Array(5).fill(null),
+        NOTHING_DUE_ON_THE_PLAN,
     );
     return new BundleRetirementReminderService(
         world.notices,
@@ -474,6 +478,8 @@ describe('the day of an add-on reminder', () => {
                     world.usage,
                     plans,
                     { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
+                    ...Array(5).fill(null),
+                    NOTHING_DUE_ON_THE_PLAN,
                 ),
                 null,
                 { timeZone: 'Europe/Berlin' },

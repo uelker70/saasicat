@@ -376,6 +376,7 @@ describe('no offer', () => {
         const sub = await world.usage.findForTenant('t1');
 
         const offer = await world.offers.offerFor(
+            't1',
             { ...sub, id: 'sub-someone-else' },
             world.store.rows[0],
             NOW,

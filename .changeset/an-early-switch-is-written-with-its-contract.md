@@ -40,6 +40,15 @@ What was charged by nobody before is charged now:
   1 December, a switch on 21 December charges the 15.00 and credits 5.32. The
   dialog names the 15.00 (`SC-CHG-053`).
 
+An add-on's early switch waits for what is due on the plan or the booking and
+still to be made by a run, and a newer version of an add-on is not offered while
+the plan is due to move to one that, together with the add-ons that stay, holds
+every feature of it. A tenant with an add-on at 15, set to change on 1 December
+to a plan at 99 that includes it, took the switch to its replacement at 20
+before the run had come: 114 from December, and 99 now (`SC-BUN-106`,
+`SC-BUN-107`, `SC-CHG-051`). Beside a change that no run ever makes, the switch
+is priced beside the plan the tenant keeps, not beside the one the change names.
+
 A contract that names the end of an add-on in place of its move keeps the notice
 period agreed, not the one configured.
 
@@ -47,8 +56,10 @@ period agreed, not the one configured.
   `RetirementSwitchService` and `RetirementMoveService` no longer take the
   `EntitlementService`, their fourth argument. `BundleVersionSwitchService`,
   `BundleRetirementSwitchService`, `BundleRetirementMoveService` and
-  `BundleVersionSwitchRunService` take the `BookingLock` last, required;
-  `BundleRetirementSwitchService` keeps its `EntitlementService`.
+  `BundleVersionSwitchRunService` take the `BookingLock`, required, last but in
+  `BundleRetirementSwitchService`, which keeps its `EntitlementService` and takes
+  the new `PlanStepsWaitedForService` after the lock. `BundleVersionOfferService`
+  takes it last, required, and its `offerFor` the tenant's id first.
   `BundleVersionSwitchRunService` also needs the notices, and takes the
   `BundleRetirementMoveService` before the lock, optional. `CoveredAddOnEndService`
   no longer takes the transaction runner, its first argument.

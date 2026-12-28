@@ -386,7 +386,12 @@ export const BILLING_ERROR_CODES = {
      * the preview the operator confirmed. Carries the preview as it stands.
      */
     RETIREMENT_PREVIEW_CHANGED: 'RETIREMENT_PREVIEW_CHANGED',
-    /** No retirement of the subscription's version waits for its date: there is nothing to switch to. */
+    /**
+     * No retirement of the version of the subscription, or of the add-on's
+     * booking, waits for its date: there is nothing to switch to. For an add-on
+     * also while a switch its booking has scheduled is due and not made, which
+     * takes it off that version.
+     */
     RETIREMENT_SWITCH_NOT_PENDING: 'RETIREMENT_SWITCH_NOT_PENDING',
     /** The switch opens once the trial has converted: a trial has no contract to hold the price on. */
     RETIREMENT_SWITCH_IN_TRIAL: 'RETIREMENT_SWITCH_IN_TRIAL',
@@ -498,8 +503,10 @@ export const BILLING_ERROR_CODES = {
      * before the date the booking was told — by a change scheduled, or by a
      * retirement told that moves the subscription to another plan — so the
      * price a switch now would hold is not the one the booking pays until
-     * then. Switching once the plan has changed, or waiting for the
-     * date, is the way. Carries the add-on and the date.
+     * then. Also while a change or a move of the plan, whichever version it
+     * leads to, is due and a run is still to make it: the plan may include the
+     * add-on from that day. Switching once the plan has changed, or waiting
+     * for the date, is the way. Carries the add-on and the date.
      */
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES: 'BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES',
     /**

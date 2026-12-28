@@ -10042,6 +10042,25 @@ booking's move and its contract are written on one transaction (`SC-BUN-107`, `S
 stand or neither does. An add-on booked while that transaction runs waits for it. One booked just
 before refuses the switch, which costs what it should when it is asked for again.
 
+And neither is made any more while something that was due first is still to be made. A tenant with
+DMS at 15 was set to change to BUSINESS at 99, which includes DMS, on 1 December. No run came, and
+on 15 December they took the early switch to the replacement of DMS at 20: their months from
+December came to 114, 114 and 119, where they are 99 each for a tenant whose change was made on the
+day. Now the early switch is refused with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES` until a run has
+made the change, or a retirement's move of the plan, whichever version it leads to, and with
+`RETIREMENT_SWITCH_NOT_PENDING` while a switch of the booking itself is due. A newer version of an
+add-on is not offered while the plan is due to move to one that, together with the add-ons that
+stay, holds every feature of the add-on (`SC-BUN-106`, `SC-BUN-107`, `SC-CHG-051`). The booking list
+shows no switch and no offer then.
+
+A step that no run ever makes does not hold the early switch back: a change in an application
+without a `pendingPlanQueryPort`, or one the tenant's cancellation settles. The switch is priced
+beside the plan the tenant keeps then. An add-on costs 5 beside that plan and 3 beside BUSINESS, and
+its replacement 8 and 4. Beside a change to BUSINESS that nobody makes, the page showed 4 with 1
+held back, and January cost the tenant 7 for it; now it shows 8 with 3 held back, and January costs
+the 5 it did before. A newer version stays unoffered while a change to another plan or rhythm is on
+record, whether or not a run makes it.
+
 | before                                                                                                    | after                                                                                                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `POST billing/subscription-bundles/:id/version-offer/accept` where its contract could not be written      | nothing is written and nothing is put back. A store that fails answers the new `503 BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN` in place of its own error, also in a trial and for a switch at the term's end  |
@@ -10050,7 +10069,9 @@ before refuses the switch, which costs what it should when it is asked for again
 | either, beside an add-on without a price beside the plan                                                  | refused with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`, in place of a contract at the price your `ContractFreezeSourcePort` answered                                                                           |
 | the contract of either                                                                                    | composed with `ContractFreezePort.composeForAChange`, whose `change.addOnMoved` names the booking and its new version, and written with `writeOfAChange`; no longer with `freezeOnPlanChange`          |
 | the constructor of `BundleVersionSwitchService`                                                           | without the `EntitlementService`, which was its fourth argument; takes the `BookingLock` as its last, required                                                                                         |
-| the constructor of `BundleRetirementSwitchService`                                                        | takes the `BookingLock` as its last argument, required                                                                                                                                                 |
+| the constructor of `BundleRetirementSwitchService`                                                        | takes the `BookingLock` and after it the new `PlanStepsWaitedForService`, both required                                                                                                                |
+| the constructor of `BundleVersionOfferService`                                                            | takes the `PlanStepsWaitedForService` as its last argument, required                                                                                                                                   |
+| `BundleVersionOfferService.offerFor(sub, booking, now, unread?)`                                          | `offerFor(tenantId, sub, booking, now, unread?)`                                                                                                                                                       |
 
 Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 and 2 are what can be
 left.
@@ -10062,8 +10083,11 @@ left.
    and not from `loadBookedBundles`.
 2. **Where your interface words refusals itself**, word `BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN` and let
    the tenant try again. `@saasicat/core` has it in English and in German.
-3. **Where you build either service by hand**, change its arguments as the table says. The
-   `BookingLock` is exported by `TenantBillingModule`.
+3. **Where you build one of these services by hand**, change its arguments as the table says. The
+   `BookingLock` is exported by `TenantBillingModule`; a `PlanStepsWaitedForService`, from
+   `@saasicat/nest/billing`, takes the settings, and then, each `null` where your application has
+   none, the `PendingPlanQueryPort`, the `RetirementMoveService`, the notices and the
+   `ContractFreezePort`. **Where you call `offerFor`**, put the tenant's id first.
 4. **Where you implement `ContractFreezePort` yourself**, read a booking named in
    `change.addOnMoved` on the version it names there: the contract is composed before it moves.
 5. **Where you implement `SubscriptionBundleRepository` yourself**, write `moveToVersion` and

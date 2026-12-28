@@ -1745,7 +1745,9 @@ ended on 1 January, they pay 52 for December.
 A change or a move that cannot be made holds nobody up. Whatever else the tenant asked for is
 decided on the subscription as it stands, and the change stays due unless what was asked for settles
 or replaces it. Where it is replaced or settled, or the tenant comes back after the end, the periods
-that waited for it are charged at the price of the plan that ran.
+that waited for it are charged at the price of the plan that ran. The early switch of an add-on
+takes the place of neither, so it waits for them (`SC-BUN-106`), and so does a newer version of an
+add-on that ends with them (`SC-BUN-107`).
 
 Where it stops:
 
@@ -1916,6 +1918,17 @@ _Tested by:_
     - a switch beside the retirement of the version it leaves
         - switched for a day before its retirement and neither run came: a version its tenant asks
           for leaves both to the runs, in the order of their days
+- `packages/nest/tests/an-add-on-switch-waits-for-what-is-due-first.test.js`
+    - ${way}, with ${due} due ${given}
+        - costs ${months.join(' / ')} where the runs come on the day
+        - and the same where none has come by the 15th
+    - since when a plan waits for a step that is due
+        - is the earliest day among the change and the moves
+        - begins at the moment the step is due, not before it
+        - is no day where no run makes the step
+        - is the day of a change without a contract too, which its run makes, but not of a move
+        - is that day too in an installation that keeps no contracts
+        - is refused, not answered as none, where it cannot be read
 - `packages/nest/tests/an-add-on-version-taken-makes-the-move-that-was-due-first.test.js`
     - a version of an add-on taken between the date of its retirement and the run
         - December costs the replacement, and the version taken counts from January

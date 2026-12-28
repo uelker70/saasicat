@@ -132,6 +132,7 @@ import {
     PLAN_REPOSITORY_TOKEN,
     PLAN_VERSION_ENDING_CHECK_TOKEN,
 } from '../catalog/catalog.tokens.js';
+import { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
 import { PlansAheadService } from './plans-ahead.js';
 import { VersionNoticeService } from './version-notice.service.js';
 import { SubscriptionEndService } from './subscription-end.service.js';
@@ -1019,6 +1020,9 @@ export class TenantBillingModule {
             ChangesNotMadeService,
             PlansAheadService,
             { provide: PLANS_AHEAD_TOKEN, useExisting: PlansAheadService },
+            // What of a tenant's plan is due and still made by a run, for the
+            // switches of an add-on that wait for it.
+            PlanStepsWaitedForService,
         ];
 
         assertNoMovedOptions(options);

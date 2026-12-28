@@ -17,6 +17,7 @@ import {
 } from '../dist/billing/index.js';
 import {
     ACTOR,
+    NOTHING_DUE_ON_THE_PLAN,
     NOW,
     REPLACEMENT,
     RETIRED,
@@ -91,6 +92,7 @@ function switching(
             entitlements,
             beforeTheLock,
         }),
+        NOTHING_DUE_ON_THE_PLAN,
     );
     return { service, frozen, invalidated, recorded, asked };
 }

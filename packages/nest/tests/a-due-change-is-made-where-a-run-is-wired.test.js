@@ -20,7 +20,9 @@ import {
     BundleVersionSwitchService,
     EndAtOnceService,
     PendingPlanMaterializationService,
+    PlanStepsWaitedForService,
     RetirementMoveService,
+    SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SubscriptionReturnService,
     SubscriberChargeService,
     SubscriptionCancellationService,
@@ -315,6 +317,64 @@ describe('the account reached through the platform module', () => {
 
     test('waits for none where nothing makes it', async (t) => {
         assert.deepEqual(await chargedPeriods(t, {}), [DUE]);
+    });
+});
+
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
+describe('since when a tenant’s plan waits, for the switches of an add-on', () => {
+    const MOVED_ON = utc('2026-12-05');
+    const A_MOVE = {
+        kind: 'version-retired',
+        delivery: { recipients: ['anna@kundin.example'], channel: 'email' },
+        content: {
+            kind: 'version-retired',
+            subscriptionId: 'sub-t1',
+            retired: { planVersionId: 'pv-business' },
+            replacement: { planVersionId: 'pv-business-2' },
+            effectiveAt: MOVED_ON.toISOString(),
+        },
+    };
+    const SUBSCRIBED = usageRecord({
+        id: 'sub-t1',
+        plan: 'BUSINESS',
+        planVersion: { id: 'pv-business' },
+        currentPeriodStart: DUE,
+        currentPeriodEnd: utc('2027-01-01'),
+        pendingPlan: null,
+        pendingEffectiveAt: null,
+    });
+    const CHANGING = { ...SUBSCRIBED, pendingPlan: 'STANDARD', pendingEffectiveAt: DUE };
+
+    async function waitsSince(t, sub, { records = [], isUnderContract = true, ...options }) {
+        const account = anAccount({});
+        if (isUnderContract) await account.contract({ lineItems: [line('plan', 'BUSINESS', 99)] });
+        const { provided } = await started(t, options, account);
+        t.mock.method(
+            provided(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN),
+            'listForSubscription',
+            async () => records,
+        );
+        const due = await provided(PlanStepsWaitedForService).dueStepsOf('t1', sub, THE_TENTH);
+        return due.waitedForSince;
+    }
+
+    test('is the day of a change, where a run makes changes', async (t) => {
+        assert.deepEqual(await waitsSince(t, CHANGING, NAMES_NONE), DUE);
+    });
+
+    test('is no day of a change where nothing makes it', async (t) => {
+        assert.equal(await waitsSince(t, CHANGING, {}), null);
+    });
+
+    test('is the day of a retirement’s move', async (t) => {
+        assert.deepEqual(await waitsSince(t, SUBSCRIBED, { records: [A_MOVE] }), MOVED_ON);
+    });
+
+    test('is no day of a move without a contract to succeed, and that of a change all the same', async (t) => {
+        const options = { ...NAMES_NONE, records: [A_MOVE], isUnderContract: false };
+
+        assert.equal(await waitsSince(t, SUBSCRIBED, options), null);
+        assert.deepEqual(await waitsSince(t, CHANGING, options), DUE);
     });
 });
 
