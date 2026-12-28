@@ -341,6 +341,7 @@ _Tested by:_
         - a minimum term is a whole number of months within ten years
         - a preview takes the same rhythm the booking does
         - a preview asks about exactly one thing, and either is optional alone
+        - a cancellation may name the date its page showed, and no other text in its place
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a bundle billed in its own rhythm
         - a monthly bundle on a yearly plan is quoted monthly, over its own month
@@ -361,6 +362,7 @@ _Tested by:_
         - add() prepends the new bundle and sends the token
         - without a token no Authorization header is invented
         - cancel() replaces the row it cancelled
+        - cancel() sends the day the page showed
         - switchToReplacement() posts the version shown to the booking’s switch, then reloads
         - acceptVersionOffer() posts the version shown to the booking’s offer, then reloads
         - acceptVersionOffer() sends the kind of offer the page showed
@@ -572,6 +574,14 @@ _Source:_ #239 · #212 · #357 · #539 · #339 (decided 2026-12-27)
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
 - `packages/nest/tests/a-bundle-runs-in-step-with-its-plan.test.js`
     - cancelling one, against its own period
         - a monthly booking ends with its month, not with the plan’s year
@@ -590,6 +600,12 @@ _Tested by:_
           10)}
         - whose next month a renewal opened that same afternoon ends with that one
         - ${name}: neither pays for the month after
+    - an add-on cancelled on that afternoon while its next month is opened
+        - ${what}: refused as changed, and asked again it ends with the month paid
+        - one without a period of its own, beside a change into a year: ends at 14:00, and December
+          is not charged
+        - nothing opens it: ends at 14:00, and that month is the last one paid
+        - another tab cancels it first: said to be cancelled, on the day that one named
 - `packages/nest/tests/a-read-only-tenant-may-still-leave.test.js`
     - a read-only tenant leaving
         - is let through cancelling an add-on, an invoice unpaid notwithstanding
@@ -619,8 +635,56 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
+- `packages/ui-vue-tenant/tests/component/a-refused-cancellation-of-an-add-on-says-why.test.ts`
+    - an add-on the tenant cancels
+        - is said not to have ended where its next month was opened meanwhile, and ends once asked
+          again
+- `packages/ui-vue-tenant/tests/component/an-add-on-cancelled-from-a-page-gone-stale.test.ts`
+    - refused because the add-on went on to its next month: the dialog names the new day, and
+      confirming it ends the add-on
+
+<!-- END proof -->
+
+### SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+
+🟢 💰 Before an add-on is cancelled the dialog names the day it ends on, and the confirmation carries
+that day. A dialog can stay open while a renewal, or a change of plan in another tab, charges the
+add-on for a further period. Where the add-on ends on another day by the time the tenant confirms,
+nothing is written: the dialog says that the subscription changed and names the day that holds now.
+With a year paid to 1 December, a dialog opened that morning and confirmed after the renewal, the
+tenant reads 1 December of the next year before they agree to it.
+
+Where it stops: a page that names no day is not compared, and the add-on ends with the period it is
+in as the cancellation arrives (`SC-BUN-103`). The page that lists a tenant's add-ons asks whether to
+cancel at the next possible date, and shows the day afterwards.
+
+_Source:_ #339 (decided 2026-12-28)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled from a dialog left open
+        - ${what}: refused as changed, and asked again it ends on the day named then
+        - a page that names no day is not compared: it ends with the month a renewal opened
+- `packages/nest/tests/every-way-a-tenant-meets-a-bundle.test.js`
+    - the request bodies a tenant can send
+        - a cancellation may name the date its page showed, and no other text in its place
+- `packages/nest/tests/subscription-bundles-service.test.js`
+    - SubscriptionBundlesService — cancelBundleFromSubscription
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
+- `packages/ui-vue/tests/use-tenant-billing-url.test.js`
+    - an add-on is cancelled naming the day the page showed, and none where it showed none
+- `packages/ui-vue/tests/use-tenant-subscription-bundles.test.js`
+    - useTenantSubscriptionBundles
+        - cancel() sends the day the page showed
+- `packages/ui-vue-tenant/tests/component/an-add-on-cancelled-from-a-page-gone-stale.test.ts`
+    - refused because the add-on went on to its next month: the dialog names the new day, and
+      confirming it ends the add-on
 
 <!-- END proof -->
 
@@ -659,6 +723,7 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
 
@@ -2294,6 +2359,7 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
 - `packages/nest/tests/the-till-closes-with-the-subscription.test.js`

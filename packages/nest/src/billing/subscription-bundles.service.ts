@@ -21,6 +21,7 @@
 // service trivially isolatable in tests and without a tenant lookup.
 
 import {
+    ConflictException,
     Inject,
     Injectable,
     NotFoundException,
@@ -42,7 +43,9 @@ import type {
 
 import { codedError } from '../errors/coded-error.js';
 import type { BillingCalendar } from './billing-period.js';
+import { SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import { bundleFirstPeriodEnd, DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS } from './bundle-period.js';
+import { landsElsewhereThanShown } from './cancellation-terms-changed.js';
 import {
     addOnAlreadyBooked,
     runningBundleVersions,
@@ -252,6 +255,12 @@ export interface CancelBundleFromSubscriptionInput {
      * date the cancellation is declared for. Default = `canceledAt`.
      */
     now?: Date;
+    /**
+     * The date the page showed the add-on ends on, the preview's `effectiveAt`.
+     * The booking is cancelled only while it ends then
+     * (`landsElsewhereThanShown`). Left out, nothing is compared.
+     */
+    expectedEffectiveAt?: Date;
     /**
      * When the parent subscription ends, or null while it runs on.
      *
@@ -528,6 +537,13 @@ export class SubscriptionBundlesService {
         );
     }
 
+    /**
+     * Cancels the booking for the end of the period it is in, as `input`
+     * reads it. Refused with `SUBSCRIPTION_CHANGED`, nothing written, where that
+     * is another date than the page showed, and where a renewal or a change made
+     * at once moves the booking on to another period before it is written; asked
+     * again, it is decided on that one.
+     */
     async cancelBundleFromSubscription(
         input: CancelBundleFromSubscriptionInput,
     ): Promise<SubscriptionBundleRecord> {
@@ -570,10 +586,28 @@ export class SubscriptionBundlesService {
             parentEndsAt: input.parentEndsAt,
         });
 
+        // A dialog can stay open across a renewal or a change made in another
+        // tab: the add-on is paid for longer by then, and ends on a day nobody
+        // confirmed.
+        if (landsElsewhereThanShown(input.expectedEffectiveAt ?? null, canceledEffectiveAt, now)) {
+            throw new ConflictException(SUBSCRIPTION_CHANGED);
+        }
         // A booking cancelled or removed in the meantime is refused with the
-        // code the checks above give.
-        const cancelled = await answeringRefusals(() =>
-            this.repo.cancel(input.subscriptionBundleId, { canceledAt, canceledEffectiveAt }),
+        // code the checks above give. One whose period moved on is not decided
+        // again: the end was dated by the period read, and a change made at once
+        // charges the next one and opens it, so this end would take a month that
+        // is paid.
+        const cancelled = await answeringRefusals(
+            () =>
+                this.repo.cancel(input.subscriptionBundleId, {
+                    canceledAt,
+                    canceledEffectiveAt,
+                    whilePeriod: { currentPeriodEnd: existing.currentPeriodEnd },
+                }),
+            {
+                [BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED]: () =>
+                    new ConflictException(SUBSCRIPTION_CHANGED),
+            },
         );
         // Whoever cancels, the limits change where it takes effect at once,
         // and only a re-frozen contract would drop them otherwise — a trial

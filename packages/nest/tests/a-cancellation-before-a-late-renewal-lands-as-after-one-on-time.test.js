@@ -93,7 +93,7 @@ const WITHOUT_A_PERIOD = { billingCycle: null, currentPeriodStart: null, current
 /** Cancels the add-on for the day its page shows, and answers the day it ends. */
 const endingTheAddOn = async (tenant) => {
     const { effectiveAt } = await tenant.previewOfEnding(WAREHOUSE);
-    await tenant.endsAddOn(WAREHOUSE);
+    await tenant.endsAddOn(WAREHOUSE, effectiveAt.toISOString());
     const { canceledEffectiveAt } = tenant.account.bookings[0];
     assert.deepEqual(canceledEffectiveAt, new Date(effectiveAt));
     return canceledEffectiveAt;
@@ -346,6 +346,17 @@ const JANUARY_AT_TWO = at('2027-01-01T13:00:00.000Z');
 const BY_THE_YEAR = { cycle: 'YEARLY' };
 const THE_YEARS_END = at('2027-11-01T13:00:00.000Z');
 
+/** The add-on booked in `rhythm`, null for the plan's, over the window its plan has. */
+const bookedIn = (rhythm, options = {}) => ({
+    ...options,
+    prepare: ({ bookings, subscription }) =>
+        Object.assign(bookings[0], {
+            billingCycle: rhythm,
+            currentPeriodStart: subscription.currentPeriodStart,
+            currentPeriodEnd: subscription.currentPeriodEnd,
+        }),
+});
+
 /** What comes after the cancellation, of the job and of the deletion. */
 const AFTERWARDS = {
     async 'the renewal every night from then on'({ tenant, now, until }) {
@@ -536,16 +547,6 @@ describe('a subscription cancelled on the last day of a period no renewal has fo
 // @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
 // @requirement SC-CANC-044 — A cancellation declared before a late renewal lands where it would after one on time
 describe('an add-on cancelled on the last day of a period no renewal has followed', () => {
-    /** The add-on booked in `rhythm`, null for the plan's, over the window its plan has. */
-    const bookedIn = (rhythm, options = {}) => ({
-        ...options,
-        prepare: ({ bookings, subscription }) =>
-            Object.assign(bookings[0], {
-                billingCycle: rhythm,
-                currentPeriodStart: subscription.currentPeriodStart,
-                currentPeriodEnd: subscription.currentPeriodEnd,
-            }),
-    });
     const ITS_OWN_MONTH = bookedIn('MONTHLY');
     const ITS_OWN_YEAR = bookedIn('YEARLY', BY_THE_YEAR);
     const IN_STEP = bookedIn(null);
@@ -679,6 +680,166 @@ describe('an add-on cancelled on the last day of a period no renewal has followe
             assert.deepEqual(chargedFor(tenant.account), { plan: 49, 'bv-warehouse': 5 });
         });
     }
+});
+
+// @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
+// @requirement SC-OPS-016 — A request that loses a race reads what the check says, not a server error
+describe('an add-on cancelled on that afternoon while its next month is opened', () => {
+    const AT_THREE = at('2026-12-01T14:00:00.000Z');
+    const INTO_THE_YEAR = async (tenant) => {
+        const { immediate } = await tenant.change('BUSINESS', 'YEARLY');
+        assert.equal(immediate, true, 'premise');
+    };
+
+    /** The tenant at 15:00, its month over since 14:00 and nothing opened since. */
+    async function thatAfternoon(t, booking = {}) {
+        const tenant = await aTenantChangingItsPlan(t, inBerlin({ addOns: [WAREHOUSE] }));
+        Object.assign(tenant.account.bookings[0], booking);
+        tenant.at(AT_THREE);
+        return tenant;
+    }
+
+    /** What each period of the add-on was charged, by its end. */
+    const paidFor = ({ ledger }) =>
+        ledger.rows
+            .filter(({ source }) => source === 'bundle')
+            .map(({ periodEnd, amountNet }) => [periodEnd, Number(amountNet)]);
+
+    /** Asserts that cancelling the add-on is refused with `status` and `code`. */
+    const refusedWith = (tenant, status, code) =>
+        assert.rejects(tenant.endsAddOn(WAREHOUSE), (error) => {
+            assert.deepEqual([error.getStatus(), error.getResponse().code], [status, code]);
+            return true;
+        });
+
+    for (const [what, meanwhile, booking] of [
+        ['a change into a year charges it', INTO_THE_YEAR],
+        ['a renewal on time opens it', ({ account }) => account.renew(AT_THREE)],
+        [
+            'a change opens its first period',
+            INTO_THE_YEAR,
+            { currentPeriodStart: null, currentPeriodEnd: null },
+        ],
+    ]) {
+        test(`${what}: refused as changed, and asked again it ends with the month paid`, async (t) => {
+            const tenant = await thatAfternoon(t, booking);
+            const [read] = structuredClone(tenant.account.bookings);
+            tenant.beforeAnAddOnEnds(() => meanwhile(tenant));
+
+            await refusedWith(tenant, 409, 'SUBSCRIPTION_CHANGED');
+
+            const [standing] = tenant.account.bookings;
+            assert.notDeepEqual(standing.currentPeriodEnd, read.currentPeriodEnd, 'premise');
+            assert.deepEqual([standing.canceledAt, standing.canceledEffectiveAt], [null, null]);
+
+            assert.deepEqual(await endingTheAddOn(tenant), JANUARY_AT_TWO);
+            await tenant.account.renew(utc('2027-01-20'));
+            assert.deepEqual(paidFor(tenant.account), [
+                [DECEMBER_AT_TWO, 5],
+                [JANUARY_AT_TWO, 5],
+            ]);
+        });
+    }
+
+    test('one without a period of its own, beside a change into a year: ends at 14:00, and December is not charged', async (t) => {
+        const tenant = await thatAfternoon(t, WITHOUT_A_PERIOD);
+        tenant.beforeAnAddOnEnds(() => INTO_THE_YEAR(tenant));
+
+        assert.deepEqual(await endingTheAddOn(tenant), DECEMBER_AT_TWO);
+        await tenant.account.renew(utc('2027-01-20'));
+        assert.deepEqual(paidFor(tenant.account), [[DECEMBER_AT_TWO, 5]]);
+    });
+
+    test('nothing opens it: ends at 14:00, and that month is the last one paid', async (t) => {
+        const tenant = await thatAfternoon(t);
+        tenant.beforeAnAddOnEnds(async () => {});
+
+        assert.deepEqual(await endingTheAddOn(tenant), DECEMBER_AT_TWO);
+        await tenant.account.renew(utc('2027-01-20'));
+        assert.deepEqual(paidFor(tenant.account), [[DECEMBER_AT_TWO, 5]]);
+    });
+
+    test('another tab cancels it first: said to be cancelled, on the day that one named', async (t) => {
+        const tenant = await thatAfternoon(t);
+        tenant.beforeAnAddOnEnds(() => tenant.endsAddOn(WAREHOUSE));
+
+        await refusedWith(tenant, 422, 'SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED');
+
+        assert.deepEqual(tenant.account.bookings[0].canceledEffectiveAt, DECEMBER_AT_TWO);
+    });
+});
+
+// @requirement SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+describe('an add-on cancelled from a dialog left open', () => {
+    const AT_FIVE_TO_TWO = at('2026-12-01T12:55:00.000Z');
+    const AT_THREE = at('2026-12-01T14:00:00.000Z');
+    const A_YEAR_ON = at('2027-12-01T13:00:00.000Z');
+    const ITS_YEAR_SINCE_LAST_DECEMBER = bookedIn('YEARLY', {
+        ...BY_THE_YEAR,
+        startedAt: at('2025-12-01T13:00:00.000Z'),
+    });
+
+    for (const [what, options, opened, meanwhile, shown, now] of [
+        [
+            'while another tab changes into a year',
+            {},
+            AT_THREE,
+            (tenant) => tenant.change('BUSINESS', 'YEARLY'),
+            DECEMBER_AT_TWO,
+            JANUARY_AT_TWO,
+        ],
+        [
+            'while a renewal charges the next month',
+            {},
+            AT_FIVE_TO_TWO,
+            ({ account }) => account.renew(at('2026-12-01T13:00:30.000Z')),
+            DECEMBER_AT_TWO,
+            JANUARY_AT_TWO,
+        ],
+        [
+            'while a renewal charges the next year',
+            ITS_YEAR_SINCE_LAST_DECEMBER,
+            AT_FIVE_TO_TWO,
+            ({ account }) => account.renew(at('2026-12-01T13:00:30.000Z')),
+            DECEMBER_AT_TWO,
+            A_YEAR_ON,
+        ],
+    ]) {
+        test(`${what}: refused as changed, and asked again it ends on the day named then`, async (t) => {
+            const tenant = await aTenantChangingItsPlan(
+                t,
+                inBerlin({ ...options, addOns: [WAREHOUSE] }),
+            );
+            tenant.at(opened);
+            const { effectiveAt } = await tenant.previewOfEnding(WAREHOUSE);
+            assert.deepEqual(new Date(effectiveAt), shown, 'premise');
+            await meanwhile(tenant);
+            tenant.at(at('2026-12-01T14:05:00.000Z'));
+
+            await assert.rejects(
+                tenant.endsAddOn(WAREHOUSE, effectiveAt.toISOString()),
+                (error) => {
+                    assert.equal(error.getStatus(), 409);
+                    assert.equal(error.getResponse().code, 'SUBSCRIPTION_CHANGED');
+                    return true;
+                },
+            );
+            const [standing] = tenant.account.bookings;
+            assert.deepEqual([standing.canceledAt, standing.canceledEffectiveAt], [null, null]);
+
+            assert.deepEqual(await endingTheAddOn(tenant), now);
+        });
+    }
+
+    test('a page that names no day is not compared: it ends with the month a renewal opened', async (t) => {
+        const tenant = await aTenantChangingItsPlan(t, inBerlin({ addOns: [WAREHOUSE] }));
+        await tenant.account.renew(at('2026-12-01T13:30:00.000Z'));
+        tenant.at(AT_THREE);
+
+        await tenant.endsAddOn(WAREHOUSE);
+
+        assert.deepEqual(tenant.account.bookings[0].canceledEffectiveAt, JANUARY_AT_TWO);
+    });
 });
 
 // @requirement SC-CANC-044 — A cancellation declared before a late renewal lands where it would after one on time

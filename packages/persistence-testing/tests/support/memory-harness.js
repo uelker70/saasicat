@@ -127,6 +127,7 @@ import {
     paymentMethodTypesInUseOf,
     subscriberPaymentMethodColumns,
     toSubscriberChargeRecord,
+    bookingIsStillInPeriod,
     bookingIsStillOn,
     cancellationStandsAsRead,
     subscriptionBundleAlreadyCancelled,
@@ -1140,14 +1141,17 @@ export function createMemoryHarness() {
                 )
                 .map(toSubscriptionBundleRecord);
         },
-        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }, tx) {
+        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn, whilePeriod }, tx) {
             // Refuses an already-cancelled booking, as the port says and both
             // real adapters do. A reference implementation that is lenient
             // where they are strict is not a reference.
             const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             if (!row) throw subscriptionBundleGone(id);
             if (row.canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
-            if (whileOn && !bookingIsStillOn(row, whileOn))
+            if (
+                (whileOn && !bookingIsStillOn(row, whileOn)) ||
+                (whilePeriod && !bookingIsStillInPeriod(row, whilePeriod))
+            )
                 throw subscriptionBundleMovedMeanwhile(id);
             return writeBooking(row, { canceledAt, canceledEffectiveAt }, tx);
         },

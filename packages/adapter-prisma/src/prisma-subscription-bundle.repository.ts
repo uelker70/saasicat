@@ -7,6 +7,7 @@ import {
     subscriptionBundleMovedMeanwhile,
     toSubscriptionBundleRecord,
     type BookingCancellationRead,
+    type BookingPeriodRead,
     type BookingVersionRead,
     type CancelSubscriptionBundleData,
     type CanonicalSubscriptionBundleRow,
@@ -294,7 +295,8 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
         // Conditional on the booking still being uncancelled, so a second
-        // request cannot overwrite the first one's dates.
+        // request cannot overwrite the first one's dates, and on where the
+        // caller read it, so an end is never dated by a period that is over.
         //
         // The service checks first and answers `SUBSCRIPTION_BUNDLE_ALREADY_
         // CANCELLED`, which handles the ordinary case; what it cannot handle is
@@ -302,7 +304,12 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         // effective date the tenant has already been told — the one field in
         // this row that decides when they stop being billed.
         const { count } = await this.db(tx).subscriptionBundle.updateMany({
-            where: { id: subscriptionBundleId, canceledAt: null, ...standingOn(data.whileOn) },
+            where: {
+                id: subscriptionBundleId,
+                canceledAt: null,
+                ...standingOn(data.whileOn),
+                ...standingIn(data.whilePeriod),
+            },
             data: {
                 canceledAt: data.canceledAt,
                 canceledEffectiveAt: data.canceledEffectiveAt,
@@ -318,7 +325,7 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         // moved it between the caller's read and this write. The read says which.
         if (!row) throw subscriptionBundleGone(subscriptionBundleId);
         if (count === 0) {
-            throw data.whileOn && row.canceledAt === null
+            throw row.canceledAt === null && (data.whileOn || data.whilePeriod)
                 ? subscriptionBundleMovedMeanwhile(subscriptionBundleId)
                 : subscriptionBundleAlreadyCancelled(subscriptionBundleId);
         }
@@ -361,6 +368,15 @@ function standingOn(read: BookingVersionRead | undefined) {
         pendingBundleVersionId: read.pendingBundleVersionId ?? null,
         pendingVersionEffectiveAt: read.pendingVersionEffectiveAt ?? null,
     };
+}
+
+/**
+ * The `WHERE` that holds a write to the period the booking was read in, or
+ * nothing where the caller did not say. A `null` here is Prisma's `IS NULL`,
+ * so a booking read without a period matches only while it still has none.
+ */
+function standingIn(read: BookingPeriodRead | undefined) {
+    return read ? { currentPeriodEnd: read.currentPeriodEnd } : {};
 }
 
 /**

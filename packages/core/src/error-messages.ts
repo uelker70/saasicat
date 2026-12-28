@@ -168,7 +168,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'From {from}, when the subscription changes, every feature of {bundleName} is included in {coveredBy}. Booking it would mean paying for them twice.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'This add-on is already cancelled.',
     SUBSCRIPTION_BUNDLE_VERSION_MOVED:
-        'This add-on has moved to another version, or its version switch has changed, meanwhile, so it was not ended.',
+        'This add-on has moved to another version or on to its next billing period, or its version switch has changed, meanwhile, so it was not ended.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         'This add-on is not cancelled (booking {subscriptionBundleId}).',
     SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE:

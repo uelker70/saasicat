@@ -796,8 +796,13 @@ export interface UseTenantBillingResult {
     loadBundles: () => Promise<void>;
     /** Books a bundle via `bundleVersionId` + reloads the usage and the list. */
     addBundle: (bundleVersionId: string, options?: BundleBookingConfirmation) => Promise<void>;
-    /** Cancels a booked bundle via SubscriptionBundle PK + reloads the usage and the list. */
-    cancelBundle: (subscriptionBundleId: string) => Promise<void>;
+    /**
+     * Cancels a booked bundle via SubscriptionBundle PK + reloads the usage and
+     * the list. `expectedEffectiveAt` is the date the page said it ends on (the
+     * cancel preview's `effectiveAt`), sent for the server to check; refused
+     * with `SUBSCRIPTION_CHANGED` where it ends on another one by now.
+     */
+    cancelBundle: (subscriptionBundleId: string, expectedEffectiveAt?: string) => Promise<void>;
     /**
      * Reverses a cancellation that has not yet taken effect + reloads the usage and the list.
      * `addOnsEnding` are the ids of the add-ons the page said end with it
@@ -987,9 +992,14 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         await readAfterChange();
     }
 
-    async function cancelBundle(subscriptionBundleId: string) {
+    async function cancelBundle(subscriptionBundleId: string, expectedEffectiveAt?: string) {
         await reads.changing(() =>
-            sendJson(http, 'DELETE', at(`/subscription-bundles/${subscriptionBundleId}`), {}),
+            sendJson(
+                http,
+                'DELETE',
+                at(`/subscription-bundles/${subscriptionBundleId}`),
+                expectedEffectiveAt === undefined ? {} : { expectedEffectiveAt },
+            ),
         );
         await readAfterChange();
     }

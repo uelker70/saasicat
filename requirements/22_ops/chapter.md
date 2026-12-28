@@ -809,6 +809,13 @@ _Tested by:_
 - `packages/core/tests/a-refused-write-names-what-it-found.test.js`
     - a write that lost a race names the case the check names
         - ${code} is refused as ${reason}, with what its message names
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled on that afternoon while its next month is opened
+        - ${what}: refused as changed, and asked again it ends with the month paid
+        - one without a period of its own, beside a change into a year: ends at 14:00, and December
+          is not charged
+        - nothing opens it: ends at 14:00, and that month is the last one paid
+        - another tab cancels it first: said to be cancelled, on the day that one named
 - `packages/nest/tests/a-request-that-loses-a-race-reads-what-the-check-says.test.js`
     - an operator who creates in the catalogue a moment after another
         - is told the plan key is taken, as the check says it
@@ -835,6 +842,9 @@ _Tested by:_
 - `packages/nest/tests/a-version-offer-is-taken.test.js`
     - one that takes something away is taken at the end of the term
         - answers a subscription gone while it was being scheduled as the check does
+- `packages/ui-vue-tenant/tests/component/an-add-on-cancelled-from-a-page-gone-stale.test.ts`
+    - refused because the add-on went on to its next month: the dialog names the new day, and
+      confirming it ends the add-on
 
 <!-- END proof -->
 

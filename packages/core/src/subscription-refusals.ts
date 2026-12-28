@@ -48,7 +48,8 @@ export function subscriptionBundleAlreadyCancelled(
 
 /**
  * The booking to end stands elsewhere than its caller read it: another request
- * moved it to another version, or scheduled or cleared a switch, first.
+ * moved it to another version or to another period, or scheduled or cleared a
+ * switch, first.
  */
 export function subscriptionBundleMovedMeanwhile(subscriptionBundleId: string): PersistenceRefusal {
     return refusal(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, 'moved', {

@@ -567,6 +567,9 @@ export function buildTenantSubscriptionBundlesController(
                 subscriptionBundleId,
                 canceledAt,
                 now,
+                expectedEffectiveAt: dto.expectedEffectiveAt
+                    ? new Date(dto.expectedEffectiveAt)
+                    : undefined,
                 minimumTermLapses: await this.minimumTermLapses(
                     subscriptionId,
                     subscriptionBundleId,

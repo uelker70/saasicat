@@ -6,6 +6,7 @@ import {
     IsArray,
     IsIn,
     IsInt,
+    IsISO8601,
     IsNotEmpty,
     IsOptional,
     IsString,
@@ -137,6 +138,16 @@ export class CancelSubscriptionBundleDto {
         message: 'canceledAt must be an ISO date (YYYY-MM-DD)',
     })
     canceledAt?: string;
+
+    /**
+     * The date the page said the add-on ends on (`effectiveAt` of the cancel
+     * preview it showed). Optional, and checked rather than trusted: where the
+     * cancellation takes effect on another date by now, it is refused with
+     * `SUBSCRIPTION_CHANGED` and nothing is written.
+     */
+    @IsOptional()
+    @IsISO8601()
+    expectedEffectiveAt?: string;
 }
 
 export class ReactivateSubscriptionBundleDto {

@@ -79,9 +79,14 @@ export interface UseTenantSubscriptionBundlesResult {
          */
         billingCycle?: 'MONTHLY' | 'YEARLY';
     }) => Promise<TenantSubscriptionBundle>;
+    /**
+     * Cancels the booking. `expectedEffectiveAt` is the date the page said it
+     * ends on, sent for the server to check; refused with
+     * `SUBSCRIPTION_CHANGED` where it ends on another one by now.
+     */
     cancel: (
         subscriptionBundleId: string,
-        opts?: { canceledAt?: string },
+        opts?: { canceledAt?: string; expectedEffectiveAt?: string },
     ) => Promise<TenantSubscriptionBundle>;
     /**
      * Switches the booking to the replacement its retirement names —
@@ -229,7 +234,7 @@ export function useTenantSubscriptionBundles(
 
     async function cancel(
         subscriptionBundleId: string,
-        opts: { canceledAt?: string } = {},
+        opts: { canceledAt?: string; expectedEffectiveAt?: string } = {},
     ): Promise<TenantSubscriptionBundle> {
         const result = await reads.changing(() =>
             fetchJson<TenantSubscriptionBundle>(`${baseUrl}/${subscriptionBundleId}`, {

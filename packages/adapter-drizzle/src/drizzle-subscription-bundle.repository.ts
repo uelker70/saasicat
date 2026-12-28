@@ -9,6 +9,7 @@ import {
     subscriptionBundleMovedMeanwhile,
     toSubscriptionBundleRecord,
     type BookingCancellationRead,
+    type BookingPeriodRead,
     type BookingVersionRead,
     type CancelSubscriptionBundleData,
     type ContractAgreement,
@@ -121,7 +122,8 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
         tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
         // Conditional on the booking still being uncancelled, so a second
-        // request cannot overwrite the first one's dates.
+        // request cannot overwrite the first one's dates, and on where the
+        // caller read it, so an end is never dated by a period that is over.
         //
         // The service checks first and answers `SUBSCRIPTION_BUNDLE_ALREADY_
         // CANCELLED`, which handles the ordinary case; what it cannot handle is
@@ -141,6 +143,7 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
                     eq(subscriptionBundles.id, subscriptionBundleId),
                     isNull(subscriptionBundles.canceledAt),
                     ...standingOn(data.whileOn),
+                    ...standingIn(data.whilePeriod),
                 ),
             )
             .returning();
@@ -155,7 +158,7 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
             .where(eq(subscriptionBundles.id, subscriptionBundleId))
             .limit(1);
         if (!row) throw subscriptionBundleGone(subscriptionBundleId);
-        throw data.whileOn && row.canceledAt === null
+        throw row.canceledAt === null && (data.whileOn || data.whilePeriod)
             ? subscriptionBundleMovedMeanwhile(subscriptionBundleId)
             : subscriptionBundleAlreadyCancelled(subscriptionBundleId);
     }
@@ -414,6 +417,15 @@ function standingOn(read: BookingVersionRead | undefined): SQL[] {
             read.pendingVersionEffectiveAt ?? null,
         ),
     ];
+}
+
+/**
+ * The condition that holds a write to the period the booking was read in, or
+ * none where the caller did not say. A booking without a period has a null
+ * column, compared as `IS NOT DISTINCT FROM` would.
+ */
+function standingIn(read: BookingPeriodRead | undefined): SQL[] {
+    return read ? [columnIs(subscriptionBundles.currentPeriodEnd, read.currentPeriodEnd)] : [];
 }
 
 /**

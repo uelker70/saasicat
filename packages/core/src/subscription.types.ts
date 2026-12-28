@@ -302,6 +302,13 @@ export type BookingVersionRead = Pick<
 >;
 
 /**
+ * The end of the period a booking was read in, null where it had none. An end
+ * dated by that period carries it, and the store writes the end only while no
+ * other request has opened another period of the booking.
+ */
+export type BookingPeriodRead = Pick<SubscriptionBundleRecord, 'currentPeriodEnd'>;
+
+/**
  * The cancellation a booking was read with: none — both null — or the moment
  * it was declared and the moment it takes effect. A version switch decided
  * from that read carries it, and the store moves the booking, or schedules its
@@ -326,6 +333,13 @@ export interface CancelSubscriptionBundleData {
      * Absent, the version does not matter.
      */
     whileOn?: BookingVersionRead;
+    /**
+     * The period the caller read the booking in, where it dated the end by
+     * it: the cancellation is written only while the booking's period still
+     * ends then, or while it still has none where none was read, and refused
+     * as moved otherwise. Absent, the period does not matter.
+     */
+    whilePeriod?: BookingPeriodRead;
 }
 
 export interface PlanVersion extends VersionedEntityBase {

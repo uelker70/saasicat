@@ -1305,6 +1305,8 @@ _Tested by:_
         - a late renewal once an upgrade charged the add-on it ends: refused, and the month charged
           once
         - a month charged once a cancellation is decided: the tenant leaves with that month
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
         - a cancellation first: the change waits for the account, and charges nothing past the end
         - the change first: a join waits for its contract, and moves it
         - a join first: the change waits, is not written, and made again lands at the earlier
@@ -1333,6 +1335,8 @@ _Tested by:_
         - a late renewal once an upgrade charged the add-on it ends: refused, and the month charged
           once
         - a month charged once a cancellation is decided: the tenant leaves with that month
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
         - a cancellation first: the change waits for the account, and charges nothing past the end
         - the change first: a join waits for its contract, and moves it
         - a join first: the change waits, is not written, and made again lands at the earlier

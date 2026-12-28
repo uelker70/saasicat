@@ -175,7 +175,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Ab {from}, wenn Ihr Abonnement wechselt, sind alle Funktionen von {bundleName} in {coveredBy} enthalten. Mit der Buchung würden Sie sie doppelt bezahlen.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'Dieses Zusatzpaket ist bereits gekündigt.',
     SUBSCRIPTION_BUNDLE_VERSION_MOVED:
-        'Dieses Zusatzpaket läuft inzwischen auf einer anderen Version, oder sein Versionswechsel hat sich geändert. Es wurde deshalb nicht beendet.',
+        'Dieses Zusatzpaket läuft inzwischen auf einer anderen Version oder im nächsten Abrechnungszeitraum, oder sein Versionswechsel hat sich geändert. Es wurde deshalb nicht beendet.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         'Dieses Zusatzpaket ist nicht gekündigt (Buchung {subscriptionBundleId}).',
     SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE:

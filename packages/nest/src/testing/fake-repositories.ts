@@ -120,6 +120,7 @@ import {
     catalogVersionGone,
     marketingProjectionTaken,
     planKeyTaken,
+    bookingIsStillInPeriod,
     bookingIsStillOn,
     cancellationStandsAsRead,
     subscriptionBundleAlreadyCancelled,
@@ -294,7 +295,10 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
         if (existing.canceledAt !== null) {
             throw subscriptionBundleAlreadyCancelled(subscriptionBundleId);
         }
-        if (data.whileOn && !bookingIsStillOn(existing, data.whileOn)) {
+        if (
+            (data.whileOn && !bookingIsStillOn(existing, data.whileOn)) ||
+            (data.whilePeriod && !bookingIsStillInPeriod(existing, data.whilePeriod))
+        ) {
             throw subscriptionBundleMovedMeanwhile(subscriptionBundleId);
         }
         const updated: SubscriptionBundleRecord = {

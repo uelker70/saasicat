@@ -48,6 +48,8 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * - `beforeABookingLocks(work)`: `work()` runs once, when the booking of an
  *   add-on, or the undoing of a cancellation, is decided and about to take the
  *   lock.
+ * - `beforeAnAddOnEnds(work)`: `work()` runs once, when the cancellation of an
+ *   add-on has read its booking and is about to write.
  * - `whileItWrites(work)`: `work(beside)` runs once, when the change has
  *   written the plan and holds the lock; `beside(write)` commits `write` on
  *   another connection.
@@ -94,6 +96,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         beforeItComposes: null,
         beforeTheLock: null,
         beforeABookingLocks: null,
+        beforeAnAddOnEnds: null,
         whileItWrites: null,
         fault: null,
     };
@@ -362,7 +365,15 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     const addOnsOnSale = { ...bundles, findById: async () => ({ deletedAt: null }) };
     const addOnRoute = subscriptionBundleRoutes({
         service: new SubscriptionBundlesService(
-            bookings,
+            {
+                ...bookings,
+                cancel: async (...args) => {
+                    const meanwhile = hooks.beforeAnAddOnEnds;
+                    hooks.beforeAnAddOnEnds = null;
+                    await meanwhile?.();
+                    return bookings.cancel(...args);
+                },
+            },
             addOnsOnSale,
             {},
             null,
@@ -411,6 +422,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         beforeItComposes: (work) => (hooks.beforeItComposes = work),
         beforeTheLock: (work) => (hooks.beforeTheLock = work),
         beforeABookingLocks: (work) => (hooks.beforeABookingLocks = work),
+        beforeAnAddOnEnds: (work) => (hooks.beforeAnAddOnEnds = work),
         whileItWrites: (work) => (hooks.whileItWrites = work),
         failAt: (place, error) => (hooks.fault = { place, error }),
         /** Changes to `plan` at the version its preview shows, as the page does. */
@@ -439,10 +451,11 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             return cancellation.effectiveAt;
         },
         endsAtOnce,
-        endsAddOn: ({ id }) =>
+        endsAddOn: ({ id }, expectedEffectiveAt) =>
             addOnRoute.cancel(
                 REQUEST,
                 account.bookings.find((one) => one.bundleVersionId === id && !one.canceledAt).id,
+                expectedEffectiveAt ? { expectedEffectiveAt } : {},
             ),
         /** What the page shows of cancelling its booking of `version` now. */
         previewOfEnding: ({ id }) =>

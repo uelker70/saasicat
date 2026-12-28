@@ -183,6 +183,17 @@ describe('useTenantSubscriptionBundles', () => {
         assert.ok(view.bundles.value[0].canceledAt instanceof Date);
     });
 
+    // @requirement SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+    test('cancel() sends the day the page showed', async () => {
+        const { http, calls } = httpReturning({ body: RECORD });
+
+        await bundles({ http }).cancel('sb-1', { expectedEffectiveAt: '2026-12-01T13:00:00.000Z' });
+
+        assert.deepEqual(JSON.parse(calls[0].init.body), {
+            expectedEffectiveAt: '2026-12-01T13:00:00.000Z',
+        });
+    });
+
     // @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
     test('switchToReplacement() posts the version shown to the booking’s switch, then reloads', async () => {
         const { http, calls } = httpReturning({ body: { heldUntilDay: '2027-01-31' } });

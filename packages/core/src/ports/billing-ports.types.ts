@@ -348,14 +348,19 @@ export interface SubscriptionBundleRepository {
     ): Promise<SubscriptionBundleRecord>;
     /**
      * Sets `canceledAt` + `canceledEffectiveAt`, only while the booking is
-     * not cancelled and, where `data.whileOn` is given, still on that version
-     * with that switch. Throws `subscriptionBundleGone` on a booking that is
-     * gone, `subscriptionBundleAlreadyCancelled` on one cancelled already, and
+     * not cancelled, where `data.whileOn` is given still on that version with
+     * that switch, and where `data.whilePeriod` is given still in that period.
+     * Throws `subscriptionBundleGone` on a booking that is gone,
+     * `subscriptionBundleAlreadyCancelled` on one cancelled already, and
      * `subscriptionBundleMovedMeanwhile` on one that stands elsewhere than
-     * `whileOn`, asked in that order. Every path that ends a booking before its
-     * term reads each as one another request changed first — a plan change
-     * answers `SUBSCRIPTION_CHANGED`, an end at once after a feature withdrawal
-     * `CANCELLATION_TERMS_CHANGED`.
+     * `whileOn` or `whilePeriod`, asked in that order. Every path that ends a
+     * booking before its term reads each as one another request changed first —
+     * a plan change answers `SUBSCRIPTION_CHANGED`, an end at once after a
+     * feature withdrawal `CANCELLATION_TERMS_CHANGED`. A tenant's own
+     * cancellation gives `whilePeriod` and answers a move with
+     * `SUBSCRIPTION_CHANGED`: a change made at once charges the next period and
+     * moves the booking on to it beside the cancellation, and a store that
+     * ignores the condition ends the add-on before a month already paid.
      *
      * Where `tx` is given, the write and every read it answers from go on it:
      * the caller ends the booking beside what it writes on that transaction

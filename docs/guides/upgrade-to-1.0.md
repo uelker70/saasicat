@@ -9766,13 +9766,27 @@ a billing window are not affected.
    and `endedUnrenewedAt`, optional, where the one before it ended while no renewal has come;
    `decideCancellationFor` fills in both.
 4. **If you import the type `PlanChangeContext`**, remove the import. Nothing took it.
+5. **If you implement `SubscriptionBundleRepository` yourself**, hold `cancel` to `whilePeriod`: where
+   it is given, write only while the `currentPeriodEnd` of the booking is still the one it names,
+   `null` included, and throw `subscriptionBundleMovedMeanwhile` otherwise. The compiler does not name
+   a method that leaves it out; the persistence contract (`@saasicat/persistence-testing`) does.
+   Without it, a tenant who cancels an add-on at the moment a plan change charges its next month loses
+   the add-on at the end of the month before.
+6. **If a page of yours cancels an add-on**, send the `effectiveAt` its preview showed as
+   `expectedEffectiveAt` with `DELETE billing/subscription-bundles/:id`; `cancelBundle` of
+   `useTenantBilling` takes it as its second argument, `cancel` of `useTenantSubscriptionBundles` in
+   its options. Without it the add-on ends with the period it is in by then, which a renewal may have
+   opened while your dialog stood open. Handle `409 SUBSCRIPTION_CHANGED` either way: nothing was
+   written, so ask the preview for the day again and let the tenant confirm it. The shipped plan page
+   (`TenantPlanSection`) does both. `MySubscriptionBundlesPage` names no day before it cancels: it
+   says that the subscription changed and reads the add-ons again.
 
 There is no codemod step and no migration: the compiler names the calls of step 2 and 4, and a
 cancellation or a change recorded before the update keeps its day.
 
 **Requirement identifiers** you wrote down: `SC-CHG-045` and `SC-CANC-044` are new, `SC-CANC-045`
-supersedes `SC-CANC-042`, and `SC-BUN-103` supersedes `SC-BUN-073`. A month skipped before a
-cancellation that was declared late is charged as well (`SC-PRIC-151`).
+supersedes `SC-CANC-042`, `SC-BUN-103` supersedes `SC-BUN-073`, and `SC-BUN-105` is new. A month
+skipped before a cancellation that was declared late is charged as well (`SC-PRIC-151`).
 
 ### A change of rhythm before a late renewal charges the time in between
 

@@ -15,6 +15,7 @@ import {
     assertABookingWaitsForTheChange,
     assertAChargeGoesOnBesideTheChange,
     assertACancellationSeesAMonthChargedMeanwhile,
+    assertACancelledAddOnEndsWithTheMonthOpenedMeanwhile,
     assertAChangeChargesNothingPastAnEndDeclared,
     assertAChangeIntoAYearMovesItsAddOnsOn,
     assertACodeRedeemedBesideTheWriteIsNotNamed,
@@ -105,6 +106,10 @@ describe('a plan change beside what writes the account and the subscriber, again
     // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
     test('a month charged once a cancellation is decided: the tenant leaves with that month', (t) =>
         assertACancellationSeesAMonthChargedMeanwhile(t, installation));
+
+    // @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
+    test('a late renewal once the cancellation of an add-on is decided: refused, and asked again it ends with the month opened', (t) =>
+        assertACancelledAddOnEndsWithTheMonthOpenedMeanwhile(t, installation));
 
     test('a cancellation first: the change waits for the account, and charges nothing past the end', (t) =>
         assertAChangeChargesNothingPastAnEndDeclared(t, installation));

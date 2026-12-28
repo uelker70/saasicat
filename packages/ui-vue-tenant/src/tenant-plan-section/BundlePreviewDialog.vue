@@ -244,8 +244,9 @@ const props = defineProps<{
     /** Subscription status — during TRIAL there is deliberately no proration. */
     subscriptionStatus: string;
     /**
-     * The confirmation was refused because the add-ons the booking ends moved
-     * meanwhile, and `preview` is the one asked again: said above it.
+     * The confirmation was refused because the add-ons the booking ends, or the
+     * period of the add-on cancelled, moved meanwhile, and `preview` is the one
+     * asked again: said above it.
      */
     changedMeanwhile?: boolean;
     formatCurrency: (n: number) => string;

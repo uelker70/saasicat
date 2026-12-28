@@ -219,9 +219,10 @@ export const BILLING_ERROR_CODES = {
     BUNDLE_COVERED_ON_UPCOMING_PLAN: 'BUNDLE_COVERED_ON_UPCOMING_PLAN',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED',
     /**
-     * The booking to end was moved to another version, or had a switch
-     * scheduled or cleared, since it was read, and an end decided for where
-     * it stood is not written (`CancelSubscriptionBundleData.whileOn`).
+     * The booking to end was moved to another version or another period, or
+     * had a switch scheduled or cleared, since it was read, and an end decided
+     * for where it stood is not written (`CancelSubscriptionBundleData.whileOn`
+     * and `whilePeriod`).
      */
     SUBSCRIPTION_BUNDLE_VERSION_MOVED: 'SUBSCRIPTION_BUNDLE_VERSION_MOVED',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED: 'SUBSCRIPTION_BUNDLE_NOT_CANCELLED',

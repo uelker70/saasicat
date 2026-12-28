@@ -349,16 +349,22 @@ const SUBSCRIPTION_HELD = [
  * Runs `beside` to its end after the change was decided and its contract
  * composed, and before it holds the subscription: another session holds the
  * row until then, and commits what `beside` writes through its client. Answers
- * how the change ended.
+ * how the change ended. `asked` is another request that waits for the row
+ * `held` locks.
  */
-async function besideAComposedChange(world, beside, asked = world.change) {
+async function besideAComposedChange(
+    world,
+    beside,
+    asked = world.change,
+    held = SUBSCRIPTION_HELD,
+) {
     const other = await world.watch.transaction();
     let change;
     let ends = 'ROLLBACK';
     try {
-        await other.client.query(...SUBSCRIPTION_HELD);
+        await other.client.query(...held);
         change = followed(asked());
-        await world.watch.untilWaiting(1, 'the change at the subscription', [change]);
+        await world.watch.untilWaiting(1, 'the request at the row held', [change]);
         await beside(other.client);
         ends = 'COMMIT';
     } finally {
@@ -524,13 +530,15 @@ const THAT_MORNING = new Date('2026-12-16T10:00:00.000Z');
 
 /**
  * The tenant that morning, its month from eight to eight and no renewal come,
- * and `cancel()`, its declaration. Its contract agreed to no notice.
+ * and `cancel()`, its declaration. Its contract agreed to no notice, and names
+ * `addOns`, paid for the same month.
  */
-async function theMorningTheMonthEnded(t, installation) {
-    const world = await aPaidMonth(t, installation, []);
+async function theMorningTheMonthEnded(t, installation, addOns = []) {
+    const world = await aPaidMonth(t, installation, addOns);
     await world.pool.query('UPDATE "subscription_contracts" SET "cancellationNoticeDays" = 0');
     for (const [table, start, end] of [
         ['subscriptions', 'currentPeriodStart', 'currentPeriodEnd'],
+        ['subscription_bundles', 'currentPeriodStart', 'currentPeriodEnd'],
         ['subscriber_ledger_entries', 'periodStart', 'periodEnd'],
     ]) {
         await world.pool.query(
@@ -567,6 +575,49 @@ export async function assertACancellationSeesAMonthChargedMeanwhile(t, installat
     await valueOf(cancellation);
     assert.equal(await endsOn(world), NEXT_PAID_UNTIL);
     await assertAccountHolds(world, [monthOf('plan', STANDARD), nextMonthOf('plan', STANDARD)]);
+}
+
+/**
+ * The late renewal opens the next month of an add-on after its cancellation was
+ * dated by the month before and before it is written: the cancellation is
+ * refused as changed with nothing written, and asked again it ends the add-on
+ * with the month opened, which is the last one charged.
+ */
+export async function assertACancelledAddOnEndsWithTheMonthOpenedMeanwhile(t, installation) {
+    const world = await theMorningTheMonthEnded(t, installation, [CALENDAR]);
+    const id = bookingOf(CALENDAR);
+    const addOns = world.routes('GeneratedTenantSubscriptionBundlesController');
+    const cancelTheAddOn = () => addOns.cancel(world.request, id);
+    const bookingStored = async () => (await world.rows('subscription_bundles', TENANT))[0];
+    const renewal = async (client) => {
+        for (const table of ['subscriptions', 'subscription_bundles']) {
+            await client.query(
+                `UPDATE "${table}" SET "currentPeriodStart" = "currentPeriodEnd", ` +
+                    `"currentPeriodEnd" = "currentPeriodEnd" + interval '1 month'`,
+            );
+        }
+    };
+
+    const refused = await besideAComposedChange(world, renewal, cancelTheAddOn, [
+        'SELECT 1 FROM "subscription_bundles" WHERE "id" = $1 FOR NO KEY UPDATE',
+        [id],
+    ]);
+
+    assert.deepEqual(await codeOf(refused), CHANGED_MEANWHILE);
+    const standing = await bookingStored();
+    assert.equal(day(standing.currentPeriodEnd), NEXT_PAID_UNTIL);
+    assert.deepEqual([standing.canceledAt, standing.canceledEffectiveAt], [null, null]);
+
+    await cancelTheAddOn();
+
+    assert.equal(day((await bookingStored()).canceledEffectiveAt), NEXT_PAID_UNTIL);
+    await world.charge();
+    await assertAccountHolds(world, [
+        monthOf('plan', STANDARD),
+        monthOf('bundle', CALENDAR),
+        nextMonthOf('plan', STANDARD),
+        nextMonthOf('bundle', CALENDAR),
+    ]);
 }
 
 /**

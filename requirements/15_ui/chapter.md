@@ -1261,6 +1261,7 @@ _Tested by:_
         - trailing slash in apiPrefix is normalized (no //billing)
         - plan preview, bundles and cancel all go under the same prefix
     - the version offer is read under the same prefix and answered as the offer itself
+    - an add-on is cancelled naming the day the page showed, and none where it showed none
     - an offer is taken by posting the version shown, and the usage reloaded after
     - switchToReplacement posts the version shown to /billing/retirement/switch, then reloads
     - taking an offer or switching early sends the add-ons the page said end, also where it said

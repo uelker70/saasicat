@@ -1,5 +1,11 @@
 ---
+'@saasicat/adapter-drizzle': minor
+'@saasicat/adapter-prisma': minor
+'@saasicat/core': minor
 '@saasicat/nest': minor
+'@saasicat/persistence-testing': minor
+'@saasicat/ui-vue': minor
+'@saasicat/ui-vue-tenant': minor
 ---
 
 A late renewal no longer moves the day a tenant leaves or changes plan
@@ -22,6 +28,15 @@ A period can be over while your renewal job has still to come.
   waits for the end of the period that runs, instead of being dated to the day
   that is over (`SC-CHG-045`). A move from 99 to 49 on 10 December takes effect
   on 1 January, and December costs 99.
+- **An add-on cancelled while a plan change charges its next month** is no longer
+  ended with the month before, which would have taken a month the tenant paid.
+  The cancellation is refused with `409 SUBSCRIPTION_CHANGED`.
+- **An add-on cancelled from a dialog left open** ends on the day the dialog named
+  or not at all (`SC-BUN-105`). Where a renewal or a plan change charged a further
+  period meanwhile, it ended after that one without a word; now the answer is the
+  same `409`. In both cases the plan page names the new day before the tenant
+  confirms again. `MySubscriptionBundlesPage`, which names no day beforehand, says
+  that the subscription changed and reads the add-ons again.
 - `computeNextPeriod` and `computeNextBundlePeriod` open the last period of a
   cancellation declared after the row's window was over as well, so that the
   account charges it when the renewal comes only after the end (`SC-PRIC-151`). So
@@ -39,6 +54,14 @@ For integrators:
   before ended while no renewal has come. `decideCancellationFor` and the
   services fill them in.
 - The type `PlanChangeContext` is gone; nothing took it.
+- `DELETE billing/subscription-bundles/:id` takes `expectedEffectiveAt`, optional:
+  the day your page showed. `cancelBundle` of `useTenantBilling` and `cancel` of
+  `useTenantSubscriptionBundles` send it.
+- Breaking for a `SubscriptionBundleRepository` of your own: `cancel` takes
+  `whilePeriod`, the period end the cancellation was dated by, and writes only
+  while the booking still has it; otherwise it throws
+  `subscriptionBundleMovedMeanwhile`. Both shipped adapters do so, and the
+  persistence contract checks it.
 
 The steps are in the upgrade guide, under "A late renewal no longer moves the
 day a tenant leaves or changes plan".

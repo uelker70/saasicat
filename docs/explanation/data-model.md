@@ -593,13 +593,16 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     to the row through a foreign key — a booking stored without the lock, a
     promo code redemption — does not (`SC-COMP-022`); a plan write that locks
     the row itself takes the same lock, so it raises none.
-28. **An end decided for a version is written only on it.**
+28. **An end decided for a version or a period is written only on it.**
     `SubscriptionBundleRepository.cancel` and `endNow` take the version and the
     switch the caller read the booking on (`whileOn`) into the condition of
     their write: where the booking stands elsewhere, `cancel` refuses with
     `subscriptionBundleMovedMeanwhile` — after `subscriptionBundleGone` and
     `subscriptionBundleAlreadyCancelled` — and `endNow` answers null. Without
-    `whileOn` the version does not matter (`SC-BUN-090`).
+    `whileOn` the version does not matter (`SC-BUN-090`). `cancel` takes the end
+    of the period the caller dated the cancellation by in the same way
+    (`whilePeriod`, null for a booking without a period): a period charged and
+    opened meanwhile is not cut off (`SC-BUN-103`).
 29. **An end and its record are written together.** `cancel` and `endNow`
     write on the transaction they are given and read back on it, and a refusal
     is answered from a read, never from a statement that failed, so the

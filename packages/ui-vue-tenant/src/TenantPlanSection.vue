@@ -919,14 +919,21 @@ async function onConfirmBundlePreview() {
                 addOnsEnding: shown?.map((addOn) => addOn.subscriptionBundleId),
             });
         } else {
-            await billing.cancelBundle(action.subscriptionBundleId);
+            // The day the dialog named, for the server to check.
+            await billing.cancelBundle(
+                action.subscriptionBundleId,
+                bundlePreview.value?.action === 'cancel'
+                    ? bundlePreview.value.effectiveAt
+                    : undefined,
+            );
         }
         bundlePreviewOpen.value = false;
         pendingBundleAction.value = null;
     } catch (err) {
-        // The booking ends other add-ons by now than the dialog said. Nothing
-        // was booked; the preview is asked again, so what is confirmed next is
-        // what the booking does now.
+        // The booking ends other add-ons by now than the dialog said, or the
+        // add-on cancelled ends on another day. Nothing was written;
+        // the preview is asked again, so what is confirmed next is what
+        // confirming does now.
         if (refusalOf(err)?.code === BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED) {
             await openBundlePreview(action);
             bundlePreviewChanged.value = true;

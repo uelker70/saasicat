@@ -2273,14 +2273,23 @@ depends on it:
 **What your booking store needs.** `cancel` ends an add-on that is not cancelled; for one another
 request cancelled or removed first, it throws `subscriptionBundleAlreadyCancelled` or
 `subscriptionBundleGone` from `@saasicat/core`: every path that ends a booking early reads those as
-a booking that moved, and reads any other error as a store that failed. `cancel` ends an add-on at
-once with a cancellation that takes effect the moment it was made, and a booking cancelled so no
-longer counts in `listActiveBySubscription`. `cancel` and `endNow` write, and read what they answer
-from, on the transaction they are given, and refuse without breaking it: the end stands or falls
-with the booking or the record written beside it. One cancelled for a later date needs `endNow` to
-end sooner; without it, the add-on runs to its day, nothing is credited for the days in between,
-and the preview names its last day in `addOnsOverlapping`, with the hint `ADD_ON_OVERLAPS_UNTIL`.
-Both shipped adapters implement `cancel`, `endNow` and `restoreCancellation`.
+a booking that moved, and reads any other error as a store that failed. Two conditions come with a
+`cancel` where its end depends on what was read: `whileOn`, the version and the switch, and
+`whilePeriod`, the end of the period, `null` for a booking without one. Put each into the `WHERE` of
+the write, and where the booking stands elsewhere by then, write nothing and throw
+`subscriptionBundleMovedMeanwhile`, after the two refusals above. A tenant who cancels an add-on
+while a plan change charges its next month is then refused with `409 SUBSCRIPTION_CHANGED` and asked
+again for the day it now ends on, instead of losing a month they paid. For a dialog that stood open
+while the period moved on, the request carries the day it showed, `expectedEffectiveAt`, and is
+refused with the same code where the add-on ends on another one (`SC-BUN-105`). `cancel` ends an
+add-on at once with a cancellation that takes effect the moment it was made, and a booking cancelled
+so no longer counts in `listActiveBySubscription`. `cancel` and `endNow` write, and read what they
+answer from, on the transaction they are given, and refuse without breaking it: the end stands or
+falls with the booking or the record written beside it. One cancelled for a later date needs
+`endNow` to end sooner; without it, the add-on runs to its day, nothing is credited for the days in
+between, and the preview names its last day in `addOnsOverlapping`, with the hint
+`ADD_ON_OVERLAPS_UNTIL`. Both shipped adapters implement `cancel`, `endNow` and
+`restoreCancellation`.
 
 **Where nothing is credited.** In a trial the add-on ends, nothing is recorded and nothing is
 credited, because nothing was charged; the previews say so with

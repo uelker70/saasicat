@@ -22298,6 +22298,27 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             ),
                     },
                     {
+                        what: 'a cancellation of a booking in another period than it was read in',
+                        ...RUNNING,
+                        refuse: (repository, tx, booking) =>
+                            assert.rejects(
+                                repository.cancel(
+                                    booking.id,
+                                    {
+                                        ...ENDING,
+                                        // Read in a period it does not have.
+                                        whilePeriod: {
+                                            currentPeriodEnd: new Date('2026-09-01T00:00:00.000Z'),
+                                        },
+                                    },
+                                    tx,
+                                ),
+                                refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, {
+                                    subscriptionBundleId: booking.id,
+                                }),
+                            ),
+                    },
+                    {
                         what: 'a cancellation of a booking that is not there',
                         ...RUNNING,
                         refuse: (repository, tx) =>
@@ -22363,7 +22384,11 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     );
                     if (!booking) return;
                     const { repository, id } = booking;
-                    const cancellation = { ...ENDING, whileOn: booking.before };
+                    const cancellation = {
+                        ...ENDING,
+                        whileOn: booking.before,
+                        whilePeriod: booking.before,
+                    };
 
                     await booking.run(async (tx) => {
                         await repository.cancel(id, cancellation, tx);
@@ -23751,12 +23776,22 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
+        /** The period a booking is written with; without one, it has none. */
+        type PeriodWritten = Pick<
+            CreateSubscriptionBundleData,
+            'currentPeriodStart' | 'currentPeriodEnd'
+        >;
+
         /**
-         * A running booking on one add-on version, and the writes that make
-         * it stand elsewhere; undefined where the store cannot move it or
-         * schedule a switch.
+         * A running booking on one add-on version, in `period` where one is
+         * given, and the writes that make it stand elsewhere; undefined where
+         * the store cannot move it or schedule a switch.
          */
-        async function switchableBooking(t: TestContext, tenantId: string) {
+        async function switchableBooking(
+            t: TestContext,
+            tenantId: string,
+            period: PeriodWritten = {},
+        ) {
             const repository = harness.adapter.subscriptionBundleRepository;
             const { seed } = harness;
             if (!repository?.moveToVersion || !seed.createBundleVersion) {
@@ -23796,9 +23831,11 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 agreement: null,
                 startedAt: new Date('2026-02-01T00:00:00.000Z'),
                 minimumTermEndsAt: null,
+                ...period,
             });
             return {
                 repository,
+                subscriptionId,
                 id: booking.id,
                 /** The version it is booked on, and the one a switch takes it to. */
                 from: from.bundleVersionId,
@@ -23873,9 +23910,34 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 },
             ];
 
-            for (const { what, before } of READ_ON) {
+            const IN_MAY = {
+                currentPeriodStart: new Date('2026-05-01T00:00:00.000Z'),
+                currentPeriodEnd: new Date('2026-06-01T00:00:00.000Z'),
+            };
+            const JUNE = {
+                periodStart: IN_MAY.currentPeriodEnd,
+                periodEnd: new Date('2026-07-01T00:00:00.000Z'),
+            };
+
+            /** Moves `booking` on from May to June, as a change that charges June does. */
+            async function opensJune(booking: SwitchableBooking) {
+                const read = await booking.read();
+                const { repository, id, subscriptionId } = booking;
+                const opened = await repository.openNextPeriod(id, {
+                    ...JUNE,
+                    subscriptionId,
+                    whileCancellation: read,
+                    expectedPeriodEnd: IN_MAY.currentPeriodEnd,
+                });
+                assert.ok(opened, 'premise: the booking moved on to its next period');
+            }
+
+            for (const { what, before, period } of [
+                ...READ_ON.map((row) => ({ ...row, period: undefined })),
+                { what: 'in the period it was read in', before: undefined, period: IN_MAY },
+            ]) {
                 test(`a cancellation for where the booking was read is written while it stands there, ${what}`, async (t) => {
-                    const booking = await switchableBooking(t, 'tenant-cancel-where-read');
+                    const booking = await switchableBooking(t, 'tenant-cancel-where-read', period);
                     if (!booking) return;
                     await before?.(booking);
                     const read = await booking.read();
@@ -23883,6 +23945,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     const cancelled = await booking.repository.cancel(booking.id, {
                         ...CANCELLATION,
                         whileOn: read,
+                        whilePeriod: read,
                     });
 
                     assert.equal(
@@ -23892,9 +23955,17 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             }
 
-            for (const { what, before, after } of ELSEWHERE) {
+            for (const { what, before, after, period } of [
+                ...ELSEWHERE.map((row) => ({ ...row, period: undefined })),
+                {
+                    what: 'moved on to its next period',
+                    before: undefined,
+                    after: opensJune,
+                    period: IN_MAY,
+                },
+            ]) {
                 test(`a cancellation for where the booking was read is refused once it was ${what}, and writes nothing`, async (t) => {
-                    const booking = await switchableBooking(t, 'tenant-cancel-elsewhere');
+                    const booking = await switchableBooking(t, 'tenant-cancel-elsewhere', period);
                     if (!booking) return;
                     await before?.(booking);
                     const read = await booking.read();
@@ -23908,6 +23979,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                                 booking.repository.cancel(booking.id, {
                                     ...CANCELLATION,
                                     whileOn: read,
+                                    whilePeriod: read,
                                 }),
                             refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, {
                                 subscriptionBundleId: booking.id,
@@ -23918,6 +23990,41 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     assert.deepEqual(await booking.read(), standing, 'nothing of it changed');
                 });
             }
+
+            test('a cancellation of a booking read without a period is refused once its first one is opened', async (t) => {
+                const booking = await switchableBooking(t, 'tenant-cancel-first-period');
+                if (!booking) return;
+                const { repository, id, subscriptionId } = booking;
+                if (!repository.openFirstPeriod) {
+                    missing(t, 'bookingsFirstPeriodOpened');
+                    return;
+                }
+                const read = await booking.read();
+                const input = { ...JUNE, subscriptionId, whileCancellation: read };
+                assert.ok(await repository.openFirstPeriod(id, input), 'premise: it is opened');
+
+                await assert.rejects(
+                    () => repository.cancel(id, { ...CANCELLATION, whilePeriod: read }),
+                    refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, {
+                        subscriptionBundleId: id,
+                    }),
+                );
+                assert.equal((await booking.read()).canceledAt, null);
+            });
+
+            test('a cancellation that names no period is written whatever period the booking is in by then', async (t) => {
+                const booking = await switchableBooking(t, 'tenant-cancel-any-period', IN_MAY);
+                if (!booking) return;
+                const read = await booking.read();
+                await opensJune(booking);
+
+                const cancelled = await booking.repository.cancel(booking.id, {
+                    ...CANCELLATION,
+                    whileOn: read,
+                });
+
+                assert.deepEqual(cancelled.canceledEffectiveAt, CANCELLATION.canceledEffectiveAt);
+            });
 
             test('a booking cancelled and moved since it was read is refused as cancelled', async (t) => {
                 const booking = await switchableBooking(t, 'tenant-cancel-cancelled-and-moved');
@@ -23932,6 +24039,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             canceledAt: new Date('2026-05-11T00:00:00.000Z'),
                             canceledEffectiveAt: new Date('2026-07-01T00:00:00.000Z'),
                             whileOn: read,
+                            whilePeriod: { currentPeriodEnd: JUNE.periodEnd },
                         }),
                     refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED, {
                         subscriptionBundleId: booking.id,

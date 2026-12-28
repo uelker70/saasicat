@@ -6,6 +6,7 @@ import { validateSync } from 'class-validator';
 import { BundlesService } from '../dist/catalog/index.js';
 import {
     AddSubscriptionBundleDto,
+    CancelSubscriptionBundleDto,
     PreviewSubscriptionBundleDto,
     SubscriptionBundlesService,
 } from '../dist/billing/index.js';
@@ -451,5 +452,17 @@ describe('the request bodies a tenant can send', () => {
         // Which of the two is required is the controller's decision, not the
         // DTO's — it answers 400 BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS for both.
         assert.deepEqual(refused(PreviewSubscriptionBundleDto, {}), []);
+    });
+
+    // @requirement SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+    test('a cancellation may name the date its page showed, and no other text in its place', () => {
+        for (const said of [{}, { expectedEffectiveAt: '2026-12-01T13:00:00.000Z' }]) {
+            assert.deepEqual(refused(CancelSubscriptionBundleDto, said), []);
+        }
+        for (const expectedEffectiveAt of ['', 'at once', 20261201]) {
+            assert.deepEqual(refused(CancelSubscriptionBundleDto, { expectedEffectiveAt }), [
+                'expectedEffectiveAt',
+            ]);
+        }
     });
 });

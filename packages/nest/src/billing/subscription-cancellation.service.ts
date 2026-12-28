@@ -68,7 +68,7 @@ import {
     type CancellationDecision,
     type CancellationNoticePeriods,
 } from './cancellation.js';
-import { cancellationTermsChanged } from './cancellation-terms-changed.js';
+import { cancellationTermsChanged, landsElsewhereThanShown } from './cancellation-terms-changed.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
@@ -461,26 +461,11 @@ export class SubscriptionCancellationService {
         // rather than silently applied, with the new date in the error so the
         // page can re-ask instead of guessing why.
         //
-        // Equality is the wrong test where the answer IS the moment of asking.
-        // A subscription with nothing left to run lands its cancellation now,
-        // and "now" is read once when the page is drawn and again when the
-        // button is pressed — never the same number, seconds apart. Comparing
-        // them for equality refuses every confirmation, the retry included,
-        // because the retry moves the date it is compared against. What the
-        // reader agreed to there is "immediately", and every reading of the
-        // clock up to this one says that. A date still in the FUTURE does not:
-        // no projection of this service produced it, so it is refused.
-        //
-        // The deletion day is held to the same rule, by equality: it is a day,
-        // so two readings of the clock agree on it unless a midnight passed
-        // between them, and then the tenant is shown the new one first.
+        // The deletion day is held to it by equality: it is a day, so two
+        // readings of the clock agree on it unless a midnight passed between
+        // them, and then the tenant is shown the new one first.
         const expected = shown.expectedEffectiveAt ? new Date(shown.expectedEffectiveAt) : null;
-        const landsImmediately = decision.effectiveAt <= now;
-        const disagrees =
-            expected !== null &&
-            (landsImmediately
-                ? expected.getTime() > decision.effectiveAt.getTime()
-                : expected.getTime() !== decision.effectiveAt.getTime());
+        const disagrees = landsElsewhereThanShown(expected, decision.effectiveAt, now);
         const deletion =
             this.deletionOnConfirming(sub, decision.effectiveAt, null, now)?.days ?? null;
         if (disagrees || deletionDayDiffersFromShown(shown.expectedDeletesOn, deletion)) {

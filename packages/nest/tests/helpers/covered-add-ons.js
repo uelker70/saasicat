@@ -7,6 +7,7 @@
 import { ConflictException } from '@nestjs/common';
 import {
     CONTRACT_ERROR_CODES,
+    bookingIsStillInPeriod,
     bookingIsStillOn,
     columnsOfPeriodOpened,
     subscriptionBundleAlreadyCancelled,
@@ -203,14 +204,17 @@ export function bookingStore(
                 .filter((one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf)
                 .map((one) => ({ ...one })),
         findById: async (id) => (find(id) ? { ...find(id) } : null),
-        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }) {
+        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn, whilePeriod }) {
             if (refused[id]) throw refused[id](id);
             if (fails[id]) throw fails[id];
             // Claimed only while uncancelled and where it was read, as the
             // adapters claim it.
             if (!find(id)) throw subscriptionBundleGone(id);
             if (find(id).canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
-            if (whileOn && !bookingIsStillOn(find(id), whileOn)) {
+            if (
+                (whileOn && !bookingIsStillOn(find(id), whileOn)) ||
+                (whilePeriod && !bookingIsStillInPeriod(find(id), whilePeriod))
+            ) {
                 throw subscriptionBundleMovedMeanwhile(id);
             }
             Object.assign(find(id), { canceledAt, canceledEffectiveAt });
