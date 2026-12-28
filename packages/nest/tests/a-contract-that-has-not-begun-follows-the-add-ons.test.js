@@ -47,7 +47,7 @@ const agreedIn = (contract) =>
         .filter((line) => line.kind !== 'bundle')
         .map(({ id: _id, contractId: _of, createdAt: _writtenThen, ...line }) => line);
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('books an add-on: the contract names it from its first day, and it is charged with the plan', async (t) => {
     const tenant = await aTenantWithAContractAhead(t);
     const concluded = await tenant.standing();
@@ -74,7 +74,7 @@ test('books an add-on: the contract names it from its first day, and it is charg
     assert.deepEqual(tenant.frozen, []);
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('books an add-on beside a promotion and a code: both stay as agreed and run as long', async (t) => {
     const twice = {
         ...START10,
@@ -112,7 +112,7 @@ test('books an add-on beside a promotion and a code: both stay as agreed and run
     ]);
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('books an add-on by the month beside a year: the line is monthly, the sum in the year of the contract', async (t) => {
     const tenant = await aTenantWithAContractAhead(t, {
         offer: { billingCycle: 'yearly' },
@@ -133,7 +133,7 @@ test('books an add-on by the month beside a year: the line is monthly, the sum i
     assert.equal(contract.priceSnapshot.totalNet, 610);
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('books two add-ons in turn: one contract names both, and the two before it are never in force', async (t) => {
     const tenant = await aTenantWithAContractAhead(t);
 
@@ -151,7 +151,7 @@ test('books two add-ons in turn: one contract names both, and the two before it 
     );
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 describe('an add-on cancelled before the contract begins', () => {
     test('that ends before then has no line and is never charged', async (t) => {
         const tenant = await aTenantWithAContractAhead(t);
@@ -399,7 +399,7 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
     });
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 describe('a bigger add-on that holds one the offer names', () => {
     const offer = { bundleVersionIds: [ADD_ONS.calendar.id] };
     const PREMIUM_LINE = ['bundle', 'PREMIUM_ALLROUND', 25];
@@ -450,7 +450,7 @@ describe('a bigger add-on that holds one the offer names', () => {
     });
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('books an add-on the offer names: the contract says so already, and stays the one concluded', async (t) => {
     const tenant = await aTenantWithAContractAhead(t, {
         offer: { bundleVersionIds: [ADD_ONS.calendar.id] },
@@ -492,7 +492,7 @@ test('books under a contract in force: its successor takes effect now', async (t
     assert.equal(tenant.frozen.length, 1);
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('books on a running subscription whose contract begins later: the contract names it from then', async (t) => {
     const tenant = await aTenantWithAContractAhead(t, {
         trial: {
@@ -511,7 +511,7 @@ test('books on a running subscription whose contract begins later: the contract 
     assert.deepEqual(tenant.frozen, []);
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('books beside a contract concluded with an end: its successor ends then too', async (t) => {
     const until = utc('2027-11-16');
     const tenant = await aTenantWithAContractAhead(t, { until });
@@ -523,7 +523,7 @@ test('books beside a contract concluded with an end: its successor ends then too
     assert.deepEqual(linesOf(contract), [PLAN_LINE, CALENDAR_LINE]);
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 describe('a booking and its contract are one', () => {
     test('the booking is not made where the contract cannot be written', async (t) => {
         const tenant = await aTenantWithAContractAhead(t);
@@ -566,7 +566,7 @@ describe('a booking and its contract are one', () => {
     });
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 describe('a booking the contract cannot take in is refused, with nothing written, and the preview says so', () => {
     const blockersOf = async (tenant, version, options) =>
         (await tenant.preview(version, options)).blockers.map((blocker) => blocker.code);
@@ -677,7 +677,7 @@ describe('a booking the contract cannot take in is refused, with nothing written
     });
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('leaves the contract of another tenant alone', async (t) => {
     const tenant = await aTenantWithAContractAhead(t);
     const [own] = await tenant.all();
@@ -695,7 +695,7 @@ test('leaves the contract of another tenant alone', async (t) => {
     assert.deepEqual(await tenant.account.contracts.list({ tenantId: 't2' }), [before]);
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 test('names the add-on at the tax rate of the day it is booked, as every line of the contract', async (t) => {
     let rate = 19;
     const tenant = await aTenantWithAContractAhead(t, { vatRate: () => rate });
@@ -717,7 +717,7 @@ test('names the add-on at the tax rate of the day it is booked, as every line of
     );
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 describe('a newer version taken before the contract begins', () => {
     const versions = [...Object.values(ADD_ONS), LATER_VERSIONS.dms2];
 
@@ -740,12 +740,15 @@ describe('a newer version taken before the contract begins', () => {
         ]);
     });
 
-    test('is put back where the contract cannot be written', async (t) => {
+    test('is refused with its code where that contract cannot be written, and nothing of it stands', async (t) => {
         const tenant = await aTenantWithAContractAhead(t, { versions });
         const booking = await tenant.book(ADD_ONS.dms);
         contractsFail(tenant);
 
-        await assert.rejects(tenant.switchTo(booking, LATER_VERSIONS.dms2), /store is down/);
+        await assert.rejects(
+            tenant.switchTo(booking, LATER_VERSIONS.dms2),
+            refusedWith('BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN'),
+        );
 
         assert.equal(tenant.account.bookings[0].bundleVersionId, 'bv-dms');
         assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, DMS_LINE]);

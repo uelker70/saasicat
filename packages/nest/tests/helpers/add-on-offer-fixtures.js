@@ -21,6 +21,7 @@ import {
     catalogueOf,
     subscriptionOf,
 } from './add-on-retirement-fixtures.js';
+import { lockOverBookings, recordingFreeze } from './an-add-on-switch-under-its-lock.js';
 import { auditLogFailing } from './audit-log.js';
 import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 
@@ -177,7 +178,9 @@ export function usageOf(subscriptions) {
  * journal fails to record before it records again, `auditFailures` how many
  * times the audit log fails to write. `whileFreezing(rows)` is what happens to
  * the bookings while a contract is being written; what it throws, the freeze
- * throws. `names` is what features go by today (`namesWhere`).
+ * throws. `beforeTheLock(rows, attempt)` is what another request commits to them
+ * once a switch is decided, before it is written. `names` is what features go by
+ * today (`namesWhere`).
  */
 export function offering({
     versions = [BOOKED, IMPROVEMENT],
@@ -194,6 +197,7 @@ export function offering({
     partyRefusal = null,
     freezeFails = false,
     whileFreezing = null,
+    beforeTheLock = null,
     journalFailures = 0,
     auditFailures = 0,
     settings = null,
@@ -208,9 +212,9 @@ export function offering({
     const askedWhileOn = [];
     const audited = [];
     const audit = auditLogFailing(audited, auditFailures);
-    const contractFreeze = {
-        hasContractInForce: async () => true,
-        async assertPartyFor(tenantId, intended) {
+    const contractFreeze = recordingFreeze({
+        frozen,
+        asked(tenantId, intended) {
             asked.push({ tenantId, intended });
             askedWhileOn.push(
                 store.rows.find((row) => row.id === `sb-${tenantId}`)?.bundleVersionId,
@@ -219,12 +223,11 @@ export function offering({
             // As the platform refuses a party it has: `{ tenants, error }`.
             if (partyRefusal?.tenants.includes(tenantId)) throw partyRefusal.error;
         },
-        async freezeOnPlanChange(...args) {
+        async writes() {
             if (freezeFails) throw new Error('the contract store is down');
             await whileFreezing?.(store.rows);
-            frozen.push(args);
         },
-    };
+    });
     const entitlements = { ...names, invalidateTenant: (tenantId) => invalidated.push(tenantId) };
     let failuresLeft = journalFailures;
     const charges = {
@@ -261,10 +264,18 @@ export function offering({
         offers,
         usage,
         store,
-        entitlements,
         contractFreeze,
         charges,
         settings,
+        null,
+        null,
+        lockOverBookings({
+            usage,
+            store,
+            rows: store.rows,
+            entitlements,
+            beforeTheLock: beforeTheLock && ((attempt) => beforeTheLock(store.rows, attempt)),
+        }),
     );
     return {
         offers,

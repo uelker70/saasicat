@@ -282,7 +282,7 @@ export interface HeldAddOnMisfit {
  * A booking set to continue on another version of its add-on from a date, and
  * that version: one whose version the subscriber was told is being retired
  * (`SC-BUN-044`), or one whose switch to a newer version was taken for the end
- * of its term (`SC-BUN-058`).
+ * of its term (`SC-BUN-107`).
  */
 export interface AddOnAhead {
     readonly subscriptionBundleId: string;
@@ -316,7 +316,7 @@ export interface AddOnHolder {
  * The version a booking is on is asked first, and then every version it
  * continues on, whenever the plan changes, since each runs beside `plan` from
  * its date: the replacement of a retirement it was told of (`SC-BUN-044`), and
- * a newer version it took for the end of its term (`SC-BUN-058`), in the order
+ * a newer version it took for the end of its term (`SC-BUN-107`), in the order
  * the booking reaches them (`versionsAheadOf`). One that ends by such a date —
  * or whose subscription does — never reaches that version, nor any after it,
  * and is not asked about them.

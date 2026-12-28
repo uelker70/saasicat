@@ -336,7 +336,7 @@ describe('an add-on running beside an offer that neither names nor holds it', ()
         );
     });
 
-    // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+    // @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
     test('cancelled for a later day, is named, and runs to that day', async (t) => {
         const { conclude } = await aTenantInItsTrial(t, {
             cancelled: {
@@ -359,7 +359,7 @@ describe('an add-on running beside an offer that neither names nor holds it', ()
         });
     });
 
-    // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+    // @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
     test('cancelled for a later day, is taken out of what the application says the contract grants', async (t) => {
         const { conclude } = await aTenantInItsTrial(t, {
             running: [ADD_ONS.storage, ADD_ONS.calendar],
@@ -1031,7 +1031,7 @@ describe('concluding an offer whose contract takes effect later', () => {
         ['a moment after', new Date(LATER.getTime() + 1), [[ADD_ONS.calendar.id, 10]]],
     ]) {
         const verb = addOns.length > 0 ? 'names' : 'does not name';
-        // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+        // @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
         test(`${verb} a cancelled add-on that ends ${what}, and says so before`, async (t) => {
             const { service, conclude, anOffer } = await aTenantInItsTrial(t, {
                 cancelled: {
@@ -1427,7 +1427,7 @@ describe('the add-ons running, changed while an offer is concluded', () => {
         ]);
     });
 
-    // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+    // @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
     test('one cancelled meanwhile for the day the contract takes effect refuses the conclusion, whose price counted it', async (t) => {
         const { account, store, conclude } = await aTenantInItsTrial(t);
         meanwhile(store, () => {

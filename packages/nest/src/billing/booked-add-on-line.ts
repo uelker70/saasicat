@@ -47,7 +47,7 @@ export function contractLineOfABooking(
 
 /**
  * The add-on line a booking's switch to a newer version moves it onto, marked
- * with the switch: the booking, the version it left and when (`SC-BUN-058`).
+ * with the switch: the booking, the version it left and when (`SC-BUN-107`).
  * Every other line stays as it was.
  */
 export function markedForAddOnSwitch(

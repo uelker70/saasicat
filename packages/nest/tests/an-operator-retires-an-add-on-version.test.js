@@ -1599,7 +1599,7 @@ describe('the tenant’s add-on route and a retirement told', () => {
         assert.deepEqual(endingAfter[0].retirement, listedAs);
     });
 
-    // @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+    // @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
     test('lists beside the retirement what switching now would cost, where it may', async () => {
         const terms = {
             priceNet: 12.9,
@@ -1626,7 +1626,7 @@ describe('the tenant’s add-on route and a retirement told', () => {
         assert.deepEqual(asked, ['sb-t1'], 'asked only where a retirement stands');
     });
 
-    // @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+    // @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
     test('switches for the tenant’s administrators, and has nothing to switch to where nothing retires add-ons', async () => {
         const switched = [];
         const { ctrl, Ctrl } = routeOver(

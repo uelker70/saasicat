@@ -281,7 +281,7 @@ async function switchAndConfirm(wrapper: VueWrapper, i18n = DEFAULT_I18N_EN) {
     await flushPromises();
 }
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
 describe('the switch beside a retired add-on version', () => {
     test('says before it is taken what it holds until the day, and what it gives up', async () => {
         const wrapper = storeWith([switchable()]);

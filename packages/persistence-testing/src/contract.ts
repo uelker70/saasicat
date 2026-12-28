@@ -11240,7 +11240,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-094
+        // @requirement SC-BUN-108
         test('a contract superseded before it begins is due no confirmation any more, nor its mail once archived, and one superseded after it ran stays due its own', async (t) => {
             const tenantId = 'tenant-confirmation-replaced';
             const account = await confirmableContracts(t, tenantId, 2);

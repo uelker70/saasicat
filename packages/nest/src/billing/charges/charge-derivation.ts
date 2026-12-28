@@ -924,7 +924,7 @@ function leftByRetirement(retirement: RetiredBundleVersion): BookingLeaves {
 /**
  * The switches the booking took to newer versions of its add-on: each one a
  * contract recorded, read off the line it marks, and the one scheduled on the
- * booking that no contract has recorded yet (`SC-BUN-058`).
+ * booking that no contract has recorded yet (`SC-BUN-107`).
  */
 function switchesOf(
     booking: SubscriptionBundleRecord,
@@ -961,7 +961,7 @@ function switchesOf(
 /**
  * What a booking's switch to a dearer version adds: the difference between
  * the line its contract marks and the booking's line in force just before it,
- * for the rest of the period the switch falls in (`SC-BUN-058`) — and nothing
+ * for the rest of the period the switch falls in (`SC-BUN-107`) — and nothing
  * where the new line is not dearer, since nothing is paid back
  * (`SC-PRIC-109`). A switch at the start of a period adds nothing: that period
  * is priced from the new line whole.

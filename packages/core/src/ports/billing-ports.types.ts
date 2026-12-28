@@ -411,8 +411,8 @@ export interface SubscriptionBundleRepository {
      * `from` any more, where its cancellation does not stand as
      * `options.whileCancellation` says it was read, or where it is gone.
      * Nothing else changes: its period, its terms, its rhythm and its
-     * cancellation stay as they are. Conditional on `from`, so a move and the
-     * put-back of a move that could not write its contract never write over
+     * cancellation stay as they are. Conditional on `from`, so a run's move and
+     * the put-back of one that could not write its contract never write over
      * each other, nor two runs over one booking.
      *
      * `options.whileCancellation` is the cancellation the caller read the
@@ -425,21 +425,23 @@ export interface SubscriptionBundleRepository {
      * decision of its own hands it in: a newer version taken at once, the
      * early switch to a retirement's replacement, and the run that makes a
      * switch scheduled for the end of a term. Two writes leave it out, and
-     * move a booking whatever its cancellation: the put-back of a move whose
+     * move a booking whatever its cancellation: the put-back of a run's move whose
      * contract could not be written, which has to succeed, and a retirement's
      * move on its date, which takes along a booking cancelled for a later
      * day. Absent, the cancellation does not matter. A store that ignores it
      * moves the booking whatever its cancellation: one that ended between the
-     * caller's read and this write then stands ended and on `to`. The platform
-     * puts it back where the contract of the switch cannot be written; in a
-     * trial, where a switch writes no contract, it stays so.
+     * caller's read and this write then stands ended and on `to`. A switch a
+     * tenant takes at once is refused by the platform where the booking moved
+     * before its lock; what a run moves on its date it puts back where the
+     * contract cannot be written, and in a trial, where a switch writes no
+     * contract, it stays so.
      *
      * Where `tx` is given, the write and the read it answers from go on it, as
      * `cancel`'s do, and a null leaves the transaction usable; a store that
      * ignores `tx` moves the booking for good even where the caller rolls back.
      *
      * An add-on retirement moves a booking at its date, and a subscriber by
-     * taking a newer version offered (`SC-BUN-058`). Optional, so a repository
+     * taking a newer version offered (`SC-BUN-107`). Optional, so a repository
      * written before it keeps working; retiring an add-on version over one
      * without it is refused at start-up, and no newer version is offered.
      */

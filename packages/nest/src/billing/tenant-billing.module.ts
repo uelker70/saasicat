@@ -1061,7 +1061,7 @@ export class TenantBillingModule {
                 ),
                 asProvider(BUNDLE_REPOSITORY_TOKEN, options.bundleRepository),
                 // A newer add-on version offered beside each booking, and the
-                // switch to it (`SC-BUN-057`, `SC-BUN-058`).
+                // switch to it (`SC-BUN-057`, `SC-BUN-107`).
                 BundleVersionOfferService,
                 BundleVersionSwitchService,
                 // What books the add-ons chosen at onboarding under the lock.

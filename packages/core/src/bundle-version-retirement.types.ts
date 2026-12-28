@@ -118,7 +118,7 @@ export type BundleRetirementSkipReason =
 
 /**
  * What switching a booking to its retirement's replacement now would cost
- * (`SC-BUN-054`), in the rhythm the booking is billed in now — its own, or
+ * (`SC-BUN-106`), in the rhythm the booking is billed in now — its own, or
  * else its plan's — which need not be the one its notice was told in.
  */
 export interface BundleRetirementSwitchTerms extends RetirementSwitchTerms {
@@ -134,7 +134,7 @@ export interface BundleRetirementSwitchTerms extends RetirementSwitchTerms {
  */
 export interface BundleVersionRetirementReminder extends Omit<BundleVersionRetiredNotice, 'kind'> {
     readonly kind: 'bundle-version-retirement-reminder';
-    /** What switching to the replacement now costs (`SC-BUN-054`), or null where the booking cannot. */
+    /** What switching to the replacement now costs (`SC-BUN-106`), or null where the booking cannot. */
     readonly switchTerms: BundleRetirementSwitchTerms | null;
 }
 

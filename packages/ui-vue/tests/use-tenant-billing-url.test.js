@@ -208,7 +208,7 @@ test('taking an offer sends the kind of offer the page showed', async () => {
     );
 });
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
 test('switchBundleToReplacement posts the version shown to the booking’s switch, then reloads', async () => {
     const { client, calls } = makeRecordingHttp();
     const billing = useTenantBilling({ http: client, autoLoad: false });
@@ -229,7 +229,7 @@ test('switchBundleToReplacement posts the version shown to the booking’s switc
     );
 });
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 test('acceptBundleVersionOffer posts the version shown to the booking’s offer, then reloads', async () => {
     const { client, calls } = makeRecordingHttp();
     const billing = useTenantBilling({ http: client, autoLoad: false });

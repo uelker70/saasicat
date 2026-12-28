@@ -78,7 +78,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 105     |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 108     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 61      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 52      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 935 entries: 🟢 745 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 167 superseded, 🔴 8 withdrawn.
+Of 938 entries: 🟢 745 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 170 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -138,6 +138,7 @@ Of 935 entries: 🟢 745 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-088](#sc-bun-088--one-tenants-bookings-plan-changes-and-offer-conclusion-are-decided-in-turn),
 [SC-BUN-089](#sc-bun-089--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-are-made-in-turn),
 [SC-BUN-093](#sc-bun-093--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-wait-for-each-other),
+[SC-BUN-094](#sc-bun-094--an-add-on-booked-before-a-contract-begins-is-in-that-contract-from-its-first-day),
 [SC-BUN-072](#sc-bun-072--booking-an-add-on-ends-each-add-on-it-comes-to-hold-whole-and-credits-its-rest),
 [SC-BUN-021](#sc-bun-021--an-add-on-whose-own-dependencies-nothing-covers-cannot-be-booked),
 [SC-BUN-099](#sc-bun-099--an-add-on-that-needs-a-feature-nothing-brings-is-refused-as-its-preview-says),
@@ -148,7 +149,9 @@ Of 935 entries: 🟢 745 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-048](#sc-bun-048--a-booking-a-retirement-did-not-reach-is-not-reinstated-on-the-retired-version),
 [SC-BUN-049](#sc-bun-049--a-booking-continues-on-the-replacement-at-the-date-it-was-told),
 [SC-BUN-052](#sc-bun-052--the-operator-sees-why-an-add-on-retirements-notice-still-waits),
+[SC-BUN-054](#sc-bun-054--a-booking-may-switch-to-the-replacement-before-its-date-at-no-more-than-it-paid),
 [SC-BUN-055](#sc-bun-055--an-early-switch-to-a-dearer-replacement-holds-the-add-ons-price-until-the-date),
+[SC-BUN-058](#sc-bun-058--a-newer-add-on-version-is-taken-by-naming-it-the-way-its-kind-says),
 [SC-BUN-059](#sc-bun-059--a-switch-taken-for-the-end-of-a-bookings-term-is-made-at-that-moment),
 [SC-BUN-079](#sc-bun-079--an-add-on-booking-ends-on-its-date-where-the-plan-already-includes-its-next-version),
 [SC-BUN-084](#sc-bun-084--an-add-on-ends-on-its-date-only-on-the-version-and-the-switch-the-run-decided-for),

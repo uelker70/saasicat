@@ -27,6 +27,7 @@ import {
     SIGNING,
 } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
+import { BILLING_RUNS, aMomentLater } from './helpers/billing-runs-beside-a-change.js';
 import { utc } from './helpers/charge-journal.js';
 import { ADD_ONS, addOn, refusedWith } from './helpers/covered-add-ons.js';
 
@@ -35,7 +36,6 @@ Logger.overrideLogger(false);
 const { dms: DMS } = ADD_ONS;
 const RETIRED_FROM = utc('2027-02-01');
 const MONTHS = [NOVEMBER, DECEMBER, JANUARY, RETIRED_FROM];
-const A_MOMENT = 5;
 
 /** The tenant on STANDARD at 49, told that `replacement` takes its place, on 16 November. */
 async function aTenantTold(t, replacement, options = {}) {
@@ -45,7 +45,6 @@ async function aTenantTold(t, replacement, options = {}) {
     return tenant;
 }
 
-const aMomentLater = (tenant) => tenant.at(new Date(Date.now() + A_MOMENT));
 const isBoundTo = ({ account }) => account.subscription.planVersion.id;
 
 /** The lines of the contract in force now, each as `[key, version, price]`. */
@@ -62,47 +61,6 @@ const REPLACEMENTS = [
 // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 // @requirement SC-SUB-059 — A subscriber may switch to the replacement early, at no more than they paid
 describe('what the months cost once the switch and its contract are one', () => {
-    /** Runs the account while it has read the subscription and not yet the contracts, with `work` in between. */
-    const chargedAround = async (tenant, work, now) => {
-        const { contracts } = tenant.account;
-        const list = contracts.list.bind(contracts);
-        let pending = work;
-        contracts.list = async (...args) => {
-            // The account asks for every contract, the lock for those running.
-            const meanwhile = args[0].runningFrom ? null : pending;
-            if (meanwhile) pending = null;
-            await meanwhile?.();
-            return list(...args);
-        };
-        await tenant.account.charge(now);
-        assert.equal(pending, null, 'premise: the run read the contracts after the switch');
-    };
-    const BILLING_RUNS = {
-        'no billing run beside it': (tenant, make) => make(),
-        'a billing run before it is written': async (tenant, make) => {
-            tenant.beforeTheLock(() => tenant.account.charge(new Date()));
-            await make();
-        },
-        'a billing run after it': async (tenant, make) => {
-            await make();
-            aMomentLater(tenant);
-            await tenant.account.charge(new Date());
-        },
-        'a billing run that read the subscription before it and the contracts after': (
-            tenant,
-            make,
-        ) => chargedAround(tenant, make, CHANGE),
-        'such a run whose time is later than the switch': (tenant, make) =>
-            chargedAround(
-                tenant,
-                async () => {
-                    await make();
-                    aMomentLater(tenant);
-                },
-                new Date(CHANGE.getTime() + A_MOMENT),
-            ),
-    };
-
     for (const [replacement, id, price] of REPLACEMENTS) {
         for (const [what, runs] of Object.entries(BILLING_RUNS)) {
             test(`onto ${replacement}, ${what}`, async (t) => {

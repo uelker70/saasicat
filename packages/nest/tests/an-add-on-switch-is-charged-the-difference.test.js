@@ -71,7 +71,7 @@ const addOnFrom = (account, from) =>
         .filter(([day, source]) => day >= from && source === 'bundle')
         .map(([day, , origin, amount]) => [day, origin, amount]);
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('a switch at once', () => {
     test('to a dearer version is charged the difference for the rest of the period, and the new price after', async () => {
         const { account, booking } = await booked();

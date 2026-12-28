@@ -1136,7 +1136,7 @@ describe('a contract a retirement writes', () => {
     });
 });
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('a contract a switch to a newer add-on version writes', () => {
     const SWITCHED_AT = new Date('2026-10-15T09:00:00.000Z');
     const addOnSwitch = {

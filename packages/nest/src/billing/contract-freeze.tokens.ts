@@ -22,10 +22,11 @@ import type { IntendedContract } from '../subscription-contract/subscription-con
 import type { CoveredAddOn } from './end-covered-add-ons.js';
 
 /**
- * Optional hook token: the plan route, a switch to a newer version or to a
- * retired version's replacement, and the runs that make a scheduled change or a
- * retirement's move write the contract of a change with the change through it,
- * and what books or ends an add-on freezes one after it. Without a port nothing
+ * Optional hook token: the plan route, a switch of the plan or of an add-on to
+ * a newer version or to a retired version's replacement, and the runs that make
+ * a scheduled change or a retirement's move of the plan write the contract of a
+ * change with the change through it, and what books or ends an add-on, or moves
+ * one on its date, freezes one after it. Without a port nothing
  * is frozen — the entitlements then stay catalog-/version-pinned.
  */
 export const CONTRACT_FREEZE_PORT_TOKEN = Symbol.for('saasicat/nest/ContractFreezePort');
@@ -147,9 +148,10 @@ export interface ContractFreezePort {
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
      * change it records is written and committed: an add-on booked, ended or
-     * moved to another version, an activation. Where this throws, its caller
-     * says what becomes of the change: an add-on's move is put back, an
-     * activation stands.
+     * moved to another version on its date, an activation. Where this throws,
+     * its caller says what becomes of the change: an add-on's move is put back,
+     * an activation stands. What a tenant takes at once is written with its
+     * contract instead (`composeForAChange`).
      */
     freezeOnPlanChange(
         tenantId: string,
@@ -173,9 +175,8 @@ export interface ContractFreezePort {
          */
         endsAt: Date | null,
         /**
-         * Where a retirement writes the contract — its move, or the switch an
-         * add-on's offers — or a booking's switch to a newer version of its
-         * add-on.
+         * Where a run writes the contract: an add-on retirement's move, or a
+         * booking's switch to a newer version of its add-on, each on its date.
          */
         terms?: ContractChangeTerms,
     ): Promise<void>;
@@ -329,7 +330,7 @@ export interface RetirementContractTerms {
  * it: the booking's line on the version taken is marked with the switch, so
  * the journal reads that the booking ran on `fromBundleVersionId` until
  * `effectiveAt`, prices it from this line from then, and charges what the new
- * line costs more for the rest of the period it falls in (`SC-BUN-058`).
+ * line costs more for the rest of the period it falls in (`SC-BUN-107`).
  */
 export interface AddOnSwitchContractTerms {
     readonly addOnSwitch: {
@@ -419,11 +420,12 @@ export interface ContractFreezeSourcePort {
      * published a successor keeps the version they bought (`SC-SUB-024`).
      *
      * Asked for a contract written once its change stands: an add-on booked,
-     * switched or ended, an activation, and the one the charge journal writes.
-     * A plan change and a version switch, made at once or on their date, and a
-     * retirement's move or early switch to another plan version are composed
-     * before the write binds a version, from the version they are about to
-     * bind.
+     * moved on its date or ended, an activation, and the one the charge journal
+     * writes. A plan change and a version switch, made at once or on their date,
+     * and a retirement's move or early switch to another plan version are
+     * composed before the write binds a version, from the version they are about
+     * to bind. So is an add-on's switch a tenant takes at once, which keeps the
+     * plan's version and asks for it here.
      */
     findBoundPlanVersion(tenantId: string): Promise<PlanVersionRow | null>;
 
@@ -456,8 +458,9 @@ export interface ContractFreezeSourcePort {
      * with the version would make a booking's move to its next version a new
      * line, judged as if it had just been booked.
      *
-     * Not asked for a plan change or a version switch where the platform reads
-     * the bookings itself (`subscriptionBundleRepository`): their contract is
+     * Not asked for a plan change, a version switch or an add-on's switch taken
+     * at once where the platform reads the bookings itself
+     * (`subscriptionBundleRepository`): their contract is
      * composed before the change is written, and prices each add-on that runs
      * on as its version does beside the plan bound then.
      */

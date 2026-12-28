@@ -567,9 +567,10 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     cancellation, the add-ons chosen at onboarding, a change of plan or plan
     version a tenant asks for, its cancellation of the subscription
     (`SC-CANC-040`), the activation at onboarding, the conclusion of a checkout
-    offer, the conversion of a trial (`SC-SUB-056`), and the runs that make a
-    scheduled change or a retirement's move on its date take the lock of
-    invariant 1 (`SC-BUN-098`), a run one tenant at a time, each on a
+    offer, the conversion of a trial (`SC-SUB-056`), the switch of an add-on to
+    another version a tenant takes (`SC-BUN-106`, `SC-BUN-107`), and the runs
+    that make a scheduled change or a retirement's move on its date take the
+    lock of invariant 1 (`SC-BUN-098`), a run one tenant at a time, each on a
     transaction of its own. `SubscriptionBundleRepository.add`, `reactivate`,
     `findById`, `cancel`, `endNow`, `moveToVersion`, `scheduleVersion`,
     `unscheduleVersion`, `openFirstPeriod` and `openNextPeriod`, the plan writes of
@@ -580,7 +581,8 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     early switch to a retired version's replacement and a retirement's move
     included, writes its contract there too, through
     `SubscriptionContractRepository.supersede` and `create` on that transaction
-    (`SC-CHG-048`, `SC-CHG-037`, `SC-SUB-060`). What a write was decided on —
+    (`SC-CHG-048`, `SC-CHG-037`, `SC-SUB-060`), and so does such a switch of an
+    add-on taken at once. What a write was decided on —
     the subscription, the add-ons running and the tenant's contracts running —
     is read again on that transaction, the contracts through
     `SubscriptionContractRepository.list` with it; where any moved, nothing is

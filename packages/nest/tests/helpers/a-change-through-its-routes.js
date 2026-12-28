@@ -9,9 +9,17 @@
 import {
     AddOnsBesideAChangeService,
     BookingLock,
+    BundleRetirementMoveService,
+    BundleRetirementSwitchService,
+    BundleVersionOfferService,
+    BundleVersionRetirementService,
+    BundleVersionSwitchRunService,
+    BundleVersionSwitchService,
+    ContractAheadService,
     CoveredAddOnEndService,
     EndAtOnceService,
     PlanChangePreviewService,
+    PlansAheadService,
     RetirementMoveService,
     RetirementSwitchService,
     SubscriptionBundlePreviewService,
@@ -28,6 +36,8 @@ import {
     subscriptionRecordOf,
     subscriptionStore,
 } from './covered-add-ons.js';
+import { discountsOverAccount } from './discounts-as-charged.js';
+import { movingBookings } from './moving-a-booking.js';
 import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
 import { scheduledChangeRun } from './scheduled-change-run.js';
 import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
@@ -39,7 +49,10 @@ const DAY = 86_400_000;
 const AGREED_NOTICE = { monthly: 14, yearly: 14 };
 const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
 
-/** Where a change writes, in the order it does: any of them may fail (`failAt`). */
+/**
+ * Where a change writes, in the order it does: any of them may fail (`failAt`).
+ * `change` is the plan, or the booking a switch moves or schedules.
+ */
 export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
 
 /**
@@ -87,11 +100,20 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * `catalogEntries` is the catalogue that says what each feature needs; none
  * unless named.
  *
+ * `keepsContracts: false` has an add-on switched as in an installation that keeps
+ * no contracts. `alsoSold` are add-on versions beside those of the tenant's catalogue, and
+ * `sells(version)` puts one on sale later, or in place of the one it shares its
+ * id with. `offerOf(version)` is the newer version offered beside the booking
+ * of `version`, `takes(version, onto, shown)` takes it, `tellsOfTheAddOns` tells
+ * the tenant that the version of an add-on is retired, and `movesEarly(version,
+ * onto)` takes the early switch to its replacement.
+ *
  * A contract written on another transaction than the lock's outlives the
- * lock's rollback, as in a database.
+ * lock's rollback, as in a database; so does a booking moved beside it.
  */
 export async function aTenantChangingItsPlan(t, options = {}) {
-    const tenant = await aTenantAboutToChange(t, options);
+    const alsoSold = [...(options.alsoSold ?? [])];
+    const tenant = await aTenantAboutToChange(t, { ...options, alsoSold });
     const { account, transactions, platform } = tenant;
     const { catalogs, entitlements, bookings, bundles, notices, plans } = platform;
     account.subscription.tenantId = 't1';
@@ -140,6 +162,22 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         };
     };
     for (const method of ['create', 'supersede', 'terminate']) contractsOnTheirOwn(method);
+
+    const moving = movingBookings(account.bookings, () => failsAt('change'));
+    for (const method of ['moveToVersion', 'scheduleVersion']) {
+        const write = moving[method];
+        moving[method] = async (...args) => {
+            const onTheLock = held.size === 0 || held.has(args.at(-1));
+            const moved = await (onTheLock
+                ? write(...args)
+                : transactions.beside(() => write(...args)));
+            const work = hooks.whileItWrites;
+            hooks.whileItWrites = null;
+            await work?.(transactions.beside);
+            return moved;
+        };
+    }
+    Object.assign(bookings, moving);
 
     const locks = rowLocks();
     let moveAttempts = 0;
@@ -229,6 +267,10 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         findForTenant: async () => ({ ...account.subscription }),
         listBoundToVersion: async (id) =>
             account.subscription.planVersion.id === id
+                ? [{ tenantId: 't1', subscription: { ...account.subscription } }]
+                : [],
+        listByIds: async (ids) =>
+            ids.includes(account.subscription.id)
                 ? [{ tenantId: 't1', subscription: { ...account.subscription } }]
                 : [],
     };
@@ -417,7 +459,29 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         subscribers,
         lock,
     );
-    const addOnsOnSale = { ...bundles, findById: async () => ({ deletedAt: null }) };
+    // The subscription with the plan version it is bound to, features included.
+    const subscribed = async () => ({
+        ...account.subscription,
+        planVersion: await plans.findVersionById(account.subscription.planVersion.id),
+    });
+    const usageWithTheVersion = {
+        ...usage,
+        findForTenant: subscribed,
+        listByIds: async (ids) => {
+            const listed = await usage.listByIds(ids);
+            const subscription = await subscribed();
+            return listed.map((one) => ({ ...one, subscription }));
+        },
+    };
+    const addOnsOnSale = {
+        ...bundles,
+        findById: async (id) => ({ id, deletedAt: null }),
+        findActiveBundleVersion: async (bundleId) =>
+            alsoSold
+                .filter((version) => version.bundleId === bundleId)
+                .sort((a, b) => b.version - a.version)[0] ?? null,
+    };
+    const addOnSwitches = addOnSwitchesOver();
     const addOnRoute = subscriptionBundleRoutes({
         service: new SubscriptionBundlesService(
             {
@@ -449,12 +513,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             null,
             entitlements,
         ),
-        subscriptionUsage: {
-            findForTenant: async () => ({
-                ...account.subscription,
-                planVersion: await plans.findVersionById(account.subscription.planVersion.id),
-            }),
-        },
+        subscriptionUsage: usageWithTheVersion,
         tenantIdResolver: () => 't1',
         contractFreeze: freeze,
         charges,
@@ -465,6 +524,113 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         transactions,
         bookingLock: lockOf('booking'),
     });
+
+    /** The early switch to a retired add-on version's replacement, and the newer versions offered. */
+    function addOnSwitchesOver() {
+        const plansAhead = new PlansAheadService(retired, plans, catalogs);
+        const retirements = new BundleVersionRetirementService(
+            addOnsOnSale,
+            bookings,
+            usage,
+            notices,
+            sendingPort(),
+            { list: async () => [] },
+            transactions,
+            settings,
+            null,
+            null,
+            plans,
+            catalogs,
+            null,
+            entitlements,
+        );
+        const addOnsAhead = { of: (id) => retirements.addOnsAhead(id) };
+        const audit = auditLogFailing(audited, 0);
+        const contractFreeze = options.keepsContracts === false ? null : freeze;
+        const run = new BundleVersionSwitchRunService(
+            bookings,
+            usageWithTheVersion,
+            entitlements,
+            rlsBypass,
+            freeze,
+            charges,
+            audit,
+            addOnEnds,
+            addOnsOnSale,
+            notices,
+            plans,
+            catalogs,
+            addOnsAhead,
+        );
+        const dueMovesOfAddOns = new BundleRetirementMoveService(
+            bookings,
+            usageWithTheVersion,
+            notices,
+            entitlements,
+            rlsBypass,
+            freeze,
+            charges,
+            audit,
+            addOnEnds,
+            addOnsOnSale,
+            plans,
+            catalogs,
+            addOnsAhead,
+        );
+        const offered = new BundleVersionOfferService(
+            bookings,
+            addOnsOnSale,
+            plansAhead,
+            null,
+            run,
+            addOnsAhead,
+            settings,
+            entitlements,
+        );
+        const contractsAhead = new ContractAheadService(
+            tenant.contracts,
+            catalogs,
+            bookings,
+            bundles,
+            lock,
+            entitlements,
+            discountsOverAccount(tenant.contracts, account, charges && account.ledger),
+            notices,
+        );
+        return {
+            run,
+            dueMoves: dueMovesOfAddOns,
+            offers: offered,
+            versions: new BundleVersionSwitchService(
+                offered,
+                usageWithTheVersion,
+                bookings,
+                contractFreeze,
+                charges,
+                { ...settings, tenantBilling: { cancellationNoticeDays: AGREED_NOTICE } },
+                contractFreeze && contractsAhead,
+                dueMovesOfAddOns,
+                lock,
+            ),
+            early: new BundleRetirementSwitchService(
+                retirements,
+                addOnsOnSale,
+                bookings,
+                usageWithTheVersion,
+                plansAhead,
+                entitlements,
+                contractFreeze,
+                charges,
+                settings,
+                catalogs,
+                lock,
+            ),
+        };
+    }
+
+    const bookingOn = ({ id }) =>
+        account.bookings.find((one) => one.bundleVersionId === id && !one.canceledAt) ??
+        account.bookings.find((one) => one.bundleVersionId === id);
 
     return {
         ...tenant,
@@ -498,6 +664,47 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         /** What the card of the retirement says of switching now. */
         cardOfTheRetirement: () =>
             earlySwitches.termsFor('t1', { ...account.subscription }, new Date()),
+        bookingOn,
+        /** Puts the add-on version `version` on sale, in place of the one with its id. */
+        sells(version) {
+            const at = alsoSold.findIndex((one) => one.id === version.id);
+            alsoSold.splice(at === -1 ? alsoSold.length : at, 1, version);
+        },
+        /** The newer version offered beside the booking of `version`, or null. */
+        offerOf: async (version) =>
+            addOnSwitches.offers.offerFor(
+                await subscribed(),
+                { ...bookingOn(version) },
+                new Date(),
+            ),
+        /** Takes `onto` for the booking of `version`, offered as the kind `shown` where one is named. */
+        takes: (version, onto, shown) =>
+            addOnSwitches.versions.take('t1', bookingOn(version).id, onto.id, new Date(), shown),
+        /** Takes the early switch of the booking of `version` to `onto`, the replacement told of. */
+        movesEarly: (version, onto) =>
+            addOnSwitches.early.switchNow('t1', bookingOn(version).id, onto.id, new Date()),
+        /** What the card of an add-on's retirement says of switching now. */
+        cardOfTheAddOn: async (version) =>
+            addOnSwitches.early.openFor(await subscribed(), { ...bookingOn(version) }, new Date()),
+        /** The add-on version `from` is retired for `to` on `on`, and the tenant was told. */
+        tellsOfTheAddOns(from, to, on) {
+            account.toldOfAddOnRetirement(bookingOn(from).id, {
+                retired: from.id,
+                replacement: to.id,
+                effectiveAt: on,
+            });
+            const { content } = account.told.at(-1);
+            Object.assign(content, {
+                kind: 'bundle-version-retired',
+                tenantId: 't1',
+                subscriptionId: account.subscription.id,
+                retired: { ...content.retired, features: from.features },
+                replacement: { ...content.replacement, features: to.features },
+                lastDayToCancel: new Date(on.getTime() - DAY).toISOString().slice(0, 10),
+            });
+        },
+        runsTheMovesOfAddOns: (now) => addOnSwitches.dueMoves.moveDue(now),
+        runsTheSwitchesOfAddOns: (now) => addOnSwitches.run.switchDue(now),
         book: (version, billingCycle = 'MONTHLY') =>
             addOnRoute.add(REQUEST, { bundleVersionId: version.id, billingCycle }),
         previewOfBooking: (version, billingCycle = 'MONTHLY') =>

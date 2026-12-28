@@ -326,6 +326,16 @@ export const BILLING_ERROR_CODES = {
      * is answered with that reason's code instead.
      */
     PLAN_CHANGE_CONTRACT_NOT_WRITTEN: 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN',
+    /**
+     * A newer version of an add-on taken, at once or for the end of its term,
+     * or the early switch to a retired add-on version's replacement is written
+     * on one transaction with the contract it ends in, and a store failed
+     * composing or writing them: the booking stays on its version, no switch is
+     * scheduled and nothing is charged; the caller may try again
+     * (`SC-BUN-106`, `SC-BUN-107`). A contract refused for a reason of its own
+     * is answered with that reason's code instead.
+     */
+    BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN: 'BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN',
 
     // ── retiring a version for running subscriptions ──
     /**

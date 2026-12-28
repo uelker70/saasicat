@@ -2,7 +2,7 @@
 // moment (`SC-BUN-081`).
 //
 // A newer add-on version that takes something away is taken for the end of the
-// booking's running term (`SC-BUN-058`), and nothing moves the booking at that
+// booking's running term (`SC-BUN-107`), and nothing moves the booking at that
 // moment: a run every quarter of an hour finds every booking whose switch is
 // due and makes it, so a run that did not happen is caught up by the next.
 // What the booking pays from that moment is the new version's price all the

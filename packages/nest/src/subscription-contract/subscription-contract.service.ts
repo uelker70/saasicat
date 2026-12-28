@@ -1,6 +1,5 @@
 import {
     ConflictException,
-    HttpException,
     Inject,
     Injectable,
     NotFoundException,
@@ -37,6 +36,7 @@ import type {
 import { appendImplicitDiscountLineItem } from '../checkout-offer/discount-line-items.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
+import { refusesWith } from '../errors/refuses-with.js';
 import { assertBillingCycle, installationZoneOf, roundToCents, sumToCents } from '@saasicat/core';
 import {
     type PricedContractLineItem,
@@ -116,12 +116,6 @@ export function isNoneToSucceed(error: unknown): boolean {
 /** Whether `error` refuses a contract for stating a rate other than the one decided for it. */
 export function isRateNotDecided(error: unknown): boolean {
     return refusesWith(error, CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_TAX_RATE_NOT_DECIDED);
-}
-
-function refusesWith(error: unknown, code: string): boolean {
-    if (!(error instanceof HttpException)) return false;
-    const body = error.getResponse();
-    return typeof body === 'object' && 'code' in body && body.code === code;
 }
 
 /** A recorded line as the data that writes it: everything but what the store assigned. */

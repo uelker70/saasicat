@@ -309,7 +309,7 @@ export function transactionsOver(account) {
                 account.bookings.splice(
                     0,
                     account.bookings.length,
-                    ...read.bookings.map(([one, was]) => Object.assign(one, was)),
+                    ...read.bookings.map(([one, was]) => putBackAsRead(one, was)),
                 );
                 contracts.clear();
                 for (const [id, was] of read.contracts) contracts.set(id, was);
@@ -358,7 +358,7 @@ const changedKeys = (row, was) =>
 /** `row` back to `was`, the same object. */
 function putBackAsRead(row, was) {
     for (const key of Object.keys(row)) if (!(key in was)) delete row[key];
-    Object.assign(row, was);
+    return Object.assign(row, was);
 }
 
 /**

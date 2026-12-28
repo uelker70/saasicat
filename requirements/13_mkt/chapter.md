@@ -1148,7 +1148,7 @@ the application hands that answer back to end them once it has committed, which 
 conclusion that is not committed. One set to switch to another version on a day — before the
 contract takes effect, on that day or after it — is named on the version it is on now, and the
 conclusion stands. The run that makes the switch on its day writes the contract that names the new
-version: before the contract takes effect it replaces it from its first day (`SC-BUN-094`), so in a
+version: before the contract takes effect it replaces it from its first day (`SC-BUN-108`), so in a
 trial the customer is charged the new version's price from the first day; outside a trial the run
 waits until a contract is in force (`SC-BUN-092`). Afterwards it writes a successor. An add-on the
 new version holds whole ends neither with the conclusion nor with the switch: it stays in the
@@ -1281,7 +1281,7 @@ _Tested by:_
 🟢 💰 Where the tenant has a running booking of an add-on, a checkout offer naming another version of
 that add-on is refused with `CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION`, which names the
 booking and both versions, and nothing is written: the contract would name a version the booking is
-not on. The version is changed through the offer beside the add-on (`SC-BUN-058`).
+not on. The version is changed through the offer beside the add-on (`SC-BUN-107`).
 
 _Source:_ #357
 

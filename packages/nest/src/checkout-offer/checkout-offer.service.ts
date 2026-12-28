@@ -1146,7 +1146,7 @@ export class CheckoutOfferService {
      * in another version (`SC-MKT-029`), of the add-ons `running`. Concluded,
      * the contract would name a version the booking is not on, and the booking
      * would be priced from a line that is not its own. The booking changes its
-     * version through the offer beside it (`SC-BUN-058`).
+     * version through the offer beside it (`SC-BUN-107`).
      */
     private async assertBookedVersionsAgree(
         offer: CheckoutOfferRow,

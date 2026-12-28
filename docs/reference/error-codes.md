@@ -19,7 +19,7 @@ a promo code is refused for, is written by its name with
 are the names that ship. The names of plans, quotas and features are
 yours to give, and so is how a month (`2026-07`) is written.
 
-Generated from `@saasicat/core` — 405 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 406 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -183,6 +183,7 @@ Subscriptions, plan changes, entitlements.
 | `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED`            | Every feature of the new version of {bundleName} is already included in {coveredBy}, so switching to it would mean paying for them twice. You need not do anything: on {date} this is looked at again, and {bundleName} ends then instead of moving where your plan and your other add-ons still include it. You can cancel it sooner. |
 | `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA` | Every feature of the new version of {bundleName} is already included in {coveredBy}, so switching to it would mean paying for them twice. It still moves to the new version on {date}, because it adds to your quotas: cancel {bundleName} if you do not need them.                                                                    |
 | `BUNDLE_RETIREMENT_VERSION_ON_SALE`                       | Version {version} of {bundleKey} is still on sale. Publish the version that replaces it, and retire this one once its sale has ended, so nobody books it after the announcement.                                                                                                                                                       |
+| `BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`                      | The add-on was not changed because its contract could not be saved. Please try again.                                                                                                                                                                                                                                                  |
 | `BUNDLE_VERSION_OFFER_CHANGED`                            | The offer changed since it was shown. Look at the current one before switching.                                                                                                                                                                                                                                                        |
 | `CANCELLATION_LOCKS_THE_CYCLE`                            | This subscription is cancelled, so its billing cycle cannot change. The plan can — keep the current cycle to change it today.                                                                                                                                                                                                          |
 | `CANCELLATION_TERMS_CHANGED`                              | The cancellation changed since it was shown. Look at it again before confirming it.                                                                                                                                                                                                                                                    |

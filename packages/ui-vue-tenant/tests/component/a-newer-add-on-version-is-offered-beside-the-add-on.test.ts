@@ -172,7 +172,7 @@ describe('a newer add-on version, in the add-on store', () => {
     });
 });
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('taking a newer add-on version', () => {
     test('an improvement is taken by one click, naming the version shown', async () => {
         const wrapper = storeWith([seatsV1({ offer: IMPROVEMENT })]);

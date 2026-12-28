@@ -1,67 +1,28 @@
-// What every change of a booking's add-on version holds itself to: an early
-// switch to a retirement's replacement, a retirement's move, a newer version
-// taken at once, and one taken for the end of the term.
+// What the runs that change a booking's add-on version on its date hold
+// themselves to: a retirement's move, and a newer version taken for the end of
+// the term. What a tenant takes at once is written with its contract under the
+// lock instead (`writeWithItsContract`), and leaves nothing to put back.
 //
 // Each claims the booking with a write conditional on the version it is on —
-// and each but a retirement's move on its cancellation standing as it was read
-// — and then writes the contract that names the new one. The two are one:
-// where the contract cannot be written, or the subscription it was decided on
-// moved in between, the booking goes back onto the version it left. A switch
-// whose booking ended before its contract was written, which then has no line
-// to name, is told from one whose contract failed. And where the booking ended
-// before a run made a move due for it, the periods the journal held back for
-// the move are charged at the version it ran on, asked for by the run that
-// finds it so.
+// and the switch on its cancellation standing as it was read — and then writes
+// the contract that names the new one. The two are one: where the contract
+// cannot be written, or the subscription it was decided on moved in between,
+// the booking goes back onto the version it left. A switch whose booking ended
+// before its contract was written, which then has no line to name, is told from
+// one whose contract failed. And where the booking ended before a run made a
+// move due for it, the periods the journal held back for the move are charged
+// at the version it ran on, asked for by the run that finds it so.
 
 import type { Logger } from '@nestjs/common';
-import { ConflictException } from '@nestjs/common';
-import {
-    BILLING_ERROR_CODES,
-    type SubscriptionBundleRecord,
-    type SubscriptionBundleRepository,
-    type SubscriptionUsagePort,
-    type SubscriptionUsageRecord,
+import type {
+    SubscriptionBundleRecord,
+    SubscriptionBundleRepository,
+    SubscriptionUsagePort,
 } from '@saasicat/core';
 
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
-
-/**
- * The subscription's fields a change of a booking's version is decided on:
- * which one it is, its state, its plan and rhythm, a change it scheduled, and
- * a cancellation.
- */
-const DECIDED_ON = [
-    'id',
-    'status',
-    'plan',
-    'billingCycle',
-    'pendingPlan',
-    'pendingBillingCycle',
-    'pendingEffectiveAt',
-    'canceledAt',
-    'canceledEffectiveAt',
-] as const satisfies readonly (keyof SubscriptionUsageRecord)[];
-
-/** Whether `after` is the subscription a change was decided on as `before`. */
-export function decidedAlike(
-    before: SubscriptionUsageRecord,
-    after: SubscriptionUsageRecord,
-): boolean {
-    return DECIDED_ON.every((field) => sameValue(before[field], after[field]));
-}
-
-function sameValue(a: unknown, b: unknown): boolean {
-    return a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b;
-}
-
-export function subscriptionChanged(): ConflictException {
-    return new ConflictException({
-        code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
-        message: 'This subscription changed while the request was being decided. Reload it.',
-    });
-}
 
 /** A booking moved from one add-on version to another, and the tenant it belongs to. */
 export interface BookingMove {

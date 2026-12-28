@@ -7380,8 +7380,8 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
    `canceledEffectiveAt` are both the ones it names, `null` where it names `null`, in the same
    statement, and answer `null` otherwise. Without it, write whatever the cancellation is. The
    compiler does not name a store that leaves it off; the persistence contract does. A store that
-   ignores it moves a booking that has ended; outside a trial, the platform then puts it back and
-   refuses the switch.
+   ignores it moves a booking that has ended where a run makes a switch taken for the end of the
+   term; outside a trial, the run then puts it back.
 2. **Where you call `replaceActiveContract`**, answer `SUBSCRIPTION_CONTRACT_CHANGED` by deciding
    again: read the contract in force, compose yours beside it, and call it again.
 
@@ -9962,6 +9962,48 @@ left.
 `SC-CHG-036`, `SC-CHG-049` supersedes `SC-CHG-030`, `SC-CHG-050` supersedes `SC-CHG-038`,
 `SC-CHG-051` supersedes `SC-CHG-042`, `SC-SUB-059` supersedes `SC-SUB-032`, `SC-SUB-060` supersedes
 `SC-SUB-031`, `SC-SUB-061` supersedes `SC-SUB-054`, and `SC-ADM-078` supersedes `SC-ADM-076`.
+
+### An add-on's switch to another version is written with its contract
+
+A tenant paid 49 a month for STANDARD and 15 for DMS. On 16 November they took the newer version of
+DMS at 20, and in the moment before its contract was written they booked an add-on at 12 in another
+tab. The switch was refused, but DMS was charged nothing from then on: 61 a month instead of 76.
+Taken again, it cost 81 as it should, but November came to 70 instead of 72.50. The early switch to
+the replacement of a retired version, in the same moment, charged 81 where 76 is right. Now the
+booking's move and its contract are written on one transaction (`SC-BUN-107`, `SC-BUN-106`): both
+stand or neither does. An add-on booked while that transaction runs waits for it. One booked just
+before refuses the switch, which costs what it should when it is asked for again.
+
+| before                                                                                                    | after                                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST billing/subscription-bundles/:id/version-offer/accept` where its contract could not be written      | nothing is written and nothing is put back. A store that fails answers the new `503 BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN` in place of its own error, also in a trial and for a switch at the term's end  |
+| `POST billing/subscription-bundles/:id/retirement/switch` where its contract could not be written         | the same                                                                                                                                                                                               |
+| either, where the subscription, an add-on, a contract, a tax rate or a promo code moved while it was made | nothing written. A newer version answers `409 BUNDLE_VERSION_OFFER_CHANGED` with the offer as it stands where that is no longer the one shown, and either answers `409 SUBSCRIPTION_CHANGED` otherwise |
+| either, beside an add-on without a price beside the plan                                                  | refused with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`, in place of a contract at the price your `ContractFreezeSourcePort` answered                                                                           |
+| the contract of either                                                                                    | composed with `ContractFreezePort.composeForAChange`, whose `change.addOnMoved` names the booking and its new version, and written with `writeOfAChange`; no longer with `freezeOnPlanChange`          |
+| the constructor of `BundleVersionSwitchService`                                                           | without the `EntitlementService`, which was its fourth argument; takes the `BookingLock` as its last, required                                                                                         |
+| the constructor of `BundleRetirementSwitchService`                                                        | takes the `BookingLock` as its last argument, required                                                                                                                                                 |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 and 2 are what can be
+left.
+
+1. **Where your `ContractFreezeSourcePort` prices add-ons by a rule of its own**, put those prices
+   into the add-on version's `pricingOverrides`, as for a plan change
+   ([A plan change and its contract are written on one transaction](#a-plan-change-and-its-contract-are-written-on-one-transaction)).
+   The contract of either switch takes the price of every add-on beside the plan from its version,
+   and not from `loadBookedBundles`.
+2. **Where your interface words refusals itself**, word `BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN` and let
+   the tenant try again. `@saasicat/core` has it in English and in German.
+3. **Where you build either service by hand**, change its arguments as the table says. The
+   `BookingLock` is exported by `TenantBillingModule`.
+4. **Where you implement `ContractFreezePort` yourself**, read a booking named in
+   `change.addOnMoved` on the version it names there: the contract is composed before it moves.
+5. **Where you implement `SubscriptionBundleRepository` yourself**, write `moveToVersion` and
+   `scheduleVersion` on the transaction they are given, or the booking moves for good where its
+   contract cannot be written.
+
+**There is no migration, and no codemod step.** `SC-BUN-106` supersedes `SC-BUN-054`, `SC-BUN-107`
+supersedes `SC-BUN-058`, and `SC-BUN-108` supersedes `SC-BUN-094`.
 
 ## What the codemod leaves to you
 

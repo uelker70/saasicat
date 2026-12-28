@@ -3,7 +3,8 @@
 // runner — the lock `enforceLimit` takes, the one the conclusion of a checkout
 // offer takes before it reads the add-ons running, and the one a change of
 // plan or plan version is written under, made on a tenant's request or by the
-// runs that make a scheduled change or a retirement's move on its date.
+// runs that make a scheduled change or a retirement's move on its date. So is
+// the switch of an add-on to another version a tenant takes.
 // Whichever comes second waits for the first to commit, and reads what it
 // wrote. A write that only refers to the row, such as a booking or a promo
 // redemption on another connection, does not wait for it; what keeps a booking
@@ -21,8 +22,8 @@
 // that already exists writes its contract under the lock and may leave the
 // subscription row and the bookings as they were: a decision taken before it
 // would otherwise be written beside an agreement it never read. A booking is
-// then decided afresh (`book`); a change of plan or plan version a tenant asks
-// for is refused as changed (`writeAsDecided`), since the page priced it and
+// then decided afresh (`book`); a change of plan or plan version, or an add-on
+// switch, a tenant asks for is refused as changed (`writeAsDecided`), since the page priced it and
 // named the add-ons it ends, and a decision taken again could charge or end
 // something nobody was shown. A change a run makes on its date was shown to
 // nobody at that moment, so it is decided afresh too, at that date; where it

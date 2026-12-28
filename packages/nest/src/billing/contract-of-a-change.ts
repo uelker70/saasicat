@@ -1,5 +1,6 @@
 // The contract a change of plan or version ends in, written with the change —
-// the early switch to a retired version's replacement is one.
+// the early switch to a retired version's replacement is one, and so is a
+// newer version of an add-on, or its early switch, a tenant takes.
 //
 // A change and its contract are one (`SC-CHG-048`). Left standing without its
 // contract, the subscription would name the new plan while the contract in

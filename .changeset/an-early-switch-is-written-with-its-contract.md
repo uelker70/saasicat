@@ -40,6 +40,21 @@ before it: on a year at 490, changed to 49 a month from 1 December and replaced
 by 52 from 1 January, December cost 52 where the change was made after the move,
 and now costs 49.
 
+An add-on's switch to another version is written with its contract as well
+(`SC-BUN-107`, `SC-BUN-106`). A tenant at 49 with an add-on at 15 took its newer
+version at 20 while booking another at 12 in a second tab: the switch was
+refused, and the add-on was charged nothing from then on: 61 a month where 76 is
+right. The early switch to a retired add-on version's replacement charged 81
+there. Now the booking's move and its contract are written on one transaction. A
+store that fails answers the new `503 BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`, also for a
+switch taken for the end of the term, and nothing was changed.
+
+- **Breaking:** `BundleVersionSwitchService` no longer takes the
+  `EntitlementService`, which was its fourth argument, and takes the
+  `BookingLock` last; so does `BundleRetirementSwitchService`.
+- The contract of either switch takes every add-on's price from its version, not
+  from `ContractFreezeSourcePort.loadBookedBundles`. One without a price beside
+  the plan refuses the switch with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`.
 - **Breaking:** the constructors of `RetirementSwitchService` and
   `RetirementMoveService` no longer take the `EntitlementService`, which was
   their fourth argument.
@@ -63,4 +78,5 @@ and now costs 49.
   back on it where one is given.
 
 See "A retirement's move and its early switch are written with their contract"
-in `docs/guides/upgrade-to-1.0.md`.
+and "An add-on's switch to another version is written with its contract" in
+`docs/guides/upgrade-to-1.0.md`.

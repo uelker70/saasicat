@@ -41,6 +41,12 @@ import {
 } from '../../../nest/tests/helpers/a-retirements-move-beside-another.js';
 import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
 import {
+    WAYS as WAYS_OF_AN_ADD_ON_SWITCH,
+    assertABookingWaitsForAnAddOnSwitch,
+    assertAFailedAddOnSwitchLeavesTheVersion,
+    assertAnAddOnSwitchWaitsForABooking,
+} from '../../../nest/tests/helpers/an-add-on-switch-beside-another.js';
+import {
     assertABookingWaitsForTheSwitch,
     assertAFailedSwitchLeavesThePlan,
     assertASecondSwitchIsRefused,
@@ -100,6 +106,23 @@ describe('the early switch to a retired version’s replacement, against Postgre
     test('an add-on booked first: the switch waits, is refused as changed, and made again names it', (t) =>
         assertTheSwitchWaitsForABooking(t, installation));
 });
+
+for (const way of Object.keys(WAYS_OF_AN_ADD_ON_SWITCH)) {
+    // @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
+    // @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
+    describe(`${way}, for an add-on, against PostgreSQL`, () => {
+        beforeEach(() => emptied(pool));
+
+        test('a contract the database refuses: nothing stands, and the next switch is whole', (t) =>
+            assertAFailedAddOnSwitchLeavesTheVersion(t, installation, way));
+
+        test('an add-on booked first: the switch waits, is refused as changed, and made again names it', (t) =>
+            assertAnAddOnSwitchWaitsForABooking(t, installation, way));
+
+        test('the switch first: an add-on booked waits, and joins the contract of the new version', (t) =>
+            assertABookingWaitsForAnAddOnSwitch(t, installation, way));
+    });
+}
 
 // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
 describe('a retirement’s move on its date, against PostgreSQL', () => {

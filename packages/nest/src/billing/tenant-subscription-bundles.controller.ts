@@ -290,7 +290,7 @@ export function buildTenantSubscriptionBundlesController(
             // while it runs to the date: one that ends by then, or whose
             // subscription does, never moves, and the notice would say it
             // does. Beside it, what switching now would cost, where it may
-            // (`SC-BUN-054`), and a newer version offered, where there is one
+            // (`SC-BUN-106`), and a newer version offered, where there is one
             // it could take (`SC-BUN-057`): the two stand side by side. A
             // booking whose cancellation is still to land says what undoing
             // it ends and credits, as a booking's preview does. Each of the
@@ -592,7 +592,7 @@ export function buildTenantSubscriptionBundlesController(
 
         /**
          * The early switch to the replacement an add-on retirement names
-         * (`SC-BUN-054`): at once, and at no more than the booking paid until
+         * (`SC-BUN-106`): at once, and at no more than the booking paid until
          * the date. The body names the version the page showed, so a
          * retirement that changed meanwhile is refused with how it stands.
          */
@@ -631,7 +631,7 @@ export function buildTenantSubscriptionBundlesController(
         }
 
         /**
-         * Takes the newer version offered beside the booking (`SC-BUN-058`):
+         * Takes the newer version offered beside the booking (`SC-BUN-107`):
          * at once for an improvement and for more for more, at the end of the
          * booking's running term for one that takes something away. The body
          * names the version the page showed, and may name the kind of offer it
