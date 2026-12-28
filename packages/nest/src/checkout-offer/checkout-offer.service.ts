@@ -33,6 +33,7 @@ import type {
     CheckoutOfferSelectionUpdate,
     CreateSubscriptionContractData,
     NewSubscriberDetails,
+    OpenPeriodsWithDays,
     QuotedTaxView,
     SubscriptionBundleRepository,
     SubscriptionContractRecord,
@@ -189,6 +190,12 @@ export interface AddOnsBesideAnOfferView extends AddOnsOfAChangeView, QuotedTaxV
      * (`SubscriptionReturnTerms.earlierContractNet`); null where nothing.
      */
     readonly earlierContractNet: number | null;
+    /**
+     * What the conclusion charges first of the subscription before: its
+     * periods nobody has charged yet, on invoices of their own and not part of
+     * `dueNet`; null where nothing.
+     */
+    readonly openPeriods: OpenPeriodsWithDays | null;
 }
 
 /** How an offer is concluded, and for whom. */
@@ -302,6 +309,7 @@ export class CheckoutOfferService {
             | 'recordWhatWaitedOn'
             | 'assertNotBesideAChargedPeriod'
             | 'planChargeOfAConclusion'
+            | 'openPeriodsBeforeAConclusion'
             | 'takeBackWithin'
             | 'auditReturnThroughOffer'
         > | null = null,
@@ -907,7 +915,8 @@ export class CheckoutOfferService {
      * contract would open inside (`proration`), and refused as the conclusion
      * would be where that period has to end first (`SC-PRIC-121`). It counts
      * the plan's first period from the moment the contract takes effect, so
-     * the application opens that window as it concludes.
+     * the application opens that window as it concludes. What the conclusion
+     * charges first of the time before is beside it, in `openPeriods`.
      *
      * An offer carries no tenant: an open one is anyone's who holds its link.
      * One concluded — for this tenant or another — or expired is refused
@@ -962,6 +971,7 @@ export class CheckoutOfferService {
             addOnsRunningOn: beside.lines,
             proration: besideAPeriod?.proration ?? null,
             earlierContractNet: besideAPeriod?.earlierContractNet ?? null,
+            openPeriods: (await this.returns?.openPeriodsBeforeAConclusion(tenantId, now)) ?? null,
             ...(besideAPeriod &&
                 (await this.taxOfTheFirstInvoice(
                     offer,

@@ -743,6 +743,11 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     returnEarlierContractCharged: string;
     /** As `returnEarlierContractCharged`, where the sum is in the tenant's favour. */
     returnEarlierContractCredited: string;
+    /**
+     * What coming back still charges of the subscription that ended, on an
+     * invoice of its own: `{from}`, `{lastDay}` and `{amount}`, net.
+     */
+    returnOpenPeriodsCharged: string;
     /** The first period, from its first day, `{start}`, to and including its last, `{end}`. */
     returnPeriod: string;
     /** The days of notice a cancellation of the new subscription is owed: `{days}`. */
@@ -1289,6 +1294,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Auf einer eigenen Rechnung kommen {amount} netto für Ihr bisheriges Abonnement dazu: Eine Preisminderung dort endet heute.',
     returnEarlierContractCredited:
         'Auf einer eigenen Rechnung schreiben wir Ihnen {amount} netto aus Ihrem bisherigen Abonnement gut.',
+    returnOpenPeriodsCharged:
+        'Für die Zeit vom {from} bis {lastDay} haben wir Ihnen {amount} netto noch nicht berechnet. Das holen wir mit dem neuen Abonnement nach und stellen es gesondert in Rechnung.',
     returnPeriod: 'Beginnt am {start}; der erste Zeitraum läuft bis einschließlich {end}.',
     returnNotice: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tagen.',
     returnNoticeOne: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tag.',
@@ -1805,6 +1812,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'On an invoice of its own we add {amount} net for your previous subscription: a price reduction there ends today.',
     returnEarlierContractCredited:
         'On an invoice of its own we credit you {amount} net from your previous subscription.',
+    returnOpenPeriodsCharged:
+        'We have not yet charged you {amount} net for {from} to {lastDay}. We do so with the new subscription and invoice it separately.',
     returnPeriod: 'Starts on {start}; the first period runs to the end of {end}.',
     returnNotice: "Can be cancelled to the end of a period with {days} days' notice.",
     returnNoticeOne: "Can be cancelled to the end of a period with {days} day's notice.",

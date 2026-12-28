@@ -17,6 +17,12 @@ const SETTINGS = {
     tenantBilling: { cancellationNoticeDays: { monthly: 0, yearly: 0 } },
 };
 const RUN = 'job:platform:subscription-ends';
+export const ACTOR = {
+    userId: 'u1',
+    email: 'anna@kundin.example',
+    source: 'web',
+    context: 'tenant-billing',
+};
 
 /** The subscription started again as an adapter writes it, over `account`'s row. */
 export const startsAgain = (account) => async (_tenantId, input) => {
@@ -97,8 +103,9 @@ export async function theReturnOf(tenant) {
 
 /**
  * Looks at the return to `plan` at `at` and takes it out, as its page does: a
- * second time where the amount moved meanwhile. Answers each amount the page
- * showed, and how many entries looking wrote to the account.
+ * second time where an amount moved meanwhile. Answers each first invoice the page
+ * showed, the amounts it named for the time before the end, and how many entries
+ * looking wrote to the account.
  */
 export const comesBackTo = (plan, billingCycle, at) => [
     at,
@@ -108,12 +115,14 @@ export const comesBackTo = (plan, billingCycle, at) => [
         const now = new Date();
         const choice = { plan, billingCycle, planVersionId: tenant.onSale(plan) };
         const shown = [];
+        const open = [];
         let wrote = 0;
         const looksAndReturns = async () => {
             const before = rows.length;
-            const { dueNet } = await service.preview('t1', choice, now);
+            const { dueNet, openPeriods } = await service.preview('t1', choice, now);
             wrote += rows.length - before;
             shown.push(dueNet);
+            open.push(openPeriods?.net ?? null);
             await service.takeOut('t1', { ...choice, expectedDueNet: dueNet }, ACTOR, now);
         };
         try {
@@ -122,13 +131,6 @@ export const comesBackTo = (plan, billingCycle, at) => [
             if (error.response?.code !== 'TENANT_RETURN_DUE_CHANGED') throw error;
             await looksAndReturns();
         }
-        return { shown, wrote };
+        return { shown, open, wrote };
     },
 ];
-
-const ACTOR = {
-    userId: 'u1',
-    email: 'anna@kundin.example',
-    source: 'web',
-    context: 'tenant-billing',
-};

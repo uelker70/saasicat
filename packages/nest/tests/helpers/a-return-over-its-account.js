@@ -185,9 +185,11 @@ export async function endedAtOnce({ tenant, old, booking }, at) {
         status: 'CANCELED',
     });
     if (booking) {
+        // Dates of its own, as a store answers them: of two equal ends the
+        // roll of a period tells the plan's from the booking's by which it holds.
         Object.assign(await tenant.bookings.findById(booking.id), {
-            canceledAt: at,
-            canceledEffectiveAt: at,
+            canceledAt: new Date(at),
+            canceledEffectiveAt: new Date(at),
         });
     }
     if (old) {
@@ -383,7 +385,8 @@ export const cancelledInPart = ({ ledger }, by) => cancelledOwing(ledger, OCT_1,
  * What a return with `choice` at `back` is shown, and the net of its first
  * invoice once it is taken out, after an end at once at `endedAt` — or, where
  * that is left out, of a tenant that ended already; with the contract it
- * concluded.
+ * concluded, and in `written` the net of everything the return wrote to the
+ * account.
  */
 export async function shownAndInvoiced(
     t,
@@ -394,6 +397,10 @@ export async function shownAndInvoiced(
     t.mock.timers.enable({ apis: ['Date'], now: back.getTime() });
     const shown = await world.tenant.service.preview(TENANT, choice, back);
     t.mock.timers.reset();
+    const before = new Set(world.ledger.rows);
     const { invoice, returned } = await comesBack(t, world, back, choice);
-    return { shown, invoiced: invoice?.totalNet ?? null, returned };
+    const written = sumToCents(
+        ...world.ledger.rows.filter((row) => !before.has(row)).map((row) => row.amountNet),
+    );
+    return { shown, invoiced: invoice?.totalNet ?? null, returned, written };
 }

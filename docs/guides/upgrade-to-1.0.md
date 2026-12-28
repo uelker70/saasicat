@@ -7670,7 +7670,7 @@ UPDATE` does. A second caller waits; an entry, an invoice or a payment that refe
 A tenant had paid 49.00 for October, ended on the 14th and came back on the 15th on a plan at 59.00.
 The page said 59.00, and the invoice asked 32.13: the unused rest of October, 26.87, had been set
 off. Another came back on a plan at 19.00, and the 7.87 its rest was higher by was gone without a
-word. Now the terms of coming back name the amount, the rest and its days (`SC-PRIC-120`), and a
+word. Now the terms of coming back name the amount, the rest and its days (`SC-PRIC-152`), and a
 lower plan or a shorter rhythm waits for the period already charged to end (`SC-PRIC-121`). A
 checkout offer read and concluded for such a tenant follows the same rules, and the preview of a
 plan change names what it moves on the contract it leaves (`SC-PRIC-124`). How it works:
@@ -9828,21 +9828,34 @@ and name the periods of the add-ons they end that no renewal has opened. One you
 nobody has charged yet is charged by the next `recordDueCharges`, like the plan's, and is not named.
 `openPeriods` itself is `null` where the change charges nothing first.
 
-1. **If a page of yours shows a plan change or the offer of a newer version**, show `openPeriods`
-   beside `dueNet` where it is not `null`; it is in none of the other amounts. The last day it covers
-   is `untilDays.until`. The shipped pages show it. It can be a part of what those days cost, beside
-   charges the tenant has been invoiced for already, and can take more than one invoice.
+A tenant whose subscription ended reads the same before they come back (`SC-PRIC-152`). With October
+charged, November opened by no renewal and the end on 1 December, a return on 5 December at 59.00 a
+month charged 49.00 for November as well and showed 59.00 alone; now it shows both. The preview of a
+return (`POST billing/subscription/return/preview`) and
+`CheckoutOfferService.addOnsBesideFor` carry `openPeriods` for it. `expectedDueNet` still compares
+the first invoice, and a return that sends it is now refused with `409 TENANT_RETURN_DUE_CHANGED`
+also where a plan change due before the end, made first, alters `openPeriods`.
+
+1. **If a page of yours shows a plan change, the offer of a newer version, a return or a checkout
+   offer to a tenant who comes back**, show `openPeriods` beside `dueNet` where it is not `null`; it
+   is in none of the other amounts. The last day it covers is `untilDays.until`. The shipped pages
+   show it. It can be a part of what those days cost, beside charges the tenant has been invoiced
+   for already, and can take more than one invoice.
 2. **If a page of yours keeps what `loadVersionOffer` answers**, type it `VersionOfferShape`
    (`@saasicat/ui-vue`): `openPeriods` is optional there, for a server that does not state it, so the
    answer no longer fits `VersionOfferWithDays`.
-3. **If your code builds a `VersionOfferTerms`, a `VersionOfferWithDays` or a `PlanChangePreviewDto`**,
-   a fixture or a stand-in included, set `openPeriods`: `null` where nothing is still charged.
+3. **If your code builds a `VersionOfferTerms`, a `VersionOfferWithDays`, a `PlanChangePreviewDto`,
+   a `SubscriptionReturnTerms` or an `AddOnsBesideAnOfferView`**, a fixture or a stand-in included,
+   set `openPeriods`: `null` where nothing is still charged.
 4. **If you write `TenantPlanSectionI18n` or the texts of `PlanChangeWizard` in full**, add
    `openPeriodsCharged` with `{from}`, `{lastDay}` and `{amount}`, and `openPeriodsOfAddOnsCharged`
-   with `{addOns}` beside them. The compiler names both.
+   with `{addOns}` beside them. `TenantPlanSectionI18n` also takes `returnOpenPeriodsCharged`, the
+   first of the two in the words of a return. The compiler names them.
 5. **If you put a service of your own in the place of `SubscriberChargeService`**, give it
    `accountBeforeAPeriodOpenedAt(tenantId, at, tx?)` in place of `restSetOffAt`. It answers the rest
    as `restNet` and what is still charged as `openPeriods`, or `null` where nothing can be charged.
+   `chargesOfOpening` answers `openPeriods` as well: what is still charged for the time before the
+   opening, `null` where nothing is. The preview of a return names it from there alone.
    `recordChargesBefore` charges the periods no renewal has opened too, and `creditOfEnding` takes
    `{ chargesBefore }` as its last argument: whether the caller charges them first. Four methods are
    new: `recordChargesBeforeOn(tenantId, movesAt, tx)` does the same on a transaction the caller has
@@ -9872,8 +9885,8 @@ nobody has charged yet is charged by the next `recordDueCharges`, like the plan'
 There is no codemod step and no migration. What was charged before the update stays as it is.
 
 **Requirement identifiers** you wrote down: `SC-CHG-046` is new, `SC-CHG-047` supersedes
-`SC-CHG-044`, `SC-BUN-104` supersedes `SC-BUN-097`, and `SC-PRIC-151` supersedes `SC-PRIC-149` by way
-of `SC-PRIC-150`.
+`SC-CHG-044`, `SC-BUN-104` supersedes `SC-BUN-097`, `SC-PRIC-152` supersedes `SC-PRIC-120`, and
+`SC-PRIC-151` supersedes `SC-PRIC-149` by way of `SC-PRIC-150`.
 
 ## What the codemod leaves to you
 

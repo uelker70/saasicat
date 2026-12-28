@@ -1375,6 +1375,8 @@ _Tested by:_
 - `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
     - a return after an end the renewal job had not caught up with
         - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - with an add-on beside the plan: the amount of the time before is both of theirs
+        - the route names the days of the time before beside its moments
         - on a lower plan while that month runs, ${ran}: it waits for the month to end
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
@@ -1825,6 +1827,8 @@ _Tested by:_
 - `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
     - a return after an end the renewal job had not caught up with
         - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - with an add-on beside the plan: the amount of the time before is both of theirs
+        - the route names the days of the time before beside its moments
         - on a lower plan while that month runs, ${ran}: it waits for the month to end
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the window it ends before it moves it
@@ -1983,7 +1987,8 @@ _Tested by:_
 
 ### SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
 
-🟢 💰 What a tenant whose subscription ended is shown before it takes out a new one (`SC-CANC-039`)
+🔵 _(Superseded on 2026-12-28 by `SC-PRIC-152`.)_ 💰
+What a tenant whose subscription ended is shown before it takes out a new one (`SC-CANC-039`)
 names what its first invoice asks, net: the price, less the unused rest of a period charged before
 that the new one opens inside (`SC-PRIC-116`). Beside it stand that rest, the days of the period it
 is of and how many of them are left, so a customer reads 32.13 and why, not 59.00, before an invoice
@@ -2013,6 +2018,53 @@ amount to compare. Compared is the amount of the first invoice, not the one name
 
 _Source:_ #339 (decided 2026-12-20)
 
+### SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
+
+🟢 💰 What a tenant whose subscription ended is shown before it takes out a new one (`SC-CANC-039`)
+names what its first invoice asks, net: the price, less the unused rest of a period charged before
+that the new one opens inside (`SC-PRIC-116`). Beside it stand that rest, the days of the period it
+is of and how many of them are left, so a customer reads 32.13 and why, not 59.00, before an invoice
+of 32.13. It is worked out by the derivation that writes the charge, over the account as it stands:
+a month nobody charged yet is counted as charged first (`SC-PRIC-148`), and one whose invoice was
+cancelled at what it still costs. A checkout offer read for such a tenant names the same beside its
+add-ons. Where the installation keeps no account, or a reason stands against the plan chosen, no
+amount is named.
+
+What the return charges first of the time before its end is named beside that amount and not in it:
+the sum, net, the days it covers, and that it is an invoice of its own. With October charged,
+November opened by no renewal and an end on 1 December, a tenant back on the 5th at 59.00 a month
+reads 59.00 and beside it 49.00 for November, and the return charges exactly these two. An offer
+names the same sum. Where nothing of that time is left to charge, nothing is named.
+
+A return confirmed on a page that showed another amount than the one due by then, or none where one
+is due, is refused with nothing written, and the refusal carries what is due now. That is checked
+again under the lock the return holds, and what was compared is charged under it too: the
+cancellation of the earlier invoice is either seen there or waits until the return is charged, and
+then takes back what was set off (`SC-PRIC-136`). Where the charge cannot be written, nothing of the
+return is.
+
+A plan change that was due before the end and that no run has made yet is made as the return is
+confirmed, and charges the time from its date on at its price (`SC-CHG-042`). Until then the terms
+name that time at the price before it: 99.00 for December, where the plan had changed to 49.00.
+Where making it alters that amount or its days, the return is refused in the same way, with nothing
+written but the change and its charges, and the tenant confirms the terms that hold now.
+
+What the return moves at the same moment on the contract that ended — what a feature withdrawal took
+off the days it no longer reduces is owed again — is on that contract's own invoice. It is named
+beside the amount with its sign, in the terms and in the offer, and with what is charged first the
+three together are everything the return writes to the account.
+
+Where it stops: what was charged before the return, paid or not, is not named, and neither is what a
+change made as above has charged. An offer counts its first period from the moment its contract takes
+effect, in the installation's calendar; an application that opens another window charges that one. A
+page that does not say what it showed is not compared, and the conclusion of an offer is told no
+amount to compare: read while such a change is not made, it names the time from its date on at the
+price before it, and concluding it charges that time at the price of the change, or not at all on a
+transaction of the application's own (`SC-CHG-042`). Such a change aside, compared is the amount of
+the first invoice, not those named beside it.
+
+_Source:_ #339 (decided 2026-12-28)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
@@ -2038,7 +2090,15 @@ _Tested by:_
 - `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
     - a return after an end the renewal job had not caught up with
         - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - with an add-on beside the plan: the amount of the time before is both of theirs
+        - the route names the days of the time before beside its moments
         - on a lower plan while that month runs, ${ran}: it waits for the month to end
+- `packages/nest/tests/a-return-makes-the-change-that-was-due-first.test.js`
+    - a return beside a change that is due
+        - looked at while December still cost 99: refused with nothing of the return written, and
+          the page is asked again
+        - a page that does not say what it showed is not compared, and December costs the price of
+          the change
 - `packages/nest/tests/a-return-names-what-it-sets-off.test.js`
     - a tenant coming back is shown what its first invoice asks
         - back the same day on a dearer plan: the month less the whole of the one paid
@@ -2095,6 +2155,7 @@ _Tested by:_
         - ${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is
           charged
     - a first conclusion, with no period charged before it, is due as the offer says
+    - an offer names nothing of the time before where all of it is charged
 - `packages/ui-vue/tests/a-tenant-comes-back-from-its-page.test.js`
     - taking the return out
         - sends the amount the preview named as due, or that it named none, and nothing where it
@@ -2113,6 +2174,9 @@ _Tested by:_
     - what the return settles on the contract that ended is said beside the amount due
         - ${name}: with its sign in words, and the amount due unchanged
         - nothing is said of ${earlierContractNet}
+    - what nobody charged of the time before the return is said beside the amount due
+        - with its days and as an invoice of its own, the amount due unchanged (${locale})
+        - is not said where ${what}
     - confirming holds the server to the amount shown
         - it sends what is due, net, and 0 where nothing is
         - it sends that no amount was shown, where the installation keeps no account
@@ -7215,7 +7279,7 @@ _Source:_ #339
 ### SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
 
 🟢 💰 The preview of a plan change and of an add-on booking, the offer of a newer version of the plan,
-the terms of coming back (`SC-PRIC-120`) and a checkout offer read while a period charged before
+the terms of coming back (`SC-PRIC-152`) and a checkout offer read while a period charged before
 still runs quote what is due now, and carry its gross amount beside it only where confirming charges
 it at once as one invoice of its own: nothing it is reduced by stands on another invoice, the tax
 adapter decided the treatment, and its rate is above zero. That gross is computed by the arithmetic

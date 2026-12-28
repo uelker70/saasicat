@@ -96,7 +96,7 @@ async function shownAsInvoiced(t, world, when, { due, rest, earlier = null }) {
     return shown;
 }
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('a tenant coming back is shown what its first invoice asks', () => {
     test('back the same day on a dearer plan: the month less the whole of the one paid', async (t) => {
         const world = await aChargedTenant({
@@ -330,7 +330,7 @@ describe('a tenant coming back is shown what its first invoice asks', () => {
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('where a return names no amount due', () => {
     test('an installation that keeps no account: no figure, rather than the price as one', async () => {
         const tenant = await aTenantThatEnded();
@@ -338,10 +338,12 @@ describe('where a return names no amount due', () => {
         const shown = await tenant.service.preview(TENANT, STANDARD_MONTHLY, RETURN_AT);
 
         assert.deepEqual([shown.price.totalNet, shown.dueNet, shown.proration], [59, null, null]);
+        assert.equal(shown.openPeriods, null);
     });
 
     test('a plan that something stands in the way of: neither price nor amount', async (t) => {
-        const world = await aChargedTenant({ usage: { users: 9 } });
+        // Nobody charged October, which the return would charge first.
+        const world = await aChargedTenant({ usage: { users: 9 }, charged: false });
         await endedAtOnce(world, THE_SAME_MORNING.endedAt);
         t.mock.timers.enable({ apis: ['Date'], now: THE_SAME_MORNING.back.getTime() });
 
@@ -353,6 +355,7 @@ describe('where a return names no amount due', () => {
 
         assert.equal(shown.blockers.length, 1);
         assert.deepEqual([shown.price, shown.dueNet, shown.proration], [null, null, null]);
+        assert.equal(shown.openPeriods, null);
     });
 });
 
@@ -398,7 +401,7 @@ async function shownWithItsTax(t, adapter, world = {}) {
 
 // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
 describe('the gross a tenant coming back is shown', () => {
-    // @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+    // @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
     test('is the gross of the invoice the return is charged on: 32.13 at 19 % is 38.23', async (t) => {
         const { shown, issued } = await shownWithItsTax(t, invoicingAdapter());
 
@@ -432,7 +435,7 @@ describe('the gross a tenant coming back is shown', () => {
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('the days of the period a return sets off, as the route names them', () => {
     const shownByTheRoute = (t, tenant, at) => {
         t.mock.timers.enable({ apis: ['Date'], now: at.getTime() });
@@ -459,7 +462,7 @@ describe('the days of the period a return sets off, as the route names them', ()
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('a return confirmed at the amount its page showed', () => {
     const ENDED_ON_THE_5TH = new Date('2026-10-05T08:00:00.000Z');
     /** One minute before and after midnight into 15 October in Berlin. */

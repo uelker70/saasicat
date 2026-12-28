@@ -163,6 +163,11 @@ export interface ChargesOfAnOpening {
      * everything booked at that moment.
      */
     readonly earlierContractNet: number | null;
+    /**
+     * What is charged first of the periods begun before the opening, on
+     * invoices of its own and in neither amount; null where nothing is.
+     */
+    readonly openPeriods: OpenPeriodsView<Date> | null;
 }
 
 /** What `rows` give rise to by a moment that is not written yet, worked out and written nowhere. */
@@ -821,8 +826,9 @@ export class SubscriberChargeService {
      * What the opening moves on an earlier contract — what a feature
      * withdrawal took off the days it no longer holds, or what is left of a
      * code where the rhythm of a running agreement changes — is on that
-     * contract's own invoice, and named beside (`earlierContractNet`). What was
-     * owed before the opening is in neither: it is an invoice of its own.
+     * contract's own invoice, and named beside (`earlierContractNet`). What
+     * nobody has charged yet of the time before the opening is in neither: it
+     * is invoiced on its own, and named in `openPeriods`.
      */
     async chargesOfOpening(
         tenantId: string,
@@ -832,7 +838,7 @@ export class SubscriberChargeService {
         const at = opening.periodStart;
         const account = await this.accountAsChargedBefore(tenantId, at, tx);
         if (!account) return null;
-        const { input, entries } = account;
+        const { input, entries, notWritten } = account;
         const contract = contractAsConcluded(opening.contract, at);
         const columns = columnsOfPeriodOpened(at, opening.periodEnd, opening.timeZone);
         const { charges, setOff } = deriveDueChargesWithSetOff({
@@ -871,6 +877,7 @@ export class SubscriberChargeService {
             proration: setOff,
             earlierContractNet:
                 moved.length > 0 ? sumToCents(...moved.map((charge) => charge.amountNet)) : null,
+            openPeriods: openPeriodsOf(notWritten),
         };
     }
 

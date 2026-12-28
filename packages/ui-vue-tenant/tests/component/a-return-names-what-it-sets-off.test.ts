@@ -7,6 +7,7 @@
 // names none of it leaves the dialog as it is without.
 
 import { afterEach, describe, expect, test } from 'vitest';
+import type { OpenPeriodsWithDays } from '@saasicat/core';
 import type { ReturnSetOffShape, SubscriptionReturnTermsShape } from '@saasicat/ui-vue';
 
 import { DEFAULT_I18N_DE } from '../../src/default-i18n.js';
@@ -86,7 +87,7 @@ const linesSaid = () =>
         (line) => line.textContent?.trim().split(/\s+/).join(' ') ?? '',
     );
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('before confirming, a tenant coming back inside a period charged reads', () => {
     test('the price, the rest set off with its days, what is due today, and that with its tax', async () => {
         expect((await saidOf(SETTING_OFF)).slice(0, 6)).toEqual([
@@ -172,7 +173,7 @@ describe('before confirming, a tenant coming back inside a period charged reads'
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('what the return settles on the contract that ended is said beside the amount due', () => {
     const SETTLED: Array<[string, number, 'en' | 'de', string]> = [
         [
@@ -215,6 +216,53 @@ describe('what the return settles on the contract that ended is said beside the 
             const said = (await saidOf({ ...SETTING_OFF, earlierContractNet })).join(' ');
 
             expect(said).not.toContain('invoice of its own');
+        });
+    }
+});
+
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
+describe('what nobody charged of the time before the return is said beside the amount due', () => {
+    /** November, which no run charged; its moments fall on days none of its named days is. */
+    const NOVEMBER: OpenPeriodsWithDays = {
+        net: 49,
+        from: '2026-11-02T12:00:00.000Z',
+        until: '2026-12-03T12:00:00.000Z',
+        addOns: null,
+        fromDays: { until: '2026-10-31', from: '2026-11-01' },
+        untilDays: { until: '2026-11-30', from: '2026-12-01' },
+    };
+    const OWING = { ...SETTING_OFF, dueNet: 59, proration: null, openPeriods: NOVEMBER };
+
+    for (const [locale, due, sentence] of [
+        [
+            'en',
+            'Due today: 59.00 €',
+            'We have not yet charged you 49.00 € net for 1.11.2026 to 30.11.2026. We do so with the new subscription and invoice it separately.',
+        ],
+        [
+            'de',
+            'Heute fällig: 59.00 €',
+            'Für die Zeit vom 1.11.2026 bis 30.11.2026 haben wir Ihnen 49.00 € netto noch nicht berechnet. Das holen wir mit dem neuen Abonnement nach und stellen es gesondert in Rechnung.',
+        ],
+    ] as const) {
+        test(`with its days and as an invoice of its own, the amount due unchanged (${locale})`, async () => {
+            const said = await saidOf(OWING, locale);
+
+            expect(said).toContain(sentence);
+            expect(said).toContain(due);
+            expect(
+                buttonIn(dialog(), locale === 'en' ? CONFIRM : DEFAULT_I18N_DE.returnConfirm)
+                    ?.disabled,
+            ).toBe(false);
+        });
+    }
+
+    for (const [what, terms] of [
+        ['nothing is still to charge', { ...OWING, openPeriods: null }],
+        ['the server does not state it', SETTING_OFF],
+    ] as const) {
+        test(`is not said where ${what}`, async () => {
+            expect((await saidOf(terms)).join(' ')).not.toContain('not yet charged');
         });
     }
 });
@@ -294,7 +342,7 @@ describe('a plan that has to wait for the period charged to end', () => {
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('confirming holds the server to the amount shown', () => {
     /** What confirming `terms` sends of the amount due; `'left out'` where it says nothing. */
     async function amountSent(terms: object): Promise<unknown> {
@@ -363,7 +411,7 @@ describe('confirming holds the server to the amount shown', () => {
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('a server that names no amount due', () => {
     test('from before the fields: the price and the dates alone, and nothing sent of an amount', async () => {
         const { http, calls } = answering(TERMS, { [TAKE_OUT]: [[201, RETURNED]] });

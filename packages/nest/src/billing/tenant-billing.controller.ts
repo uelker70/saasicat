@@ -66,6 +66,7 @@ import {
     type UserIdResolver,
 } from './tenant-billing.tokens.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import { openPeriodsWithDays } from './charges/open-periods.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import {
     recordChargesBefore,
@@ -157,9 +158,6 @@ interface RequestLike {
 
 /** The moments a plan-change preview answers with, each handed out with its days. */
 const PLAN_PREVIEW_MOMENTS = ['effectiveAt', 'projectedTrialEndsAt'] as const;
-
-/** The moments of what it says is still charged for the time before the change. */
-const OPEN_PERIODS_MOMENTS = ['from', 'until'] as const;
 
 /**
  * The version the subscription is bound to, as the account shows it. Without
@@ -606,7 +604,7 @@ export class TenantBillingController {
         const { openPeriods } = preview;
         return {
             ...withDays(preview, PLAN_PREVIEW_MOMENTS, this.zone()),
-            openPeriods: openPeriods && withDays(openPeriods, OPEN_PERIODS_MOMENTS, this.zone()),
+            openPeriods: openPeriodsWithDays(openPeriods, this.zone()),
             mayChange: mayChangeWhatTheTenantPays(req),
         };
     }

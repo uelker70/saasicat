@@ -43,7 +43,15 @@ import {
 import { invoiceAt, line, planReductionLine } from './helpers/charge-journal.js';
 import { anInvoicedSubscriber } from './helpers/invoice-run.js';
 import { anOfferFor, concludedFor } from './helpers/offer-for-a-tenant-that-ended.js';
-import { SUBSCRIPTION, TENANT, contractsOf, endsOf } from './helpers/subscription-return.js';
+import {
+    STANDARD_MONTHLY,
+    SUBSCRIPTION,
+    TENANT,
+    contractsOf,
+    endsOf,
+    requestOf,
+    routeOf,
+} from './helpers/subscription-return.js';
 
 const BERLIN = 'Europe/Berlin';
 const ENDED_ON_THE_5TH = new Date('2026-10-05T08:00:00.000Z');
@@ -145,7 +153,7 @@ const bookedFrom = ({ charged }, from) =>
 
 const cycleOf = (offer) => (offer.billingCycle === 'yearly' ? 'YEARLY' : 'MONTHLY');
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('an offer read by a tenant that ended inside a period charged', () => {
     for (const [what, options, due, rest] of [
         ['the same plan: 59 less the 17 days left of 49', {}, 32.13, 26.87],
@@ -249,7 +257,7 @@ describe('an offer read by a tenant that ended inside a period charged', () => {
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 describe('an offer read by a tenant whose last month no renewal opened', () => {
     const CANCELLED = new Date('2026-10-10T08:00:00.000Z');
@@ -289,10 +297,19 @@ describe('an offer read by a tenant whose last month no renewal opened', () => {
                     offered,
                 });
 
-                const { dueNet } = await offer.read();
+                const { dueNet, openPeriods } = await offer.read();
+                const itsOwnPage = await routeOf(offer.tenant).preview(
+                    requestOf(),
+                    STANDARD_MONTHLY,
+                );
                 const invoiced = await conclude(offer);
 
                 assert.deepEqual([dueNet, invoiced], [due, due]);
+                assert.deepEqual(
+                    [openPeriods.net, openPeriods.fromDays.from, openPeriods.untilDays.until],
+                    [49, '2026-11-01', '2026-11-30'],
+                );
+                assert.deepEqual(openPeriods, itsOwnPage.openPeriods, 'as a return names it');
                 assert.deepEqual(
                     offer.charged.ledger.rows
                         .filter(({ periodStart }) => periodStart < back)
@@ -359,7 +376,7 @@ describe('the gross of an offer read inside a period charged', () => {
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 test('a first conclusion, with no period charged before it, is due as the offer says', async (t) => {
     const offer = await anOfferRead(t, { world: { charged: false, lines: [STANDARD_AT_49()] } });
     offer.tenant.charges.chargedPeriodAt = async () => null;
@@ -368,6 +385,14 @@ test('a first conclusion, with no period charged before it, is due as the offer 
     const read = await offer.read();
 
     assert.deepEqual([read.dueNet, read.proration], [59, null]);
+});
+
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
+test('an offer names nothing of the time before where all of it is charged', async (t) => {
+    for (const options of [{}, { at: IN_NOVEMBER }]) {
+        assert.equal((await (await anOfferRead(t, options)).read()).openPeriods, null);
+        t.mock.timers.reset();
+    }
 });
 
 // @requirement SC-PRIC-123 — A discount ends with the agreement it was made in

@@ -1981,6 +1981,10 @@ _Tested by:_
     - a return beside a change that is due
         - a change that cannot be made does not keep the tenant out: December costs the plan they
           were on
+        - looked at while December still cost 99: refused with nothing of the return written, and
+          the page is asked again
+        - a page that does not say what it showed is not compared, and December costs the price of
+          the change
         - without the run that makes changes, a return makes none
         - with nothing due, the run is not asked
 - `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`

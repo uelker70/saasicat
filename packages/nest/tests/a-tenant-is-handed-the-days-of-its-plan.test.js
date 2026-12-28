@@ -266,7 +266,10 @@ describe('the days of a change and of a cancellation', () => {
         }).previewPlanChange(REQ, asked);
 
         assert.deepEqual(preview.openPeriods, {
-            ...openPeriods,
+            net: 49,
+            from: '2030-10-31T23:00:00.000Z',
+            until: MIDNIGHT_IN_BERLIN.toISOString(),
+            addOns: null,
             fromDays: { until: '2030-10-31', from: '2030-11-01' },
             untilDays: AROUND_MIDNIGHT,
         });

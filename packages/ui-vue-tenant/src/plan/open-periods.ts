@@ -1,4 +1,4 @@
-// What a plan change or a newer version still charges of the time before it
+// What a plan change, a newer version or a return still charges of the time before it
 // (`openPeriods`): said beside the amount due, since it is invoiced separately and
 // not part of that amount.
 

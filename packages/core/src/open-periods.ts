@@ -1,12 +1,13 @@
-// What a change made at once still charges of the time before it: whatever is
-// owed for periods begun before the change and nobody has charged yet. That can
-// be a whole period, or a part missing beside what is charged for the same days.
-// It is named beside what the change itself costs and never inside it, since it
-// is invoiced separately, on one invoice or several.
+// What a change made at once, or a return after an end, still charges of the
+// time before it: whatever is owed for periods begun before it and nobody has
+// charged yet. That can be a whole period, or a part missing beside what is
+// charged for the same days. It is named beside what the change or the return
+// itself costs and never inside it, since it is invoiced separately, on one
+// invoice or several.
 
 import type { WithDays } from './days-beside-moments.js';
 
-/** What is still charged for the time before a change: `Moment` is a date on the server, its ISO text in an answer. */
+/** What is still charged for the time before a change or a return: `Moment` is a date on the server, its ISO text in an answer. */
 export interface OpenPeriodsView<Moment extends Date | string = string> {
     /** What is still charged, net, its discounts taken off. Always above 0. */
     readonly net: number;

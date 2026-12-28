@@ -14,6 +14,7 @@
 
 import type {
     CalendarDay,
+    OpenPeriodsWithDays,
     QuotedTax,
     SubscriptionContractPriceSnapshot,
     SubscriptionReturnRefusal,
@@ -113,6 +114,12 @@ export type SubscriptionReturnTermsShape = SubscriptionReturnedShape & {
      * not part of `dueNet`. `null` where nothing is moved there.
      */
     earlierContractNet?: number | null;
+    /**
+     * What the return charges first of the subscription that ended, on
+     * invoices of its own and not part of `dueNet`. `null` where nothing is
+     * still to charge; left out by a server that does not state it.
+     */
+    openPeriods?: OpenPeriodsWithDays | null;
     /** The days of notice a cancellation of the new subscription is owed. */
     cancellationNoticeDays: number;
     /** Whether a payment method has to be entered before the return is taken out. */

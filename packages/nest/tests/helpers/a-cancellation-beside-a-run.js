@@ -1,6 +1,6 @@
 // The operator's cancellation of a month's invoice beside what else writes the
 // subscriber's account, at one moment: the run that charges it, and the return
-// that compares what it will ask with what its page showed (`SC-PRIC-120`).
+// that compares what it will ask with what its page showed (`SC-PRIC-152`).
 // Each reads the journal and writes what follows from it, and neither writes a
 // row the other reads (`SC-PRIC-136`). Run over the in-memory ports here and over both shipped
 // adapters against PostgreSQL in theirs, since only a database proves that the

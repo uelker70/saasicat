@@ -12,7 +12,7 @@ import { describe, test } from 'node:test';
 
 import { Logger } from '@nestjs/common';
 
-import { comesBackTo } from './helpers/a-return-beside-a-due-change.js';
+import { ACTOR, comesBackTo, theReturnOf } from './helpers/a-return-beside-a-due-change.js';
 import { utc } from './helpers/charge-journal.js';
 import {
     ORDERS,
@@ -58,8 +58,15 @@ describe('a return beside a change that is due', () => {
         { plan: 99 + 49 + COMES_BACK },
         {
             orders: { ...ON_TIME, ...failingFor(99) },
-            also: (tenant) =>
-                assert.deepEqual(tenant.answers.at(-1), { shown: [COMES_BACK], wrote: 0 }),
+            // Until the change is made, December stands on the page at 99. It is
+            // charged with the change, so the page asked again names it no more.
+            also: (tenant, { fails }) =>
+                assert.deepEqual(
+                    tenant.answers.at(-1),
+                    fails
+                        ? { shown: [COMES_BACK, COMES_BACK], open: [99, null], wrote: 0 }
+                        : { shown: [COMES_BACK], open: [null], wrote: 0 },
+                ),
         },
     );
 
@@ -80,7 +87,11 @@ describe('a return beside a change that is due', () => {
             // The page counts the account without the change: a year that runs,
             // beside which no month is offered. Asked again, it reads the month.
             also: (tenant) =>
-                assert.deepEqual(tenant.answers.at(-1), { shown: [null, COMES_BACK], wrote: 0 }),
+                assert.deepEqual(tenant.answers.at(-1), {
+                    shown: [null, COMES_BACK],
+                    open: [null, null],
+                    wrote: 0,
+                }),
         },
     );
 
@@ -102,11 +113,74 @@ describe('a return beside a change that is due', () => {
             order: LATE,
         });
         assert.equal(tenant.account.subscription.canceledEffectiveAt, null);
+        assert.deepEqual(tenant.answers.at(-1), { shown: [COMES_BACK], open: [99], wrote: 0 });
         assert.deepEqual(chargedFor(tenant.account), { plan: 2 * 99 + COMES_BACK });
         assert.ok(
             tenant.audited.some(({ action }) => action === 'SCHEDULED_PLAN_CHANGE_FAILED'),
             'the failure is on record',
         );
+    });
+
+    /** Looks at the return, its change still due, and confirms it with what `sent` makes of the look. */
+    const looksAndConfirms = (sent) => async (tenant) => {
+        const { service } = await theReturnOf(tenant);
+        const choice = {
+            plan: 'STANDARD',
+            billingCycle: 'MONTHLY',
+            planVersionId: tenant.onSale('STANDARD'),
+        };
+        const { dueNet, openPeriods } = await service.preview('t1', choice, new Date());
+        const refusal = await service
+            .takeOut('t1', { ...choice, ...sent(dueNet) }, ACTOR, new Date())
+            .then(() => null)
+            .catch((error) => error);
+        return { openPeriods, refusal, ended: tenant.account.subscription.canceledEffectiveAt };
+    };
+    const inJanuary = async (t, ...steps) => {
+        const { steps: before, until } = cancelledInDecember();
+        const at = '2027-01-02T10:00';
+        return throughTheNights(t, {
+            tenant: onBusiness(),
+            steps: [...before.slice(0, -1), ...steps.map((step) => [at, step])],
+            until,
+            order: LATE,
+        });
+    };
+    const DECEMBER_AT_THE_PRICE_BEFORE = {
+        net: 99,
+        from: utc('2026-12-01'),
+        until: utc('2027-01-01'),
+        addOns: null,
+    };
+
+    // @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
+    test('looked at while December still cost 99: refused with nothing of the return written, and the page is asked again', async (t) => {
+        const tenant = await inJanuary(
+            t,
+            looksAndConfirms((dueNet) => ({ expectedDueNet: dueNet })),
+        );
+
+        const { openPeriods, refusal, ended } = tenant.answers.at(-1);
+        assert.deepEqual(openPeriods, DECEMBER_AT_THE_PRICE_BEFORE);
+        const { code, preview } = refusal.getResponse();
+        assert.deepEqual([refusal.getStatus(), code], [409, 'TENANT_RETURN_DUE_CHANGED']);
+        // The same first invoice, and nothing left to charge of December.
+        assert.deepEqual([preview.dueNet, preview.openPeriods], [COMES_BACK, null]);
+        assert.deepEqual(ended, utc('2027-01-01'));
+        assert.deepEqual(chargedFor(tenant.account), { plan: 99 + 49 });
+    });
+
+    // @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
+    test('a page that does not say what it showed is not compared, and December costs the price of the change', async (t) => {
+        const tenant = await inJanuary(
+            t,
+            looksAndConfirms(() => ({})),
+        );
+
+        const { openPeriods, refusal, ended } = tenant.answers.at(-1);
+        assert.deepEqual(openPeriods, DECEMBER_AT_THE_PRICE_BEFORE);
+        assert.deepEqual([refusal, ended], [null, null]);
+        assert.deepEqual(chargedFor(tenant.account), { plan: 99 + 49 + COMES_BACK });
     });
 
     test('without the run that makes changes, a return makes none', async (t) => {

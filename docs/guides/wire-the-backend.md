@@ -2187,7 +2187,8 @@ The platform has no checkout page. Yours reads beforehand what the conclusion wi
 `addOnsOverlapping` as above, `addOnsRunningOn` — the lines the contract will name them with — and
 `dueNet`, the offer with those lines. For a tenant that comes back inside a period already charged,
 `dueNet` is less by the unused rest of it, which `proration` names, and `earlierContractNet`, `tax`
-and `dueGross` stand beside it
+and `dueGross` stand beside it. For every tenant that comes back, `openPeriods` names what the
+conclusion charges first of the time before, on an invoice of its own
 ([what the first invoice of a return asks](#what-the-first-invoice-of-a-return-asks)). It refuses an
 offer that is concluded or expired, or that such a tenant has to wait for, as concluding would. Pass
 the ids you showed as `addOnsEnding` to `conclude`: where it would end others by now, it is refused
@@ -4038,18 +4039,23 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
 A tenant paid 49.00 for October, ended its subscription at once on the 14th and comes back on the
 15th on a plan at 59.00. The unused rest of October is set off against the new period
 (`SC-PRIC-116`), so its first invoice asks 32.13. The preview says that before it confirms
-(`SC-PRIC-120`):
+(`SC-PRIC-152`):
 
-| field                                                                 | what it holds                                                                                                                                                           | here               |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `price`                                                               | the new plan's price for one period, net                                                                                                                                | 59.00              |
-| `proration.remainderNet`                                              | the unused rest of the period charged before; `proration` is `null` where nothing is set off                                                                            | 26.87              |
-| `proration.periodEndDays`, `daysRemainingInPeriod` and `daysInPeriod` | the last day of **that** period, and how many of its days are left                                                                                                      | 31 October, 17, 31 |
-| `dueNet`                                                              | what the first invoice asks, net; `null` where the installation keeps no account or a blocker stands                                                                    | 32.13              |
-| `dueGross`                                                            | what that invoice totals; `null` as [everywhere](#what-a-tenant-is-told-before-it-confirms-an-amount), and where nothing is due                                         | 38.23              |
-| `earlierContractNet`                                                  | what the return books on the contract that ended, net, on an invoice of its own; positive where the tenant owes it, `null` where nothing is booked. No part of `dueNet` | `null`             |
+| field                                                                 | what it holds                                                                                                                                                            | here               |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| `price`                                                               | the new plan's price for one period, net                                                                                                                                 | 59.00              |
+| `proration.remainderNet`                                              | the unused rest of the period charged before; `proration` is `null` where nothing is set off                                                                             | 26.87              |
+| `proration.periodEndDays`, `daysRemainingInPeriod` and `daysInPeriod` | the last day of **that** period, and how many of its days are left                                                                                                       | 31 October, 17, 31 |
+| `dueNet`                                                              | what the first invoice asks, net; `null` where the installation keeps no account or a blocker stands                                                                     | 32.13              |
+| `dueGross`                                                            | what that invoice totals; `null` as [everywhere](#what-a-tenant-is-told-before-it-confirms-an-amount), and where nothing is due                                          | 38.23              |
+| `earlierContractNet`                                                  | what the return books on the contract that ended, net, on an invoice of its own; positive where the tenant owes it, `null` where nothing is booked. No part of `dueNet`  | `null`             |
+| `openPeriods`                                                         | what nobody charged yet of the time before the end: `net`, and its first and last day in `fromDays.from` and `untilDays.until`. Invoiced on its own, no part of `dueNet` | `null`             |
 
-Show all of them: where `dueNet` is 0 beside a `proration`, the first period costs nothing today,
+`openPeriods` is not `null` where your renewal job stood still before the end. With October charged,
+November opened by nobody and the end on 1 December, a tenant back on 5 December at 59.00 a month
+reads `dueNet` 59.00 and `openPeriods.net` 49.00 for 1 to 30 November: the return charges both.
+
+Show them all: where `dueNet` is 0 beside a `proration`, the first period costs nothing today,
 and where `proration.isFree` holds, the rest is higher than the price and `-proration.rawDeltaNet`
 of it lapses. Nothing is refunded or credited. The shipped dialog says each in a sentence of its
 own, and shows nothing more than the price where the answer names no amount.
@@ -4057,9 +4063,12 @@ own, and shows nothing more than the price where the answer names no amount.
 Send the `dueNet` you showed as `expectedDueNet`. Where the first invoice would ask anything else by
 then — midnight passed, or the old period's invoice was cancelled —, the return is refused with
 `409 TENANT_RETURN_DUE_CHANGED`, nothing is written, and `preview` beside the code is what applies
-now: show it and let the tenant confirm again. The return charges what it compared in its own
-transaction, holding the subscriber's row: a cancellation of the old period's invoice waits for it,
-and where the charge cannot be written the tenant has not come back, and may confirm again.
+now: show it and let the tenant confirm again. The same answer comes where a plan change that was
+due before the end is made first and alters `openPeriods`: until then that time is named at the
+price before the change. The change stays made, with what it charged. The return charges what it
+compared in its own transaction, holding the subscriber's row: a cancellation of the old period's
+invoice waits for it, and where the charge cannot be written the tenant has not come back, and may
+confirm again.
 
 **A lower plan or a shorter rhythm waits** for the period already charged to end, as a plan change
 to it would (`SC-PRIC-121`). Until then the same plan or a higher one, in the same rhythm or a longer
@@ -4070,12 +4079,14 @@ is left of that period to sit out, nor where the tenant cannot take its old plan
 because it is no longer sold: what the rest leaves over a lower price then lapses.
 
 **A checkout offer** is read for such a tenant with the same figures: `addOnsBesideFor` answers
-`dueNet` less the rest, with `proration` and `earlierContractNet`, and while a period charged before
-runs `tax` and `dueGross` too. Both it and `conclude` refuse a lower plan or a shorter rhythm with
-`TENANT_RETURN_CHARGED_PERIOD_RUNS`, so handle that code where your checkout page handles
-`CHECKOUT_OFFER_CHANGED`. `conclude` takes no amount to compare. The figures count the first period
-with `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract takes effect;
-have `within` write that same window, as
+`dueNet` less the rest, with `proration`, `earlierContractNet` and `openPeriods`, and while a period
+charged before runs `tax` and `dueGross` too. While a plan change due before the end is not made,
+`openPeriods` names the time from its date on at the price before it; `conclude` makes the change
+and charges its price. Both it and `conclude` refuse a lower plan or a
+shorter rhythm with `TENANT_RETURN_CHARGED_PERIOD_RUNS`, so handle that code where your checkout
+page handles `CHECKOUT_OFFER_CHANGED`. `conclude` takes no amount to compare. The figures count the
+first period with `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract
+takes effect; have `within` write that same window, as
 [the upgrade guide shows](upgrade-to-1.0.md#a-billing-window-is-counted-in-the-installations-calendar).
 An application that opens another window is charged for that one, and the page showed another
 amount.

@@ -32,22 +32,33 @@ beside `dueNet`, and the plan change dialog shows it before the tenant confirms
 (`SC-CHG-046`): "We have not yet charged you 49.00 net for 1 December to
 31 December. We do so with the change and invoice it separately."
 
+A tenant who comes back after an end reads it as well (`SC-PRIC-152`): with
+November charged by nobody, a return on 5 December at 59.00 showed 59.00 and
+charged 49.00 for November beside it. The dialog now names both before the tenant
+confirms, and so do the preview of a return and
+`CheckoutOfferService.addOnsBesideFor`, in `openPeriods`. A return that makes a plan
+change due before the end first, and charges another amount for that time than the
+page named, is refused with `409 TENANT_RETURN_DUE_CHANGED` and what holds now.
+
 - The offer of a newer version carries the field too, and its card shows it. It
   is `null` where nothing is still charged for the time before.
 - Where only add-ons the change ends are charged, `addOns` names them, and the
   shipped pages say so.
 - A page of your own shows `openPeriods`, where it is not `null`, beside
   `dueNet`.
-- Breaking for code of your own: `VersionOfferTerms`, `VersionOfferWithDays` and
-  `PlanChangePreviewDto` require `openPeriods`, `null` where nothing is still
-  charged. `loadVersionOffer` answers `VersionOfferShape`, where the field is
-  optional, so its answer no longer fits a variable typed `VersionOfferWithDays`.
+- Breaking for code of your own: `VersionOfferTerms`, `VersionOfferWithDays`,
+  `PlanChangePreviewDto`, `SubscriptionReturnTerms` and `AddOnsBesideAnOfferView`
+  require `openPeriods`, `null` where nothing is still charged.
+  `loadVersionOffer` answers `VersionOfferShape`, where the field is optional, so
+  its answer no longer fits a variable typed `VersionOfferWithDays`.
 - Breaking for a catalogue written whole: `TenantPlanSectionI18n` and
   `PlanChangeWizardI18n` add `openPeriodsCharged` and
-  `openPeriodsOfAddOnsCharged`.
+  `openPeriodsOfAddOnsCharged`, and the first `returnOpenPeriodsCharged` as well.
 - Breaking for a replacement of `SubscriberChargeService`: `restSetOffAt` is
   replaced by `accountBeforeAPeriodOpenedAt`, which answers the rest and what is
-  still charged from one read. `creditOfEnding` takes an optional
+  still charged from one read. `chargesOfOpening` answers `openPeriods` as well,
+  what is still charged for the time before the opening, `null` where nothing is.
+  `creditOfEnding` takes an optional
   `chargesBefore`, `recordChargesBefore` an optional `onMoved`, and
   `recordChargesBeforeOn`, `recordChargesOfAddOnsBefore`,
   `accountBeforeAddOnsEndAt` and `holdsAPeriodFrom` are new.

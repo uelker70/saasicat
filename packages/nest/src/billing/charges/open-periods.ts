@@ -1,7 +1,14 @@
-// What a change still charges for the time before it, as its page names it.
-// Pure: the account says which entries are not written yet, and this sums them.
+// What a change or a return still charges for the time before it, as its page
+// names it. Pure: the account says which entries are not written yet, and this
+// sums them.
 
-import { sumToCents, type NewSubscriberCharge, type OpenPeriodsView } from '@saasicat/core';
+import {
+    sumToCents,
+    withDays,
+    type NewSubscriberCharge,
+    type OpenPeriodsView,
+    type OpenPeriodsWithDays,
+} from '@saasicat/core';
 
 /**
  * `notWritten`, every entry a change still writes of the time before it, as one
@@ -31,4 +38,18 @@ export function openPeriodsOf(
         until: new Date(Math.max(...ends)),
         addOns,
     };
+}
+
+/** `open` as an answer states it, the days of both moments in `timeZone` beside them. */
+export function openPeriodsWithDays(
+    open: OpenPeriodsView<Date> | null,
+    timeZone: string,
+): OpenPeriodsWithDays | null {
+    if (!open) return null;
+    const { net, from, until, addOns } = open;
+    return withDays(
+        { net, from: from.toISOString(), until: until.toISOString(), addOns },
+        ['from', 'until'],
+        timeZone,
+    );
 }

@@ -71,7 +71,7 @@ describe('a return after a pause charges nothing for the pause', () => {
                     until: renewsOn,
                     order: ON_TIME,
                 });
-                assert.deepEqual(back.answers.at(-1), { shown: [49], wrote: 0 });
+                assert.deepEqual(back.answers.at(-1), { shown: [49], open: [null], wrote: 0 });
                 assert.deepEqual(periodsOf(back), [NOVEMBER, [on, renewsOn]]);
                 assert.deepEqual(chargedFor(back.account), { plan: before + 49 });
 
