@@ -127,6 +127,7 @@ import {
     paymentMethodTypesInUseOf,
     subscriberPaymentMethodColumns,
     toSubscriberChargeRecord,
+    bookingIsStillInPeriod,
     bookingIsStillOn,
     cancellationStandsAsRead,
     subscriptionBundleAlreadyCancelled,
@@ -419,6 +420,27 @@ export function createMemoryHarness() {
             writes.set(row.id, { ...writes.get(row.id), ...columns }),
         );
         return toSubscriptionBundleRecord({ ...row, ...columns });
+    }
+
+    /**
+     * Opens the period of `input` for the booking `id`, where it is the
+     * subscription's, stands in the period `inThePeriod` asks for and its
+     * cancellation stands as it was read; null where not.
+     */
+    function openPeriodOf(id, input, inThePeriod, tx) {
+        const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
+        if (
+            row?.subscriptionId !== input.subscriptionId ||
+            !inThePeriod(row) ||
+            !cancellationStandsAsRead(row, input.whileCancellation)
+        ) {
+            return null;
+        }
+        return writeBooking(
+            row,
+            { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
+            tx,
+        );
     }
 
     // What the triggers of `1.0-a-subscriber-is-joined.postgres.sql` do in a
@@ -1119,14 +1141,17 @@ export function createMemoryHarness() {
                 )
                 .map(toSubscriptionBundleRecord);
         },
-        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }, tx) {
+        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn, whilePeriod }, tx) {
             // Refuses an already-cancelled booking, as the port says and both
             // real adapters do. A reference implementation that is lenient
             // where they are strict is not a reference.
             const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             if (!row) throw subscriptionBundleGone(id);
             if (row.canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
-            if (whileOn && !bookingIsStillOn(row, whileOn))
+            if (
+                (whileOn && !bookingIsStillOn(row, whileOn)) ||
+                (whilePeriod && !bookingIsStillInPeriod(row, whilePeriod))
+            )
                 throw subscriptionBundleMovedMeanwhile(id);
             return writeBooking(row, { canceledAt, canceledEffectiveAt }, tx);
         },
@@ -1155,18 +1180,19 @@ export function createMemoryHarness() {
             return toSubscriptionBundleRecord(row);
         },
         async openFirstPeriod(id, input, tx) {
-            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
-            if (
-                row?.subscriptionId !== input.subscriptionId ||
-                row.currentPeriodStart !== null ||
-                row.currentPeriodEnd !== null ||
-                !cancellationStandsAsRead(row, input.whileCancellation)
-            ) {
-                return null;
-            }
-            return writeBooking(
-                row,
-                { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
+            return openPeriodOf(
+                id,
+                input,
+                (row) => row.currentPeriodStart === null && row.currentPeriodEnd === null,
+                tx,
+            );
+        },
+        async openNextPeriod(id, input, tx) {
+            const expected = input.expectedPeriodEnd.getTime();
+            return openPeriodOf(
+                id,
+                input,
+                (row) => row.currentPeriodEnd?.getTime() === expected,
                 tx,
             );
         },

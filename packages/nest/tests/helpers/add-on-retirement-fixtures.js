@@ -7,6 +7,7 @@ import { cancellationStandsAsRead } from '@saasicat/core';
 
 import { BundleVersionRetirementService } from '../../dist/billing/index.js';
 import { FakeBundleRepository } from '../../dist/testing/index.js';
+import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 import { usageRecord } from './subscription-fixtures.js';
 import { noticeRecord, sendingPort } from './version-notices.js';
 
@@ -181,7 +182,7 @@ export function bookingOf(tenantId, overrides = {}) {
  * yearly term three months after — before its bookings' date, 1 February.
  */
 export async function toldOfAPlanRetirementOntoPro() {
-    return toldOfAPlanRetirement({ planVersionId: 'pv-pro-2', planKey: 'PRO' });
+    return toldOfAPlanRetirement({ planVersionId: 'pv-pro-2', planKey: 'PRO', features: [] });
 }
 
 /**
@@ -255,6 +256,7 @@ export function retiring({
     plans = null,
     catalogs = null,
     underContract = null,
+    names = NAMES_AS_WRITTEN,
 } = {}) {
     const retirements = announcementStore();
     const audited = [];
@@ -320,6 +322,7 @@ export function retiring({
         plans,
         catalogs,
         underContract,
+        names,
     );
     return {
         service,

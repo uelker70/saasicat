@@ -20,8 +20,14 @@ import { Logger } from '@nestjs/common';
 
 import { columnsOfPeriodOpened, toCents } from '@saasicat/core';
 import { initialPeriodWindow } from '../dist/billing/index.js';
+import {
+    CHANGE_FIRST,
+    EITHER_ORDER,
+    RENEWAL_FIRST,
+    actingAt,
+    owedOf,
+} from './helpers/a-change-beside-a-late-renewal.js';
 import { SIGNING, WAREHOUSE } from './helpers/a-change-composed-ahead.js';
-import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { utc } from './helpers/charge-journal.js';
 import { ADD_ONS } from './helpers/covered-add-ons.js';
 
@@ -29,10 +35,6 @@ Logger.overrideLogger(false);
 
 const BERLIN = 'Europe/Berlin';
 const at = (iso) => new Date(iso);
-
-const RENEWAL_FIRST = 'the renewal first';
-const CHANGE_FIRST = 'the change first';
-const EITHER_ORDER = [RENEWAL_FIRST, CHANGE_FIRST];
 
 /** A subscription opened at `start` in Berlin, whose zone its row records. */
 const openedInBerlin = (start) => {
@@ -42,28 +44,6 @@ const openedInBerlin = (start) => {
         subscription: columnsOfPeriodOpened(window.start, window.end, BERLIN),
     };
 };
-
-const owedOf = (account, counts = () => true) =>
-    account.ledger.rows.filter(counts).reduce((cents, row) => cents + toCents(row.amountNet), 0) /
-    100;
-
-/**
- * The tenant on STANDARD since `startedAt`, acting at `now` through `act`,
- * with the renewal job at that moment before or after it.
- */
-async function actingAt(t, { startedAt = utc('2026-11-01'), cycle, now, options }, order, act) {
-    const tenant = await aTenantChangingItsPlan(t, {
-        startedAt,
-        cycle,
-        heals: true,
-        ...options,
-    });
-    tenant.at(now);
-    if (order === RENEWAL_FIRST) await tenant.account.renew(now);
-    const shown = await act(tenant);
-    await tenant.account.renew(now);
-    return { shown, account: tenant.account };
-}
 
 const toBusiness = (cycle) => async (tenant) => {
     const shown = await tenant.preview('BUSINESS', cycle);
@@ -209,7 +189,7 @@ const inEachOrder = CASES.flatMap(({ orders = EITHER_ORDER, ...one }) =>
 
 // @requirement SC-CHG-020 — An immediate upgrade in the same rhythm runs inside the period already paid
 // @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
-// @requirement SC-CHG-044 — An upgrade made before a late renewal is quoted for the period that runs by then
+// @requirement SC-CHG-047 — A change made before a late renewal is quoted for the period that runs by then
 describe('an upgrade in the same rhythm once the period is over', () => {
     for (const { when, order, periods, upgrade, ...tenant } of inEachOrder) {
         test(`${when}: ${order}`, async (t) => {
@@ -221,7 +201,7 @@ describe('an upgrade in the same rhythm once the period is over', () => {
         });
     }
 
-    test('an add-on the plan includes and nobody charged for the new month is credited nothing', async (t) => {
+    test('an add-on the plan includes is charged for the new month first and credited its rest', async (t) => {
         const { shown, account } = await actingAt(
             t,
             {
@@ -234,18 +214,25 @@ describe('an upgrade in the same rhythm once the period is over', () => {
         );
 
         assert.equal(shown.addOnsEnding.length, 1, 'premise: BUSINESS includes DMS');
-        assert.equal(shown.dueNet, 17.74);
+        // 11 of 31 days of the 15 for December: 5.32.
+        assert.equal(shown.dueNet, 12.42);
+        assert.deepEqual(shown.openPeriods, {
+            net: 15,
+            from: utc('2026-12-01'),
+            until: utc('2027-01-01'),
+            addOns: ['DMS'],
+        });
         assert.equal(shown.creditToAccountNet, 0);
         assert.equal(
             owedOf(account, ({ periodStart }) => periodStart >= utc('2026-12-21')),
-            17.74,
+            12.42,
         );
     });
 });
 
 // @requirement SC-CHG-020 — An immediate upgrade in the same rhythm runs inside the period already paid
 // @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
-// @requirement SC-CHG-044 — An upgrade made before a late renewal is quoted for the period that runs by then
+// @requirement SC-CHG-047 — A change made before a late renewal is quoted for the period that runs by then
 describe('a newer version of the plan taken once the period is over', () => {
     for (const { when, order, periods, version, ...tenant } of inEachOrder) {
         test(`${when}: ${order}`, async (t) => {
@@ -257,7 +244,7 @@ describe('a newer version of the plan taken once the period is over', () => {
     }
 });
 
-// @requirement SC-CHG-044 — An upgrade made before a late renewal is quoted for the period that runs by then
+// @requirement SC-CHG-047 — A change made before a late renewal is quoted for the period that runs by then
 // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the tax of a change made once the period is over', () => {
     const NOW = utc('2026-12-21');
@@ -302,7 +289,7 @@ describe('the gross of a change made once the period is over', () => {
         ['an upgrade', toBusiness('MONTHLY'), RENEWAL_FIRST, [17.74, 21.11]],
         ['a newer version of the plan', toTheNewerVersion, CHANGE_FIRST, [1.06, null]],
         ['a newer version of the plan', toTheNewerVersion, RENEWAL_FIRST, [1.06, 1.26]],
-        ['an upgrade into the year', toBusiness('YEARLY'), CHANGE_FIRST, [990, 1178.1]],
+        ['an upgrade into the year', toBusiness('YEARLY'), CHANGE_FIRST, [972.61, 1157.41]],
     ]) {
         test(`${change}, ${order}: ${due[1] ?? 'none'} beside ${due[0]}`, async (t) => {
             const { shown } = await actingAt(

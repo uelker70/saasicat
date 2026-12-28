@@ -62,6 +62,7 @@ import type {
     EffectiveLimitsSnapshot,
     NewSubscriptionContractData,
     OpenFirstPeriodInput,
+    OpenNextPeriodInput,
     RunningContractIssuers,
     SubscriberBusinessStatusData,
     SubscriberBusinessStatusResult,
@@ -119,6 +120,7 @@ import {
     catalogVersionGone,
     marketingProjectionTaken,
     planKeyTaken,
+    bookingIsStillInPeriod,
     bookingIsStillOn,
     cancellationStandsAsRead,
     subscriptionBundleAlreadyCancelled,
@@ -293,7 +295,10 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
         if (existing.canceledAt !== null) {
             throw subscriptionBundleAlreadyCancelled(subscriptionBundleId);
         }
-        if (data.whileOn && !bookingIsStillOn(existing, data.whileOn)) {
+        if (
+            (data.whileOn && !bookingIsStillOn(existing, data.whileOn)) ||
+            (data.whilePeriod && !bookingIsStillInPeriod(existing, data.whilePeriod))
+        ) {
             throw subscriptionBundleMovedMeanwhile(subscriptionBundleId);
         }
         const updated: SubscriptionBundleRecord = {
@@ -339,13 +344,37 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
         ) {
             return null;
         }
+        return this.inPeriod(existing, input);
+    }
+
+    /** Holds no lock, as `openFirstPeriod`. */
+    async openNextPeriod(
+        subscriptionBundleId: string,
+        input: OpenNextPeriodInput,
+        _tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
+        const existing = this.byId.get(subscriptionBundleId);
+        if (
+            existing?.subscriptionId !== input.subscriptionId ||
+            existing.currentPeriodEnd?.getTime() !== input.expectedPeriodEnd.getTime() ||
+            !cancellationStandsAsRead(existing, input.whileCancellation)
+        ) {
+            return null;
+        }
+        return this.inPeriod(existing, input);
+    }
+
+    private inPeriod(
+        booking: SubscriptionBundleRecord,
+        { periodStart, periodEnd }: OpenFirstPeriodInput,
+    ): SubscriptionBundleRecord {
         const updated: SubscriptionBundleRecord = {
-            ...existing,
-            currentPeriodStart: input.periodStart,
-            currentPeriodEnd: input.periodEnd,
+            ...booking,
+            currentPeriodStart: periodStart,
+            currentPeriodEnd: periodEnd,
             updatedAt: this.now(),
         };
-        this.byId.set(subscriptionBundleId, updated);
+        this.byId.set(booking.id, updated);
         return updated;
     }
 

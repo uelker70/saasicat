@@ -35,12 +35,14 @@ import {
     type AddOnsOfAChosenBooking,
     type AddOnsOfAPlanChange,
     type BookingBesideAddOns,
+    type WhatAChangeChargesFirst,
 } from './add-ons-a-plan-change-ends.js';
 import { grantedBy, runningAt } from './add-ons-running-at.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import type { UnderTheBookingLock } from './booking-lock.js';
 import { canBringForward, declaredEndOf, endBookingAt } from './end-a-booking.js';
+import { standingNamesFrom } from './coverage-by-todays-names.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
@@ -66,6 +68,8 @@ export interface VersionChangeBesideAddOns {
     readonly at: Date;
     /** What the switch itself costs, net, before anything is credited. */
     readonly chargeNet: number;
+    /** What whoever makes the switch charges before it; left out, nothing. */
+    readonly chargesFirst?: WhatAChangeChargesFirst;
     /** The zone the last day of an add-on is told in. */
     readonly zone: string;
 }
@@ -172,7 +176,10 @@ export class AddOnsBesideAChangeService {
         private readonly ends: CoveredAddOnEndService | null = null,
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'> | null = null,
+        private readonly entitlements: Pick<
+            EntitlementService,
+            'invalidateTenant' | 'standingNames'
+        > | null = null,
         // Where the version a scheduled change binds is read
         // (`featuresTheChangeBinds`). Optional as everywhere the plan
         // versions are read; a change that names one cannot be weighed
@@ -200,7 +207,7 @@ export class AddOnsBesideAChangeService {
     ): Promise<SubscriptionBundleSnapshot[]> {
         const { id } = subscription;
         if (!this.bookings || !id) return [];
-        const running = await runningAt(this.stores(this.bookings), {
+        const running = await runningAt(await this.stores(this.bookings), {
             subscription: { ...subscription, id },
             at,
         });
@@ -215,7 +222,7 @@ export class AddOnsBesideAChangeService {
     async ofVersionChange(change: VersionChangeBesideAddOns): Promise<AddOnsOfAPlanChange> {
         const { id } = change.subscription;
         if (!this.bookings || !id) return noAddOnsOf(change.chargeNet);
-        return addOnsOfAPlanChange(this.stores(this.bookings), {
+        return addOnsOfAPlanChange(await this.stores(this.bookings), {
             ...change,
             subscription: { ...change.subscription, id },
             target: {
@@ -236,7 +243,7 @@ export class AddOnsBesideAChangeService {
     ): Promise<AddOnsOfAPlanChange> {
         const { id } = change.subscription;
         if (!this.bookings || !id) return noAddOnsOf(0);
-        return addOnsOfAScheduledChange(this.stores(this.bookings), {
+        return addOnsOfAScheduledChange(await this.stores(this.bookings), {
             ...change,
             subscription: { ...change.subscription, id },
             target: {
@@ -270,7 +277,7 @@ export class AddOnsBesideAChangeService {
         if (features === null) return noAddOnsOf(0);
         const billingCycle = subscription.billingCycle;
         assertBillingCycle(billingCycle, `The subscription of tenant ${due.tenantId}`);
-        return addOnsOfAScheduledChange(this.stores(this.bookings), {
+        return addOnsOfAScheduledChange(await this.stores(this.bookings), {
             tenantId: due.tenantId,
             subscription: { id, plan: subscription.plan, billingCycle },
             target: { name: await planNamed(this.catalogs, pendingPlan), features },
@@ -368,7 +375,7 @@ export class AddOnsBesideAChangeService {
         const answered: (AddOnsOfAChosenBooking | null)[] = bundleVersionIds.map(() => null);
         if (read.length === 0) return answered;
         const turns = this.bookings
-            ? await addOnsOfASelection(this.stores(this.bookings), {
+            ? await addOnsOfASelection(await this.stores(this.bookings), {
                   ...(await this.bookingBeside(beside)),
                   chosen: read.map(({ version }) => chosenInTurn(version, beside)),
               })
@@ -502,7 +509,7 @@ export class AddOnsBesideAChangeService {
         chargeNet: number,
     ): Promise<AddOnsOfAPlanChange> {
         if (!this.bookings) return noAddOnsOf(chargeNet);
-        return addOnsOfABooking(this.stores(this.bookings), {
+        return addOnsOfABooking(await this.stores(this.bookings), {
             ...(await this.bookingBeside(beside)),
             added: {
                 label: version.label,
@@ -534,8 +541,9 @@ export class AddOnsBesideAChangeService {
     }
 
     /** What every reading of the add-ons beside a change reads through. */
-    private stores(bookings: SubscriptionBundleRepository) {
+    private async stores(bookings: SubscriptionBundleRepository) {
         return {
+            standingNames: await standingNamesFrom(this.entitlements),
             bookings,
             bundles: this.bundles,
             charges: this.charges,

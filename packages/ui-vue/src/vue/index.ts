@@ -116,6 +116,7 @@ export * from './use-version-draft-problems.js';
 export * from './use-plan-version-readings.js';
 export * from './use-plan-version-writes.js';
 export * from './use-plan-publish-dialog.js';
+export * from './use-standing-names.js';
 export * from './use-plan-audit.js';
 export * from './use-sign-out.js';
 export * from './platform-loaders.js';

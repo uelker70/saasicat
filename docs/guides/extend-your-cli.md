@@ -88,6 +88,20 @@ a sub-command that is missing, without a word; the notes app's
 [CLI test](../../examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs) reads
 the commands it offers off the program for that reason.
 
+Import the modules that declare your features as well, those with `@ImplementsCapability` and
+`@DefinesQuota`. A command line withdraws nothing from the catalogue: it starts without HTTP, so it
+only adds what the catalogue does not know yet, and leaves every entry that is there, and
+`var/discovery-snapshot.json`, as it is. But `doctor` and `contracts refresh` compare your contracts
+with the features the command line loaded, and take one whose module is missing for a feature your
+application no longer has. A script that is to write the snapshot, or to withdraw what the code no
+longer declares, calls `runHeadlessDiscoveryScan(AppModule)` of `@saasicat/nest` with your whole
+application; `myapp discovery scan` writes the snapshot of the modules your CLI imports.
+
+A process that serves HTTP counts as the whole application, whatever it imports. If one of yours
+holds only part of your modules, such as a worker with a health endpoint, set both switches in its
+options: `catalog.autoSyncDiscoveryAtBoot: false` keeps the catalogue from it, and
+`discoverySnapshotPath: null` keeps `var/discovery-snapshot.json` from it.
+
 `PlanCatalogModule` and `AdminModule` come from `@saasicat/nest`. The catalogue module takes the
 settings [loaded at boot](wire-the-backend.md#loading-the-plan-catalog-at-boot) and the read sink
 the catalogue is read from; the

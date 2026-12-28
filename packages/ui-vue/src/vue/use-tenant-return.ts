@@ -14,6 +14,7 @@
 
 import type {
     CalendarDay,
+    OpenPeriodsWithDays,
     QuotedTax,
     SubscriptionContractPriceSnapshot,
     SubscriptionReturnRefusal,
@@ -113,6 +114,12 @@ export type SubscriptionReturnTermsShape = SubscriptionReturnedShape & {
      * not part of `dueNet`. `null` where nothing is moved there.
      */
     earlierContractNet?: number | null;
+    /**
+     * What the return charges first of the subscription that ended, on
+     * invoices of its own and not part of `dueNet`. `null` where nothing is
+     * still to charge; left out by a server that does not state it.
+     */
+    openPeriods?: OpenPeriodsWithDays | null;
     /** The days of notice a cancellation of the new subscription is owed. */
     cancellationNoticeDays: number;
     /** Whether a payment method has to be entered before the return is taken out. */
@@ -143,8 +150,9 @@ export interface UseTenantReturnResult {
     /**
      * Takes the new subscription out. Whatever the server answers, every
      * reader of the tenant's state on the page is told to read it again. A
-     * refusal reaches the caller with its code — `PLAN_CHANGE_QUOTE_CHANGED`
-     * and `TENANT_RETURN_DUE_CHANGED` carrying the preview as it now stands.
+     * refusal reaches the caller with its code — `PLAN_CHANGE_QUOTE_CHANGED`,
+     * `TENANT_RETURN_DUE_CHANGED` and `TENANT_RETURN_PLAN_CHANGE_MADE` carrying
+     * the preview as it now stands.
      */
     takeOut(choice: TenantReturnTakeOut): Promise<SubscriptionReturnedShape>;
 }

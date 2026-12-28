@@ -73,9 +73,16 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { isVersionEditable, type PlanRow, type PlanVersionRow } from '@saasicat/core';
+import {
+    compareFeatures,
+    isVersionEditable,
+    type PlanRow,
+    type PlanVersionRow,
+    type StandingNames,
+} from '@saasicat/core';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import { versionOnSale, versionSale } from '../../client/version-sale.js';
+import { featuresWithKeys } from '../../client/version-changes.js';
 import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import {
     useAdminErrorText,
@@ -119,6 +126,8 @@ const props = withDefaults(
         availableQuotas?: DiscoveryQuota[];
         availableBundles?: BundleEntry[];
         featureRegistry?: Record<string, FeatureMeta>;
+        /** The names features go by today, which two versions are compared by; as written without. */
+        standingNames?: StandingNames;
         /**
          * Optional callback for `POST /admin/catalog/plan-versions/:id/terminate`.
          * The platform component delegates the HTTP wiring to the consumer
@@ -141,6 +150,7 @@ const props = withDefaults(
         availableQuotas: () => [],
         availableBundles: () => [],
         featureRegistry: () => ({}),
+        standingNames: undefined,
         submitTerminate: undefined,
         retirement: undefined,
     },
@@ -275,14 +285,14 @@ const diff = computed<PlanVersionDiff>(() => {
         return {
             featuresAdded: [] as string[],
             featuresRemoved: [] as string[],
+            featuresRenamed: [],
             quotasAdded: [] as Array<{ key: string; value: number }>,
             quotasRemoved: [] as Array<{ key: string; value: number }>,
             quotasChanged: [] as Array<{ key: string; from: number; to: number }>,
             priceChanged: false,
         };
     }
-    const featuresAdded = to.features.filter((f) => !from.features.includes(f));
-    const featuresRemoved = from.features.filter((f) => !to.features.includes(f));
+    const features = compareFeatures(from.features, to.features, props.standingNames);
     const fromQ = quotasOf(from);
     const toQ = quotasOf(to);
     const quotasAdded: Array<{ key: string; value: number }> = [];
@@ -297,8 +307,9 @@ const diff = computed<PlanVersionDiff>(() => {
             quotasChanged.push({ key: k, from: fv, to: tv });
     }
     return {
-        featuresAdded,
-        featuresRemoved,
+        featuresAdded: features.added,
+        featuresRemoved: features.removed,
+        featuresRenamed: features.renamed,
         quotasAdded,
         quotasRemoved,
         quotasChanged,
@@ -332,6 +343,16 @@ const diffRows = computed<DiffRow[]>(() => {
             tag: msg.value.diff.tagRemoved,
             label: featureLabel(f),
             key: f,
+        });
+    for (const { from, to } of diff.value.featuresRenamed)
+        out.push({
+            id: 'nf-' + from.join('+'),
+            kind: 'renamed',
+            sign: '=',
+            tag: msg.value.diff.tagRenamed,
+            label: msg.value.diff.featureLabel,
+            from: featuresWithKeys(from, featureLabel),
+            to: featuresWithKeys(to, featureLabel),
         });
     for (const q of diff.value.quotasChanged) {
         out.push({
@@ -534,9 +555,12 @@ async function executeTerminate(): Promise<void> {
 .pd-timeline-hint .q-icon {
     color: var(--sa-color-fg-disabled);
 }
+/* A version is never narrower than its name: where they do not all fit on one
+ * line, they take another. */
 .pd-timeline-bar {
     display: flex;
-    height: 24px;
+    flex-wrap: wrap;
+    min-height: 24px;
     border-radius: var(--sa-radius-badge);
     overflow: hidden;
     background: var(--sa-color-border-soft);
@@ -550,8 +574,8 @@ async function executeTerminate(): Promise<void> {
     color: var(--sa-color-fg-secondary);
     border-right: 1px solid var(--sa-color-border-soft);
     white-space: nowrap;
-    padding: 0 var(--sa-space-3);
-    min-width: 0;
+    padding: var(--sa-space-1) var(--sa-space-2);
+    min-width: min-content;
     cursor: pointer;
     transition:
         filter 0.12s,
@@ -621,6 +645,8 @@ async function executeTerminate(): Promise<void> {
 }
 .pd-timeline-ticks {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--sa-space-2);
     justify-content: space-between;
     margin-top: var(--sa-space-2);
     font: 500 var(--sa-text-xs) var(--sa-font-mono);
@@ -634,16 +660,13 @@ async function executeTerminate(): Promise<void> {
 }
 .pd-versions-tbl {
     display: grid;
-    /* minmax(0, …) instead of a bare fr: otherwise the content columns do
-       not shrink below their min-content width (long change notes) → the grid
-       overflows and the card's overflow:hidden clips it on the right.
-       The first one holds the state, whose chip must not cover the days.
-       Action column with a fixed minimum width (96px): a bare `auto`
-       track collapses to pure padding width in the consumer context, and then
-       the draft buttons are cut off. */
+    /* What a version is, its days and its price take at least what they need
+       on their lines, and the note at least what a word needs. The actions are as
+       wide as their buttons, and break before they take more than their share.
+       Below the sum of these the versions are blocks (the `@container` rule). */
     grid-template-columns:
-        minmax(min-content, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.1fr)
-        minmax(96px, auto);
+        minmax(min-content, 1fr) minmax(min-content, 1.4fr) minmax(min-content, 1fr)
+        minmax(14ch, 1.1fr) fit-content(20%);
     align-items: stretch;
     border-top: 1px solid var(--sa-color-border-soft);
     margin-top: var(--sa-space-4);
@@ -724,13 +747,14 @@ async function executeTerminate(): Promise<void> {
 .pd-validity {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: var(--sa-space-1);
 }
 .pd-validity-line {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--sa-space-2);
+    white-space: nowrap;
 }
 .pd-validity-sub {
     font-size: var(--sa-text-xs);
@@ -742,6 +766,10 @@ async function executeTerminate(): Promise<void> {
 .pd-arrow-inf {
     font: 600 var(--sa-text-md) var(--sa-font-mono);
     color: var(--sa-color-fg-subtle);
+}
+.pd-pricing-m,
+.pd-pricing-y {
+    white-space: nowrap;
 }
 .pd-pricing-m {
     font: 600 var(--sa-text-md) var(--sa-font-body);
@@ -758,22 +786,34 @@ async function executeTerminate(): Promise<void> {
     hyphens: auto;
     overflow-wrap: anywhere;
 }
+/* The tint of a selected row leaves the subtle shade too faint to read in the
+ * dark theme. */
+.pd-vrow.is-selected :is(.pd-arrow-inf, .pd-validity-sub, .pd-pricing-y, .pd-change-note) {
+    color: var(--sa-color-fg-secondary);
+}
 .pd-row-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sa-space-2);
     justify-content: flex-end;
     align-items: center;
+    text-wrap: balance;
+}
+.pd-retirement {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sa-space-2);
 }
 .pd-endsat-badge {
     display: inline-flex;
     align-items: center;
     padding: var(--sa-space-1) var(--sa-space-3);
-    border-radius: var(--sa-radius-pill);
+    border-radius: var(--sa-radius-tile);
     font: 600 var(--sa-text-xs) var(--sa-font-mono);
     background: var(--sa-color-warning-surface);
     color: var(--sa-color-warning-fg);
     border: 1px solid var(--sa-color-warning-border);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 /* diff */
@@ -915,16 +955,22 @@ async function executeTerminate(): Promise<void> {
 }
 .pd-diff-vals {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sa-space-2);
+    gap: var(--sa-space-1) var(--sa-space-2);
     font: 500 var(--sa-text-sm) var(--sa-font-mono);
+}
+/* A rename holds feature keys, which offer no place to break. */
+.pd-diff-vals > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 .pd-diff-strike {
     text-decoration: line-through;
     color: var(--sa-color-fg-subtle);
 }
 .pd-diff-arrow {
-    color: var(--sa-color-fg-disabled);
+    color: var(--sa-color-fg-subtle);
 }
 .pd-diff-new {
     color: var(--sa-color-positive-fg);
@@ -1057,9 +1103,10 @@ async function executeTerminate(): Promise<void> {
     flex: 1 1 200px;
 }
 
-/* A block: the version beside its actions, its days beside its price, and the
- * note below. The ground alone says which one is a draft or selected. */
-@container pd-versions (max-width: 480px) {
+/* A block: the version beside its actions, its days beside its price where both
+ * have room, and the note below. The ground alone says which one is a draft or
+ * selected. */
+@container pd-versions (max-width: 719.98px) {
     .pd-versions-tbl {
         display: block;
     }
@@ -1067,20 +1114,25 @@ async function executeTerminate(): Promise<void> {
         display: none;
     }
     .pd-vrow {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        display: flex;
+        flex-wrap: wrap;
         border-bottom: 1px solid var(--sa-color-border-soft);
     }
     .pd-vrow > div {
+        flex: 1 1 50%;
+        align-items: flex-start;
         padding: var(--sa-space-3) var(--sa-space-4);
         border-bottom: 0;
         box-shadow: none !important;
     }
+    .pd-vrow > div:nth-child(n + 2) {
+        order: 2;
+    }
     .pd-vrow > div:nth-child(4) {
-        grid-area: 3 / 1 / auto / -1;
+        flex-basis: 100%;
     }
     .pd-vrow > div:nth-child(5) {
-        grid-area: 1 / 2;
+        order: 1;
     }
 }
 

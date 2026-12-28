@@ -1,7 +1,14 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bookingIsStillOn, cancellationStandsAsRead } from '../dist/index.js';
+import {
+    bookingIsStillInPeriod,
+    bookingIsStillOn,
+    cancellationStandsAsRead,
+} from '../dist/index.js';
+
+/** `moment`, a millisecond later. */
+const justAfter = (moment) => new Date(moment.getTime() + 1);
 
 const SWITCH_AT = new Date('2026-07-01T00:00:00.000Z');
 
@@ -46,6 +53,25 @@ describe('a booking still stands where it was read', () => {
     }
 });
 
+const PERIOD_END = new Date('2026-12-01T13:00:00.000Z');
+
+describe('a booking is still in the period it was read in', () => {
+    for (const [what, booking, read, expected] of [
+        ['whose period ends at the same moment', new Date(PERIOD_END), PERIOD_END, true],
+        ['without a period, read without one', null, null, true],
+        ['whose period ends a millisecond later', justAfter(PERIOD_END), PERIOD_END, false],
+        ['given its first period since', PERIOD_END, null, false],
+        ['that has no period any more', null, PERIOD_END, false],
+    ]) {
+        test(`${what}: ${expected}`, () => {
+            assert.equal(
+                bookingIsStillInPeriod({ currentPeriodEnd: booking }, { currentPeriodEnd: read }),
+                expected,
+            );
+        });
+    }
+});
+
 const DECLARED_AT = new Date('2026-05-10T08:15:30.123Z');
 const EFFECTIVE_AT = new Date('2026-06-01T00:00:00.456Z');
 
@@ -54,9 +80,6 @@ const READ_UNCANCELLED = { canceledAt: null, canceledEffectiveAt: null };
 
 /** A booking read as cancelled at `DECLARED_AT`, for `EFFECTIVE_AT`. */
 const READ_CANCELLED = { canceledAt: DECLARED_AT, canceledEffectiveAt: EFFECTIVE_AT };
-
-/** `moment`, a millisecond later. */
-const justAfter = (moment) => new Date(moment.getTime() + 1);
 
 // @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
 describe("a booking's cancellation still stands as it was read", () => {

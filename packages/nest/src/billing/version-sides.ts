@@ -5,11 +5,21 @@
 
 import type { PlanDef, PlanVersionRow, VersionOfferFields, VersionOfferSide } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { planDefFromVersion } from './plan-catalog-from-snapshot.js';
 
-/** A version row as the comparison reads it: a price the row does not carry is `null`. */
-export function planOfVersion(planKey: string, row: PlanVersionRow): PlanDef {
-    return planDefFromVersion({ id: planKey, name: planKey }, row);
+/**
+ * A version row as the comparison reads it: a price the row does not carry is
+ * `null`, and its features go by today's names, so a version that renames one
+ * is not read as taking it away (`SC-BUN-102`).
+ */
+export function planOfVersion(
+    standingNames: StandingNames,
+    planKey: string,
+    row: PlanVersionRow,
+): PlanDef {
+    const plan = planDefFromVersion({ id: planKey, name: planKey }, row);
+    return { ...plan, features: standingNames(plan.features) };
 }
 
 /** What the classification compares of a plan. */

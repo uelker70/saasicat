@@ -22,6 +22,7 @@ import {
 import { utc } from './helpers/charge-journal.js';
 import { START10, promotion } from './helpers/checkout-catalogue.js';
 import { ADD_ONS, LATER_VERSIONS, refusedWith } from './helpers/covered-add-ons.js';
+import { namesWhere } from './helpers/features-of-the-code.js';
 import { asOneLine } from './helpers/offered-discounts.js';
 import { TAX_SETTINGS, TEST_TAX_ADAPTER, taxesDeciding } from './helpers/tax-adapter.js';
 
@@ -660,6 +661,19 @@ describe('a booking the contract cannot take in is refused, with nothing written
         contract.lineItems[0].featuresSnapshot = ['DASHBOARD', 'CALENDAR'];
         assert.deepEqual(await blockersOf(tenant, ADD_ONS.calendar), ['BUNDLE_ALREADY_COVERED']);
         await refused(tenant, 'BUNDLE_ALREADY_COVERED');
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('where the plan of the contract holds it under the name it had before', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            names: namesWhere({ CALENDAR: 'OLD' }),
+        });
+        const [contract] = tenant.account.contracts.byId.values();
+        contract.lineItems[0].featuresSnapshot = ['DASHBOARD', 'OLD'];
+
+        await refused(tenant, 'BUNDLE_ALREADY_COVERED');
+
+        assert.deepEqual(contract.lineItems[0].featuresSnapshot, ['DASHBOARD', 'OLD']);
     });
 });
 

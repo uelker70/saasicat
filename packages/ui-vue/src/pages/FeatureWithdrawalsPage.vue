@@ -167,8 +167,20 @@ const tableRows = computed(() => {
 });
 
 const columns = computed(() => [
-    { name: 'feature', label: msg.value.columns.feature, field: 'feature', align: 'left' as const },
-    { name: 'reason', label: msg.value.columns.reason, field: 'reason', align: 'left' as const },
+    {
+        name: 'feature',
+        label: msg.value.columns.feature,
+        field: 'feature',
+        align: 'left' as const,
+        classes: 'sa-table__text',
+    },
+    {
+        name: 'reason',
+        label: msg.value.columns.reason,
+        field: 'reason',
+        align: 'left' as const,
+        classes: 'sa-table__text',
+    },
     {
         name: 'effectiveFrom',
         label: msg.value.columns.effectiveFrom,
@@ -187,6 +199,7 @@ const columns = computed(() => [
         label: msg.value.columns.progress,
         field: 'progress',
         align: 'left' as const,
+        classes: 'sa-table__text',
     },
 ]);
 </script>

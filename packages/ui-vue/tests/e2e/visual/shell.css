@@ -15,3 +15,13 @@
         padding-inline: var(--sa-space-7);
     }
 }
+
+/* From where `AdminLayout` opens its menu by itself, the cases measured in the
+ * window an operator has: the menu's width goes off, and the content stops
+ * growing at the shell's 1600px. */
+@media (min-width: 1024px) {
+    .beside-the-menu {
+        max-width: calc(240px + 1600px);
+        padding-left: calc(240px + var(--sa-space-7));
+    }
+}

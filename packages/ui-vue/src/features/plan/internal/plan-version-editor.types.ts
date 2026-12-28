@@ -45,6 +45,10 @@ export interface EditorDiffRow {
     border: string;
     color: string;
     sign: string;
+    /** What the sign stands on; the row's own colour where it names none. */
+    signBg?: string;
+    /** What stood there before is still there, so it is not struck out. */
+    keepsFrom?: boolean;
     tag: string;
 }
 

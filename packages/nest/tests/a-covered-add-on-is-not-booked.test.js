@@ -11,13 +11,19 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN, resolveErrorMessage } from '@saasicat/core';
+import {
+    ERROR_MESSAGES_DE,
+    ERROR_MESSAGES_EN,
+    resolveErrorMessage,
+    selectChargeableBundles,
+} from '@saasicat/core';
 import {
     SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
+import { NAMES_AS_WRITTEN, namesWhere } from './helpers/features-of-the-code.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 const at = (day) => new Date(`${day}T00:00:00.000Z`);
@@ -775,9 +781,12 @@ describe('a sign-up choosing add-ons together', () => {
      * and what was said. `more` versions join the catalogue, the add-ons of
      * `deleted` are deleted from it, those keyed in `salesOnly` are sold
      * through a contract only, and the versions of `running` were booked
-     * before the sign-up.
+     * before the sign-up. `names` is what features go by today.
      */
-    async function signUp(chosen, { more = [], deleted = [], salesOnly = [], running = [] } = {}) {
+    async function signUp(
+        chosen,
+        { more = [], deleted = [], salesOnly = [], running = [], names = NAMES_AS_WRITTEN } = {},
+    ) {
         const bookings = new FakeSubscriptionBundleRepository();
         const bundles = catalogue([...ADD_ONS, LEFT, RIGHT, ELSEWHERE, ...more]);
         for (const version of deleted) {
@@ -837,6 +846,7 @@ describe('a sign-up choosing add-ons together', () => {
                 { bundleKeys: salesOnly },
                 null,
                 NAMING_PRO,
+                names,
             ),
         });
         const result = await routes.completeOnboardingSubscription(
@@ -861,6 +871,30 @@ describe('a sign-up choosing add-ons together', () => {
             assert.equal(result.bundlesAdded, 1);
             assert.deepEqual(result.warnings, [warnedOf(LEFT, covered('Left', 'Right'))]);
         }
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('books, of two that bring one feature under two names, the one the browser charges for', async () => {
+        const old = addOn('aab-old', 'By the old name', ['OLD']);
+        const today = addOn('zzy-new', 'By the new name', ['NEW']);
+        const more = [old, today];
+        const names = namesWhere({ NEW: 'OLD' });
+        // The browser reads both by today's name, as the catalogue answers them.
+        const [charged] = selectChargeableBundles(
+            [],
+            more.map((one) => ({ bundleVersionId: one.id, features: ['NEW'] })),
+        );
+
+        for (const chosen of [
+            [old.id, today.id],
+            [today.id, old.id],
+        ]) {
+            const { booked, result } = await signUp(chosen, { more, names });
+            assert.deepEqual(booked, [charged.bundleVersionId], `chosen as ${chosen}`);
+            assert.deepEqual(result.warnings, [warnedOf(old, covered(old.label, today.label))]);
+        }
+        const apart = await signUp([old.id, today.id], { more });
+        assert.deepEqual(apart.booked, [old.id, today.id]);
     });
 
     test('books the larger of two where one holds the other, and says why the smaller is not', async () => {

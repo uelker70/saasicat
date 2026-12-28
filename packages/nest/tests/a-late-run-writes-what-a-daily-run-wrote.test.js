@@ -140,7 +140,7 @@ const FIRST_TWO_MONTHS = [
     ['2026-12-16', '2027-01-16'],
 ];
 
-// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
 describe('an end declared before the renewal job stood still, taking effect while it does', () => {
     test('of the subscription, on a boundary: both months of the plan and of the add-on that ends with it', async () => {
         const account = await theSameBothWays({ rows: { subscription: cancelled('2027-01-16') } });
@@ -286,7 +286,55 @@ test('a plan change due before the end that no run has made yet: the months befo
     assert.deepEqual(amountsOf(account, 'bundle'), [10, 10]);
 });
 
-// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-CANC-044 — A cancellation declared before a late renewal lands where it would after one on time
+describe('an end declared after the row’s window was over, before the job came', () => {
+    const IN_THE_GAP = utc('2026-12-20');
+    const cancels =
+        (whose, endsAt = '2027-01-16') =>
+        (account) =>
+            Object.assign(whose(account), {
+                canceledAt: IN_THE_GAP,
+                canceledEffectiveAt: utc(endsAt),
+            });
+    const THE_PLAN = ({ subscription }) => subscription;
+    const THE_ADD_ON = ({ bookings }) => bookings[0];
+
+    for (const [what, given, plan, addOn] of [
+        [
+            'the plan’s, the job coming after it took effect',
+            { happens: cancels(THE_PLAN) },
+            [49, 49],
+            [10, 10],
+        ],
+        [
+            'the plan’s, the job coming before it took effect',
+            { happens: cancels(THE_PLAN), runs: utc('2027-01-10') },
+            [49, 49],
+            [10, 10],
+        ],
+        [
+            'the plan’s, a month further on',
+            { happens: cancels(THE_PLAN, '2027-02-16') },
+            [49, 49, 49],
+            [10, 10, 10],
+        ],
+        [
+            'the add-on’s, beside a plan that runs on',
+            { happens: cancels(THE_ADD_ON) },
+            [49, 49, 49, 49],
+            [10, 10],
+        ],
+    ]) {
+        test(`${what}: every month up to it, once`, async () => {
+            const account = await theSameBothWays({ rows: {}, on: IN_THE_GAP, ...given });
+
+            assert.deepEqual(amountsOf(account, 'plan'), plan);
+            assert.deepEqual(amountsOf(account, 'bundle'), addOn);
+        });
+    }
+});
+
+// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
 describe('what a late run leaves uncharged once the end is over', () => {
     const ENDS = utc('2027-01-26');
     const NOVEMBER_ALONE = [
@@ -325,20 +373,6 @@ describe('what a late run leaves uncharged once the end is over', () => {
             assert.ok(totalOf(daily) > totalOf(late));
         });
     }
-
-    test('an end declared after the row’s window was over', async () => {
-        const [, late] = await bothWays({
-            rows: {},
-            happens: ({ subscription }) =>
-                Object.assign(subscription, {
-                    canceledAt: utc('2026-12-20'),
-                    canceledEffectiveAt: utc('2027-01-16'),
-                }),
-            on: utc('2026-12-20'),
-        });
-
-        assert.deepEqual(sourcesOf(late), NOVEMBER_ALONE);
-    });
 
     test('an end recorded as its date alone, as older rows hold it', async () => {
         const [, late] = await bothWays({

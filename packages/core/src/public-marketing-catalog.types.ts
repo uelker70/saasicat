@@ -147,9 +147,9 @@ export interface PublicMarketingBundle {
      */
     compatiblePlanKeys: string[];
     /**
-     * Uncovered feature dependencies (#35): union of the `requires` of the
-     * contained features minus those contained in the bundle itself.
-     * The configurator greys out the bundle when these keys lie neither in
+     * What the bundle needs and is not granted by itself, by the names of
+     * today: what an offer of it is refused for where neither the plan nor
+     * another bundle brings it. The configurator greys out the bundle when these keys lie neither in
      * the selected plan nor in the current selection. Missing/empty =
      * self-contained or no requires data available.
      */

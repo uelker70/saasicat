@@ -20,6 +20,7 @@ import {
     TrialConversionService,
 } from '../../dist/billing/index.js';
 import { PLAN_REPOSITORY_TOKEN } from '../../dist/catalog/index.js';
+import { DISCOVERY_SNAPSHOT_TOKEN } from '../../dist/discovery/index.js';
 import { ENTITLEMENT_SERVICE_TOKEN, EntitlementModule } from '../../dist/entitlement/index.js';
 import { PromoCodesService } from '../../dist/promo/index.js';
 
@@ -27,6 +28,7 @@ import { transactionsWithContracts } from './a-contract-ahead.js';
 import { PARTIES, anAccount, line, utc } from './charge-journal.js';
 import { fakeSubscriberRepo } from './conclusion.js';
 import { addOnLine, bookingStore, versionOf } from './covered-add-ons.js';
+import { discoveryWhere } from './features-of-the-code.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
 import { TAX_SETTINGS } from './tax-adapter.js';
 
@@ -230,7 +232,8 @@ const day = (at) => at.toISOString().slice(0, 'YYYY-MM-DD'.length);
  * `boundVersion` is what the application's source answers as the version bound.
  * `retired` lists add-on versions the bookings were told are retired, and
  * `withdrawn` the features withdrawn from the trial's end on, by `id` and
- * `featureKey`.
+ * `featureKey`. `replacing` names, for each feature the code says replaced
+ * another, the one it replaced.
  */
 export async function aTrial(
     t,
@@ -252,6 +255,7 @@ export async function aTrial(
         boundVersion = (id) => versionRow(planOnVersion(id)),
         retired = [],
         auditFails = false,
+        replacing = {},
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: utc('2026-11-10').getTime() });
@@ -310,6 +314,7 @@ export async function aTrial(
                 findActivePlanVersion: async (key) => versionRow(planOf(key)) ?? null,
             },
         },
+        { provide: DISCOVERY_SNAPSHOT_TOKEN, useValue: discoveryWhere(replacing) },
         { provide: PromoCodesService, useValue: { redeemedCodeFor: async () => code } },
         {
             provide: AdminAuditService,

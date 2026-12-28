@@ -302,11 +302,13 @@ export class BundleRetirementSwitchService {
                 ),
             };
         }
+        const standingNames = await this.entitlements.standingNames();
         const coverage = await coverageOfAVersionMovedTo(
             {
                 bookings: this.bookings,
                 bundles: this.bundles,
                 addOnsAhead: { of: (id) => this.retirements.addOnsAhead(id) },
+                standingNames,
             },
             booking.subscriptionId,
             replacement,
@@ -327,8 +329,8 @@ export class BundleRetirementSwitchService {
         // Not null: `addOnMisfits` refuses a replacement without a price here.
         const terms = retirementSwitchTerms(
             {
-                retired: bundleVersionSide(retired, plan.planKey),
-                replacement: bundleVersionSide(replacement, plan.planKey),
+                retired: bundleVersionSide(standingNames, retired, plan.planKey),
+                replacement: bundleVersionSide(standingNames, replacement, plan.planKey),
                 lastDayToCancel: notice.lastDayToCancel,
             },
             rhythm,

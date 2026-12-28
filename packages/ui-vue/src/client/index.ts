@@ -27,6 +27,7 @@
 //   - version:              ADMIN_UI_VERSION
 //   - pages-quasar-config:  what the Quasar inside the built pages is configured with
 //   - version-change-fields: quotaKeyOfField — reads a diff field path back
+//   - version-changes:      what a refused publish found, and features by name and key
 
 export * from './brand-bridge.js';
 export * from './pages-quasar-config.js';
@@ -85,6 +86,7 @@ export * from './version-draft-check.js';
 export * from './strict-mode-hints.js';
 export * from './identity-accents.js';
 export * from './version-change-fields.js';
+export * from './version-changes.js';
 export { looksLikeEmail, trimChar } from './text-shape.js';
 export { asSent, nameOfValue } from './value-names.js';
 export {

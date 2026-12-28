@@ -558,7 +558,7 @@ describe('the deletion day the route reads from the body', () => {
     }
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('the amount due the route reads from the body', () => {
     test('is compared with what is due now, and a page that showed another is refused', async (t) => {
         at(t, RETURN_AT);

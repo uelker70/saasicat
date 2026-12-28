@@ -763,6 +763,7 @@ const TENANT_VERSION_OFFER_AS_DECIDED: VersionOfferTerms = {
     creditCurrency: null,
     dueNet: 0,
     creditToAccountNet: 0,
+    openPeriods: null,
     // Regular taxation at 19 %, decided for the tenant's subscriber, so the
     // card says the rate rather than that the amounts are net. Nothing is
     // charged when it is taken, so no gross is due.
@@ -1016,7 +1017,7 @@ const PLAN_CHANGE_ENDING_ADD_ONS_READ: typeof PLAN_CHANGE_PREVIEW_READ = {
         {
             code: 'ADD_ON_ENDS_WITH_CHANGE',
             message:
-                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 7.50 EUR of what you paid for it.',
+                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 7.50 EUR for the time after that.',
             params: { ...DMS_ENDS, creditNet: '7.50', currency: 'EUR' },
         },
         {
@@ -1053,7 +1054,7 @@ const PLAN_CHANGE_CREDIT_OVER_THE_CHARGE_READ: typeof PLAN_CHANGE_PREVIEW_READ =
         {
             code: 'ADD_ON_ENDS_WITH_CHANGE',
             message:
-                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 150.00 EUR of what you paid for it.',
+                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 150.00 EUR for the time after that.',
             params: { ...DMS_ENDS, creditNet: '150.00', currency: 'EUR' },
         },
     ],

@@ -111,6 +111,26 @@ test('the version offer is read under the same prefix and answered as the offer 
     assert.deepEqual(calls, ['GET /api/v1/billing/version-offer']);
 });
 
+// @requirement SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+test('an add-on is cancelled naming the day the page showed, and none where it showed none', async () => {
+    const { client, calls } = makeRecordingHttp();
+    const billing = useTenantBilling({ http: client, autoLoad: false });
+
+    await billing.cancelBundle('sb-1', '2026-12-01T13:00:00.000Z');
+    await billing.cancelBundle('sb-1');
+
+    assert.deepEqual(
+        calls.filter((c) => c.method === 'DELETE').map((c) => [c.url, c.body]),
+        [
+            [
+                '/billing/subscription-bundles/sb-1',
+                { expectedEffectiveAt: '2026-12-01T13:00:00.000Z' },
+            ],
+            ['/billing/subscription-bundles/sb-1', {}],
+        ],
+    );
+});
+
 // @requirement SC-SUB-021 — A newer version is taken by naming it, the way its kind says
 test('an offer is taken by posting the version shown, and the usage reloaded after', async () => {
     const { client, calls } = makeRecordingHttp();
@@ -161,6 +181,29 @@ test('taking an offer or switching early sends the add-ons the page said end, al
                 { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'] },
             ],
             ['/billing/retirement/switch', { planVersionId: 'pv-9', addOnsEnding: [] }],
+        ],
+    );
+});
+
+// @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+test('taking an offer sends the kind of offer the page showed', async () => {
+    const { client, calls } = makeRecordingHttp();
+    const billing = useTenantBilling({ http: client, autoLoad: false });
+
+    await billing.acceptVersionOffer('pv-2', [], 'more-for-more');
+    await billing.acceptBundleVersionOffer('sb-1', 'bv-2', 'takes-something-away');
+
+    assert.deepEqual(
+        calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]),
+        [
+            [
+                '/billing/version-offer/accept',
+                { planVersionId: 'pv-2', addOnsEnding: [], class: 'more-for-more' },
+            ],
+            [
+                '/billing/subscription-bundles/sb-1/version-offer/accept',
+                { bundleVersionId: 'bv-2', class: 'takes-something-away' },
+            ],
         ],
     );
 });

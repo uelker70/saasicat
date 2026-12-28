@@ -53,6 +53,7 @@ import {
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { coverageOfAVersionMovedTo } from './add-on-covered.js';
 import {
@@ -66,6 +67,7 @@ import { bookingOverBy, bookingPeriodEndOf } from './bundle-retirement-reach.js'
 import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
 import { bundleVersionSide, comparedFieldsOfSide } from './bundle-version-sides.js';
 import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
 import { planFeaturesAt, type PlansAhead } from './plans-ahead.js';
 import {
@@ -115,6 +117,10 @@ export class BundleVersionOfferService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // The names the versions are compared by (`standingNamesFrom`). Provided
+        // wherever this module is; null only in a service constructed directly.
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: NamesOfFeatures | null = null,
     ) {}
 
     /**
@@ -144,8 +150,9 @@ export class BundleVersionOfferService {
         const rhythm = (booking.billingCycle as BillingCycle | null) ?? plan.billingCycle;
         if (addOnMisfits(offered, plan, rhythm).length > 0) return null;
 
-        const boundSide = bundleVersionSide(bound, plan.planKey);
-        const offeredSide = bundleVersionSide(offered, plan.planKey);
+        const standingNames = await standingNamesFrom(this.entitlements);
+        const boundSide = bundleVersionSide(standingNames, bound, plan.planKey);
+        const offeredSide = bundleVersionSide(standingNames, offered, plan.planKey);
         const verdict = classifyVersionOffer(
             comparedFieldsOfSide(boundSide, rhythm),
             comparedFieldsOfSide(offeredSide, rhythm),
@@ -177,7 +184,12 @@ export class BundleVersionOfferService {
         const features = await this.planFeaturesOn(plansOn);
         if (features === null) return null;
         const coverage = await coverageOfAVersionMovedTo(
-            { bookings: this.bookings, bundles: this.bundles, addOnsAhead: this.addOnsAhead },
+            {
+                bookings: this.bookings,
+                bundles: this.bundles,
+                addOnsAhead: this.addOnsAhead,
+                standingNames,
+            },
             booking.subscriptionId,
             offered,
             { features },
@@ -336,8 +348,9 @@ export function unreadPlanMessage(unread: Iterable<readonly [string, string]>): 
 
 /**
  * The end of the booking's running term at `now`: the later of the end of the
- * period it is in and its minimum term, never after the subscription ends —
- * the moment a cancellation declared now would take effect. Null where the
+ * period it is in and its minimum term, never after the subscription ends.
+ * A cancellation declared on the last day of a period that is over already
+ * leaves with that one instead (`periodOfTheBookingEndedToday`). Null where the
  * booking carries no period an end can be counted from. `timeZone` is the
  * installation's (`bookingPeriodEndOf`).
  */
@@ -347,7 +360,9 @@ export function bookingTermEndOf(
     now: Date,
     timeZone: string,
 ): Date | null {
-    const periodEnd = bookingPeriodEndOf(booking, sub, now, timeZone);
+    // The first end past `now`: at the very moment one period ends, the
+    // booking is in the next.
+    const periodEnd = bookingPeriodEndOf(booking, sub, new Date(now.getTime() + 1), timeZone);
     if (!periodEnd) return null;
     return resolveBundleCancelEffectiveAt({
         canceledAt: now,

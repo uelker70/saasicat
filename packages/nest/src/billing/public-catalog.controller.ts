@@ -1,15 +1,14 @@
 import { Controller, Get, Inject, Optional, Query } from '@nestjs/common';
 import {
     FEATURE_WITHDRAWAL_MOMENTS,
-    buildFeatureRequiresIndex,
-    collectUnsatisfiedRequires,
     installationZoneOf,
     withDays,
     withdrawnFeaturesOf,
     type BundleRepository,
     type BundleVersionRow,
     type CatalogEntryRepository,
-    type FeatureRequiresIndex,
+    type DiscoverySnapshot,
+    type FeatureCatalogEntryRow,
     type FeatureUiRegistry,
     type FeatureWithdrawalMark,
     type FeatureWithdrawalRepository,
@@ -18,6 +17,11 @@ import {
     type MarketingTopFeature,
     type PlanCatalogSettings,
 } from '@saasicat/core';
+import {
+    missingInSelection,
+    needsOnAPublicPage,
+    type FeatureNeeds,
+} from './add-on-dependencies.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { BILLING_FEATURE_UI_REGISTRY_TOKEN } from './feature-ui-registry.tokens.js';
@@ -27,8 +31,14 @@ import {
     PUBLIC_CATALOG_MARKETING_REPOSITORY_TOKEN,
 } from './public-catalog.tokens.js';
 import { SaaSiCatPublicRoute } from '../core/public-route.js';
+import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
+import {
+    buildReplacedByIndex,
+    featuresAsGranted,
+    standingNamesOf,
+} from '../entitlement/feature-aliases.js';
 import { FEATURE_WITHDRAWAL_REPOSITORY_TOKEN } from './tenant-billing.tokens.js';
-import { getMarketedPlans } from './plan-helpers.js';
+import { getMarketedPlans, isFeaturePlannedOnly } from './plan-helpers.js';
 
 // PublicCatalogController — auth-free readable catalog for marketing,
 // onboarding and tenant self-service UIs.
@@ -74,11 +84,11 @@ interface PublicBundleEntry {
     monthlyNet: string | null;
     yearlyNet: string | null;
     /**
-     * Uncovered feature dependencies (#35): union of the `requires` of the
-     * contained features minus the ones contained in the bundle itself. The
-     * configurator greys out the bundle if these keys are neither in the plan
-     * nor in the current selection. Empty without a CatalogEntryRepository
-     * (no requires data available).
+     * What the bundle needs and is not granted by itself, by the names of
+     * today: what an offer of it is refused for where neither the plan nor
+     * another bundle brings it. The configurator greys out the bundle if these
+     * keys are neither in the plan nor in the current selection. Empty without
+     * a CatalogEntryRepository (no requires data available).
      */
     requiresFeatures: string[];
     marketing?: MarketingFields;
@@ -108,6 +118,11 @@ export class PublicCatalogController {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // What the code replaces each feature by. Without it a plan and a
+        // bundle name their features as their version was written.
+        @Optional()
+        @Inject(DISCOVERY_SNAPSHOT_TOKEN)
+        private readonly discovery: Pick<DiscoverySnapshot, 'features'> | null = null,
     ) {}
 
     @Get('plans')
@@ -118,7 +133,12 @@ export class PublicCatalogController {
         // — `?lang=XX` is the documented query param,
         // `?locale=XX` remains accepted as an alias.
         const locale = lang || localeParam;
-        const plans = getMarketedPlans(await this.planCatalogs.current()).map((plan) => ({
+        const catalog = await this.planCatalogs.current();
+        const granted = featuresAsGranted(
+            buildReplacedByIndex(this.discovery?.features ?? []),
+            (key) => isFeaturePlannedOnly(catalog, key),
+        );
+        const plans = getMarketedPlans(catalog).map((plan) => ({
             id: plan.id,
             name: plan.name ?? plan.id,
             tagline: plan.tagline ?? '',
@@ -126,7 +146,7 @@ export class PublicCatalogController {
             yearlyNet: plan.yearlyNet ?? null,
             popular: plan.popular ?? false,
             quotas: plan.quotas,
-            features: plan.features,
+            features: standingNamesOf(plan.features, granted),
         }));
         // Marketing merge: one optional projection per PlanVersion.
         // Currently not possible because plans in the PublicCatalog only carry
@@ -215,31 +235,29 @@ export class PublicCatalogController {
         const locale = lang || localeParam;
         if (!this.bundleRepo) return [];
         const stems = await this.bundleRepo.list({});
-        const requiresIndex = await this.loadFeatureRequiresIndex();
+        // Without the entries no feature needs any (`SC-MKT-012`).
+        const needs = await needsOnAPublicPage(
+            await this.featureEntries(),
+            this.discovery,
+            this.planCatalogs,
+        );
         const out: PublicBundleEntry[] = [];
         const now = new Date();
         for (const stem of stems) {
             const live = await this.bundleRepo.findActiveBundleVersion(stem.id, now);
             if (!live) continue;
             const marketing = await this.lookupMarketing('BUNDLE', live.id, locale);
-            out.push(this.toBundleEntry(stem.bundleKey, live, marketing, requiresIndex));
+            out.push(this.toBundleEntry(stem.bundleKey, live, marketing, needs));
         }
         return out;
     }
 
-    /**
-     * `requires` data for `requiresFeatures` (#35) — comes from the
-     * FeatureCatalogEntries. Without a CatalogEntryRepository or on DB errors,
-     * an empty index: the auth-free endpoint must not break on this,
-     * `requiresFeatures` then stays conservatively empty.
-     */
-    private async loadFeatureRequiresIndex(): Promise<FeatureRequiresIndex> {
-        if (!this.catalogEntryRepo) return new Map();
+    private async featureEntries(): Promise<FeatureCatalogEntryRow[]> {
+        if (!this.catalogEntryRepo) return [];
         try {
-            const rows = await this.catalogEntryRepo.listFeatures({});
-            return buildFeatureRequiresIndex(rows);
+            return await this.catalogEntryRepo.listFeatures({});
         } catch {
-            return new Map();
+            return [];
         }
     }
 
@@ -275,7 +293,7 @@ export class PublicCatalogController {
         bundleKey: string,
         live: BundleVersionRow,
         marketing: MarketingFields | undefined,
-        requiresIndex: FeatureRequiresIndex,
+        needs: FeatureNeeds,
     ): PublicBundleEntry {
         const features = live.features as string[];
         return {
@@ -283,11 +301,11 @@ export class PublicCatalogController {
             bundleKey,
             label: live.label,
             description: null,
-            features,
+            features: standingNamesOf(features, needs),
             quotas: live.quotas as Record<string, number>,
             monthlyNet: live.monthlyNet,
             yearlyNet: live.yearlyNet,
-            requiresFeatures: collectUnsatisfiedRequires(features, requiresIndex),
+            requiresFeatures: missingInSelection(features, needs),
             marketing,
         };
     }

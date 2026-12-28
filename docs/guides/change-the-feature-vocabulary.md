@@ -40,6 +40,49 @@ the old key on each successor. The old code can be deleted in the same commit.
 
 This is the route for a rename. It costs one line, and there is nothing to run.
 
+### What is sold until the plan is published again
+
+A plan or an add-on on sale keeps the old key until you publish a version with the new one. It is
+sold as what it grants meanwhile: `/billing/plans`, `/billing/bundles` and the marketing catalogue
+name `ATLAS_AES` where the version holds `ATLAS`, a split names every successor, and a checkout offer
+judges what a feature needs by the new keys. An add-on that needs `ATLAS_AES` can be chosen beside a
+plan that holds `ATLAS`, and a plan that holds `ATLAS` is not sold while it lacks what `ATLAS_AES`
+needs. A successor marked `plannedOnly` does not count yet: the old key stays until every successor
+of it is built. The pages and the offer read that mark from the plan catalogue your application
+grants by; the mark at a catalogue entry decides only where you wire no plan catalogue.
+
+What a customer holds already is asked by the new keys too (`SC-BUN-102`). An add-on that brings
+`ATLAS_AES` is not sold beside a plan that holds `ATLAS`, and a plan change to that plan ends it and
+credits its unused rest. To your customers, the version you publish with the new key does not count
+as taking `ATLAS` away: if it changes nothing else, nobody is offered it, and everybody keeps the
+feature. A retirement they were told of before names the new key too, on their page and in its
+reminder.
+
+The publish step compares by the new keys as well (`SC-PLAN-032`). A version that only renames is
+published without a confirmation, and the admin names the change on a line of its own, "Renamed
+features: Vehicle search (ATLAS) → Vehicle search (ATLAS_AES)". The route still refuses with
+`PLAN_VERSION_REGRESSION` or `BUNDLE_VERSION_REGRESSION`, until the request says
+`forceRegressive: true`, where the version really takes something away or costs more:
+
+- another feature is missing, a quota is lower or a price is higher;
+- a split leaves out one of its parts;
+- a successor is still `plannedOnly`, so the old key is what was sold. The mark counts in the
+  catalogue's entries and in the plan catalogue your application grants by.
+
+Two features cannot replace each other: rename one there and back, and leave both declarations in the
+code, and publishing a further version is refused with `FEATURE_REPLACES_CYCLE`, which names the
+circle. Take out the `replaces` that no longer holds.
+
+Two things keep what was written (`SC-MKT-040`):
+
+- **The top features of a plan's marketing entry** keep the key and the words an operator gave them,
+  and rows your application builds itself keep its keys. Change those yourself.
+- **A feature that a plan or an add-on names and that is `plannedOnly`** stays in its list and
+  supplies nothing. Another add-on that needs it looks available beside it on the sign-up page, and
+  the offer refuses the two together.
+
+A page that words features by key needs the text for the new key.
+
 ## Second choice: carry the vocabulary into the contracts
 
 Some changes have no old key to replace:

@@ -308,6 +308,7 @@ import {
     type BundlePreviewShape,
     type PlanChangePreviewIssueShape,
     type SubscriptionBundleShape,
+    type VersionOfferShape,
 } from '@saasicat/ui-vue';
 import {
     useTenantBillingCatalog,
@@ -317,11 +318,7 @@ import {
 } from '@saasicat/ui-vue';
 import { useSuperAdminI18n } from '@saasicat/ui-vue';
 import type { HttpClient } from '@saasicat/ui-vue';
-import {
-    BILLING_ERROR_CODES,
-    type BundleStanding,
-    type VersionOfferWithDays,
-} from '@saasicat/core';
+import { BILLING_ERROR_CODES, type BundleStanding } from '@saasicat/core';
 import {
     issueSentence,
     refusalBlockersOf,
@@ -866,6 +863,7 @@ async function onTakeBundleOffer(subscriptionBundleId: string, bundleVersionId: 
         const result = await billing.acceptBundleVersionOffer(
             subscriptionBundleId,
             bundleVersionId,
+            booking?.offer?.class,
         );
         const words = effectiveI18n.value;
         const said = result.immediate
@@ -921,14 +919,21 @@ async function onConfirmBundlePreview() {
                 addOnsEnding: shown?.map((addOn) => addOn.subscriptionBundleId),
             });
         } else {
-            await billing.cancelBundle(action.subscriptionBundleId);
+            // The day the dialog named, for the server to check.
+            await billing.cancelBundle(
+                action.subscriptionBundleId,
+                bundlePreview.value?.action === 'cancel'
+                    ? bundlePreview.value.effectiveAt
+                    : undefined,
+            );
         }
         bundlePreviewOpen.value = false;
         pendingBundleAction.value = null;
     } catch (err) {
-        // The booking ends other add-ons by now than the dialog said. Nothing
-        // was booked; the preview is asked again, so what is confirmed next is
-        // what the booking does now.
+        // The booking ends other add-ons by now than the dialog said, or the
+        // add-on cancelled ends on another day. Nothing was written;
+        // the preview is asked again, so what is confirmed next is what
+        // confirming does now.
         if (refusalOf(err)?.code === BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED) {
             await openBundlePreview(action);
             bundlePreviewChanged.value = true;
@@ -950,7 +955,7 @@ function featureLabelResolved(key: string): string {
 
 // ── The version offer (#357) ─────────────────────────────────────────────
 
-const versionOffer = ref<VersionOfferWithDays | null>(null);
+const versionOffer = ref<VersionOfferShape | null>(null);
 const takingOffer = ref(false);
 /** Why taking the offer was refused. Stays until the next attempt. */
 const offerError = ref<string | null>(null);
@@ -1020,11 +1025,13 @@ async function onTakeVersionOffer(planVersionId: string): Promise<void> {
     offerError.value = null;
     versionSwitchNote.value = null;
     try {
-        // What the card said ends, for the server to check; an older server names none.
+        // What the card said ends and the kind of offer it showed, for the
+        // server to check; an older server names no add-ons.
         const shown = 'addOnsEnding' in taken ? taken.addOnsEnding : undefined;
         const result = await billing.acceptVersionOffer(
             planVersionId,
             shown?.map((addOn) => addOn.subscriptionBundleId),
+            taken.class,
         );
         const version = String(taken.offered.version);
         versionSwitchNote.value = result.immediate
@@ -1039,7 +1046,7 @@ async function onTakeVersionOffer(planVersionId: string): Promise<void> {
         if (body?.code === 'VERSION_OFFER_CHANGED') {
             // SAFETY: `VERSION_OFFER_CHANGED` carries the offer as the platform's
             // `VersionOfferService` builds it, the days of `takesEffectAt` included.
-            versionOffer.value = (body.offer as VersionOfferWithDays | null | undefined) ?? null;
+            versionOffer.value = (body.offer as VersionOfferShape | null | undefined) ?? null;
         }
         offerError.value = refusalText(err);
         offerBlockers.value = refusalBlockersOf(err);

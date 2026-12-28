@@ -571,7 +571,7 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     scheduled change or a retirement's move on its date take the lock of
     invariant 1 (`SC-BUN-098`), a run one tenant at a time, each on a
     transaction of its own. `SubscriptionBundleRepository.add`, `reactivate`,
-    `findById`, `cancel`, `endNow` and `openFirstPeriod`, the plan writes of
+    `findById`, `cancel`, `endNow`, `openFirstPeriod` and `openNextPeriod`, the plan writes of
     invariant 7, `cancelSubscription` and `convertTrial` write and read on the
     transaction they are given, so a booking or a change and the ends it makes
     stand or fall with the transaction that holds the lock, and the next holder
@@ -593,13 +593,16 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     to the row through a foreign key — a booking stored without the lock, a
     promo code redemption — does not (`SC-COMP-022`); a plan write that locks
     the row itself takes the same lock, so it raises none.
-28. **An end decided for a version is written only on it.**
+28. **An end decided for a version or a period is written only on it.**
     `SubscriptionBundleRepository.cancel` and `endNow` take the version and the
     switch the caller read the booking on (`whileOn`) into the condition of
     their write: where the booking stands elsewhere, `cancel` refuses with
     `subscriptionBundleMovedMeanwhile` — after `subscriptionBundleGone` and
     `subscriptionBundleAlreadyCancelled` — and `endNow` answers null. Without
-    `whileOn` the version does not matter (`SC-BUN-090`).
+    `whileOn` the version does not matter (`SC-BUN-090`). `cancel` takes the end
+    of the period the caller dated the cancellation by in the same way
+    (`whilePeriod`, null for a booking without a period): a period charged and
+    opened meanwhile is not cut off (`SC-BUN-103`).
 29. **An end and its record are written together.** `cancel` and `endNow`
     write on the transaction they are given and read back on it, and a refusal
     is answered from a read, never from a statement that failed, so the
@@ -614,7 +617,11 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     decides from a journal the other is about to write to (`SC-PRIC-136`). The
     lock is `FOR NO KEY UPDATE`: an entry, an invoice or a payment that refers
     to the subscriber does not wait. Whoever takes the turn of an invoice's
-    chain as well takes it after this one.
+    chain as well takes it after this one. A change that charges periods no
+    renewal has opened moves each booking on to the last of them on that same
+    transaction: `SubscriptionBundleRepository.openNextPeriod` is one
+    conditional statement and answers null where the booking's period ends
+    elsewhere by now or its cancellation is not the one read (`SC-PRIC-151`).
 31. **A trial converts whole.** `TenantSubscriptionWritePort.convertTrial` is
     one conditional statement: it takes the row only while its status is
     `TRIAL`, its trial still ends when the caller read, neither cancellation

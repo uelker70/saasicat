@@ -214,7 +214,7 @@ describe('taking the return out', () => {
         assert.equal(calls[0].body.expectedDeletesOn, null);
     });
 
-    // @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+    // @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
     test('sends the amount the preview named as due, or that it named none, and nothing where it states none', async () => {
         const choice = {
             plan: 'STANDARD',

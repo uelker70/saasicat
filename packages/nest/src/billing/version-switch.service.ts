@@ -62,7 +62,8 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { codedError } from '../errors/coded-error.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
-import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { recordChargesOfAddOnsBefore } from './charges/record-charges-before.js';
+import { SubscriberChargeService, type BookingMoved } from './charges/subscriber-charge.service.js';
 import {
     CONTRACT_FREEZE_PORT_TOKEN,
     type ContractFreezePort,
@@ -78,6 +79,7 @@ import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js
 import { BookingLock, SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import type { OfferedClass } from './offer-class-shown.js';
 import { quotaOverTargetBlockers } from './quota-over-target.js';
 import { RetirementMoveService } from './retirement-move.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -140,7 +142,9 @@ export class VersionSwitchService {
      * Takes the offer of `planVersionId`, provided it is still the one offered.
      * `addOnsShown` are the bookings the page said would end, where it names
      * them: the switch goes ahead only while the offer ends those and no
-     * other, as it does the version.
+     * other, as it does the version. `classShown` is the kind of offer the page
+     * showed, where it names it, and holds the same way: the kind says when the
+     * switch applies and what is charged at once.
      *
      * Decided before the lock on the subscription and written under it, while
      * the subscription and the add-ons running are as the decision read them
@@ -152,13 +156,15 @@ export class VersionSwitchService {
         planVersionId: string,
         now = new Date(),
         addOnsShown?: readonly string[],
+        classShown?: OfferedClass,
     ): Promise<VersionSwitchResult> {
         const { decided } = await this.unlessUnclaimed(tenantId, now, () =>
             writeWithItsContract(
                 { lock: this.lock, logger: this.logger, what: 'a version switch' },
                 tenantId,
                 now,
-                () => this.decide(tenantId, planVersionId, now, addOnsShown),
+                (_at, moved) =>
+                    this.decide(tenantId, planVersionId, now, { addOnsShown, classShown, moved }),
                 (decision, tx, running) =>
                     decision.atTermEnd
                         ? this.scheduleAtTermEnd(tenantId, decision, now, tx)
@@ -179,7 +185,7 @@ export class VersionSwitchService {
         tenantId: string,
         planVersionId: string,
         now: Date,
-        addOnsShown: readonly string[] | undefined,
+        { addOnsShown, classShown, moved }: OfferAsShown & { readonly moved: BookingMoved },
     ): Promise<SwitchDecided> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub) {
@@ -199,6 +205,7 @@ export class VersionSwitchService {
         const offer = await this.offers.termsFor(tenantId, sub, now);
         if (
             offer?.offered.planVersionId !== planVersionId ||
+            (classShown && offer.class !== classShown) ||
             (addOnsShown && !endsTheAddOnsShown(offer, addOnsShown))
         ) {
             throw offerChanged(planVersionId, offer);
@@ -219,6 +226,7 @@ export class VersionSwitchService {
             );
             return { sub, offer, atTermEnd, contract: null };
         }
+        const { addOnsEnding } = offer;
         const contract = await composeTheContract(
             this.contractFreeze,
             tenantId,
@@ -226,10 +234,13 @@ export class VersionSwitchService {
                 plan: sub.plan,
                 planVersionId: offer.offered.planVersionId,
                 boundAt: now,
-                addOnsEnding: offer.addOnsEnding,
+                addOnsEnding,
             },
             contractUnlessTrialOf(sub, now),
         );
+        // Once nothing refuses the switch: what the add-ons it ends owe for the
+        // time before, which no later run charges.
+        await recordChargesOfAddOnsBefore(this.charges, tenantId, addOnsEnding, now, moved);
         return { sub, offer, atTermEnd, contract };
     }
 
@@ -493,6 +504,12 @@ function offerChanged(planVersionId: string, offer: VersionOfferTerms | null): C
 
 function subscriptionChanged(): ConflictException {
     return new ConflictException(SUBSCRIPTION_CHANGED);
+}
+
+/** What the page showed of the offer beside its version, where it names it. */
+interface OfferAsShown {
+    readonly addOnsShown?: readonly string[];
+    readonly classShown?: OfferedClass;
 }
 
 /**

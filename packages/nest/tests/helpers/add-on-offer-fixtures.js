@@ -22,6 +22,7 @@ import {
     subscriptionOf,
 } from './add-on-retirement-fixtures.js';
 import { auditLogFailing } from './audit-log.js';
+import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 
 export { NOW };
 
@@ -176,7 +177,7 @@ export function usageOf(subscriptions) {
  * journal fails to record before it records again, `auditFailures` how many
  * times the audit log fails to write. `whileFreezing(rows)` is what happens to
  * the bookings while a contract is being written; what it throws, the freeze
- * throws.
+ * throws. `names` is what features go by today (`namesWhere`).
  */
 export function offering({
     versions = [BOOKED, IMPROVEMENT],
@@ -196,6 +197,7 @@ export function offering({
     journalFailures = 0,
     auditFailures = 0,
     settings = null,
+    names = NAMES_AS_WRITTEN,
 } = {}) {
     const catalogue = catalogueOf(versions, { deleted });
     const usage = usageOf(subscriptions);
@@ -223,7 +225,7 @@ export function offering({
             frozen.push(args);
         },
     };
-    const entitlements = { invalidateTenant: (tenantId) => invalidated.push(tenantId) };
+    const entitlements = { ...names, invalidateTenant: (tenantId) => invalidated.push(tenantId) };
     let failuresLeft = journalFailures;
     const charges = {
         async recordDueCharges(tenantId) {
@@ -253,6 +255,7 @@ export function offering({
         run,
         { of: async () => told },
         settings,
+        entitlements,
     );
     const switches = new BundleVersionSwitchService(
         offers,

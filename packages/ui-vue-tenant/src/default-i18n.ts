@@ -353,7 +353,7 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
      */
     wizardSubscriptionChanged: string;
     /**
-     * An add-on a change ends, with what of its paid period is credited:
+     * An add-on a change ends, with the credit for the rest of its period:
      * `{bundleName}`, `{coveredBy}` (what includes it) and `{amount}`.
      */
     addOnEnds: string;
@@ -380,6 +380,16 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     addOnDueAfterCredit: string;
     /** Where the credits exceed the change: `{amount}` goes to the account. */
     addOnCreditedToAccount: string;
+    /**
+     * What a change made now still charges for the time before it, beside its
+     * own price: `{from}`, `{lastDay}` and `{amount}`, net. For the whole
+     * subscription, as a change into a longer rhythm charges it. Other charges
+     * for the same days can be invoiced already, and the amount can take more
+     * than one invoice, so the sentence claims neither.
+     */
+    openPeriodsCharged: string;
+    /** As `openPeriodsCharged`, for the add-ons the change ends alone: `{addOns}` names them. */
+    openPeriodsOfAddOnsCharged: string;
     /**
      * An add-on that ends once the reader confirms a booking or the undoing of
      * a cancellation, with what of its paid period is credited: `{bundleName}`,
@@ -733,6 +743,11 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     returnEarlierContractCharged: string;
     /** As `returnEarlierContractCharged`, where the sum is in the tenant's favour. */
     returnEarlierContractCredited: string;
+    /**
+     * What coming back still charges of the subscription that ended, on an
+     * invoice of its own: `{from}`, `{lastDay}` and `{amount}`, net.
+     */
+    returnOpenPeriodsCharged: string;
     /** The first period, from its first day, `{start}`, to and including its last, `{end}`. */
     returnPeriod: string;
     /** The days of notice a cancellation of the new subscription is owed: `{days}`. */
@@ -1068,7 +1083,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     wizardSubscriptionChanged:
         'Ihr Abonnement hat sich inzwischen geändert, deshalb wurde nichts gewechselt. Wir haben die Vorschau neu berechnet; bitte prüfen Sie sie, bevor Sie bestätigen.',
     addOnEnds:
-        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
+        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen {amount} an.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_DE.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
         '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket am {date}, wenn der Wechsel wirksam wird.',
@@ -1078,6 +1093,10 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     addOnDueAfterCredit: 'Nach der Anrechnung heute zu zahlen',
     addOnCreditedToAccount:
         'Nach der Anrechnung zahlen Sie heute nichts; {amount} werden Ihrem Konto gutgeschrieben.',
+    openPeriodsCharged:
+        'Für die Zeit vom {from} bis {lastDay} haben wir Ihnen {amount} netto noch nicht berechnet. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
+    openPeriodsOfAddOnsCharged:
+        'Für {addOns} haben wir Ihnen {amount} netto noch nicht berechnet, für die Zeit vom {from} bis {lastDay}. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
     addOnEndsOnConfirming:
         '{coveredBy} enthält alle Funktionen von {bundleName}. {bundleName} endet, sobald Sie bestätigen, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
     addOnEndsOnConfirmingNothingToCredit:
@@ -1275,6 +1294,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Auf einer eigenen Rechnung kommen {amount} netto für Ihr bisheriges Abonnement dazu: Eine Preisminderung dort endet heute.',
     returnEarlierContractCredited:
         'Auf einer eigenen Rechnung schreiben wir Ihnen {amount} netto aus Ihrem bisherigen Abonnement gut.',
+    returnOpenPeriodsCharged:
+        'Für die Zeit vom {from} bis {lastDay} haben wir Ihnen {amount} netto noch nicht berechnet. Das holen wir mit dem neuen Abonnement nach und stellen es gesondert in Rechnung.',
     returnPeriod: 'Beginnt am {start}; der erste Zeitraum läuft bis einschließlich {end}.',
     returnNotice: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tagen.',
     returnNoticeOne: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tag.',
@@ -1585,7 +1606,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     wizardSubscriptionChanged:
         'Your subscription changed in the meantime, so nothing was changed. We have worked out the preview again; please check it before you confirm.',
     addOnEnds:
-        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {amount} of what you paid for it.',
+        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {amount} for the time after that.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_EN.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
         '{bundleName} is included in {coveredBy}, so your add-on ends on {date}, when the change takes effect.',
@@ -1595,6 +1616,10 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     addOnDueAfterCredit: 'Due today after the credit',
     addOnCreditedToAccount:
         'After the credit you pay nothing today; {amount} is credited to your account.',
+    openPeriodsCharged:
+        'We have not yet charged you {amount} net for {from} to {lastDay}. We do so with the change and invoice it separately.',
+    openPeriodsOfAddOnsCharged:
+        'We have not yet charged you {amount} net for {addOns} from {from} to {lastDay}. We do so with the change and invoice it separately.',
     addOnEndsOnConfirming:
         '{coveredBy} includes every feature of {bundleName}. {bundleName} ends once you confirm, and we credit you {amount} of what you paid for it.',
     addOnEndsOnConfirmingNothingToCredit:
@@ -1787,6 +1812,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'On an invoice of its own we add {amount} net for your previous subscription: a price reduction there ends today.',
     returnEarlierContractCredited:
         'On an invoice of its own we credit you {amount} net from your previous subscription.',
+    returnOpenPeriodsCharged:
+        'We have not yet charged you {amount} net for {from} to {lastDay}. We do so with the new subscription and invoice it separately.',
     returnPeriod: 'Starts on {start}; the first period runs to the end of {end}.',
     returnNotice: "Can be cancelled to the end of a period with {days} days' notice.",
     returnNoticeOne: "Can be cancelled to the end of a period with {days} day's notice.",
@@ -1889,6 +1916,10 @@ export interface PlanChangeWizardI18n extends TaxNoteI18n, IssueSentenceI18n {
     addOnOverlaps: string;
     addOnDueAfterCredit: string;
     addOnCreditedToAccount: string;
+    /** See `TenantPlanSectionI18n.openPeriodsCharged`. */
+    openPeriodsCharged: string;
+    /** See `TenantPlanSectionI18n.openPeriodsOfAddOnsCharged`. */
+    openPeriodsOfAddOnsCharged: string;
     /** See `TenantPlanSectionI18n.issueMessages`. */
     issueMessages: Partial<Record<string, string>>;
 }
@@ -1999,6 +2030,8 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,
         addOnCreditedToAccount: i18n.addOnCreditedToAccount,
+        openPeriodsCharged: i18n.openPeriodsCharged,
+        openPeriodsOfAddOnsCharged: i18n.openPeriodsOfAddOnsCharged,
         taxNoteByKind: i18n.taxNoteByKind,
         taxNoteNet: i18n.taxNoteNet,
         taxNoteDetailsMissing: i18n.taxNoteDetailsMissing,

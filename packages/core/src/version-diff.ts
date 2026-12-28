@@ -12,6 +12,7 @@
 // imported from `@saasicat/nest/billing` can keep doing so — the
 // re-export remains.
 
+import { namesAsWritten, type StandingNames } from './feature-names.js';
 import { readQuotaValue } from './quota-value.js';
 import type { FeatureKey, QuotaKey } from './plan-catalog.types.js';
 import type { VersionChange, VersionChangeDirection } from './subscription.types.js';
@@ -59,10 +60,99 @@ export interface BundleVersionFields {
     yearlyNet: DecimalLike | null;
 }
 
-export function classifyPlanDiff(oldV: PlanVersionFields, newV: PlanVersionFields): DiffResult {
+/** Features both versions hold, written with other keys in the newer one. */
+export interface FeatureRename {
+    /** The keys the older version wrote them with. */
+    from: FeatureKey[];
+    /** The keys the newer one writes them with. */
+    to: FeatureKey[];
+}
+
+/** What a version holds of features beside the one before it. */
+export interface FeatureComparison {
+    /** What only the newer version holds, by the names of today. */
+    added: FeatureKey[];
+    /** What only the older version holds, by the names of today. */
+    removed: FeatureKey[];
+    renamed: FeatureRename[];
+}
+
+/**
+ * Compares the features of two versions by the names they go by today, so that
+ * a version which only writes a feature with the key that replaced the old one
+ * neither takes it away nor adds it. That it is written differently is said in
+ * `renamed`: a split names every successor, a merge every key it came from.
+ *
+ * A key that is in `removed` or `added` is not renamed as well. That happens
+ * where a feature was split and one part is not built yet: the old key then
+ * still stands for that part, beside the one that is built.
+ */
+export function compareFeatures(
+    oldFeatures: readonly FeatureKey[],
+    newFeatures: readonly FeatureKey[],
+    standingNames: StandingNames = namesAsWritten,
+): FeatureComparison {
+    const before = standingNames(oldFeatures);
+    const after = standingNames(newFeatures);
+    const held = new Set(before);
+    const holds = new Set(after);
+    const removed = before.filter((name) => !holds.has(name));
+    const added = after.filter((name) => !held.has(name));
+
+    const writtenBefore = keysByName(oldFeatures, removed, standingNames);
+    const writtenAfter = keysByName(newFeatures, added, standingNames);
+    const renames = new Map<string, { from: FeatureKey[]; to: Set<FeatureKey> }>();
+    for (const name of new Set(before)) {
+        const from = writtenBefore.get(name);
+        const to = writtenAfter.get(name);
+        if (!from || !to || sameKeys(from, to)) continue;
+        const keys = JSON.stringify([...from].sort());
+        const rename = renames.get(keys) ?? { from, to: new Set<FeatureKey>() };
+        for (const key of to) rename.to.add(key);
+        renames.set(keys, rename);
+    }
+    return {
+        added,
+        removed,
+        renamed: [...renames.values()].map(({ from, to }) => ({ from, to: [...to] })),
+    };
+}
+
+/** The keys of `features` each name of today was written with, `leftOut` aside. */
+function keysByName(
+    features: readonly FeatureKey[],
+    leftOut: readonly FeatureKey[],
+    standingNames: StandingNames,
+): ReadonlyMap<string, FeatureKey[]> {
+    const keys = new Map<string, FeatureKey[]>();
+    for (const key of new Set(features)) {
+        if (leftOut.includes(key)) continue;
+        for (const name of standingNames([key])) {
+            keys.set(name, [...(keys.get(name) ?? []), key]);
+        }
+    }
+    return keys;
+}
+
+function sameKeys(a: readonly FeatureKey[], b: readonly FeatureKey[]): boolean {
+    return a.length === b.length && a.every((key) => b.includes(key));
+}
+
+/**
+ * Classification of a PlanVersion diff for contract protection.
+ *
+ * `standingNames` are the names features go by today (`compareFeatures`).
+ * Without them the features are compared as they were written, which is also
+ * right for a caller that hands in lists read by those names already.
+ */
+export function classifyPlanDiff(
+    oldV: PlanVersionFields,
+    newV: PlanVersionFields,
+    standingNames: StandingNames = namesAsWritten,
+): DiffResult {
     const changes: VersionChange[] = [];
 
-    appendFeatureChanges(changes, oldV.features, newV.features);
+    appendFeatureChanges(changes, compareFeatures(oldV.features, newV.features, standingNames));
     appendQuotaChanges(changes, oldV.quotas, newV.quotas);
     appendDecimalChange(changes, 'monthlyNet', oldV.monthlyNet, newV.monthlyNet, 'lowerIsBetter');
     appendDecimalChange(changes, 'yearlyNet', oldV.yearlyNet, newV.yearlyNet, 'lowerIsBetter');
@@ -73,7 +163,7 @@ export function classifyPlanDiff(oldV: PlanVersionFields, newV: PlanVersionField
 /**
  * Classification of a BundleVersion diff for contract protection.
  *
- * Quotas are compared exactly as they are for a plan.
+ * Features and quotas are compared exactly as they are for a plan.
  *
  * Pricing can be `null` (the bundle only has override pricing); a switch
  * from value ↔ null is classified as REGRESSION (value dropped) or IMPROVEMENT
@@ -83,10 +173,11 @@ export function classifyPlanDiff(oldV: PlanVersionFields, newV: PlanVersionField
 export function classifyBundleVersionDiff(
     oldV: BundleVersionFields,
     newV: BundleVersionFields,
+    standingNames: StandingNames = namesAsWritten,
 ): DiffResult {
     const changes: VersionChange[] = [];
 
-    appendFeatureChanges(changes, oldV.features, newV.features);
+    appendFeatureChanges(changes, compareFeatures(oldV.features, newV.features, standingNames));
     appendQuotaChanges(changes, oldV.quotas, newV.quotas);
     appendNullableDecimalChange(
         changes,
@@ -114,14 +205,8 @@ type Polarity = 'higherIsBetter' | 'lowerIsBetter';
 
 function appendFeatureChanges(
     out: VersionChange[],
-    oldFeatures: FeatureKey[],
-    newFeatures: FeatureKey[],
+    { removed, added, renamed }: FeatureComparison,
 ): void {
-    const oldSet = new Set(oldFeatures);
-    const newSet = new Set(newFeatures);
-    const removed = oldFeatures.filter((f) => !newSet.has(f));
-    const added = newFeatures.filter((f) => !oldSet.has(f));
-
     if (removed.length > 0) {
         out.push({
             field: 'features.removed',
@@ -136,6 +221,14 @@ function appendFeatureChanges(
             oldValue: [],
             newValue: added,
             direction: 'IMPROVEMENT',
+        });
+    }
+    for (const { from, to } of renamed) {
+        out.push({
+            field: 'features.renamed',
+            oldValue: from,
+            newValue: to,
+            direction: 'NEUTRAL',
         });
     }
 }

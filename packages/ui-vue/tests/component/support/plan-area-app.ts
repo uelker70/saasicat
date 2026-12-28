@@ -17,7 +17,7 @@ import {
     createSuperAdminI18n,
     SUPER_ADMIN_I18N_KEY,
 } from '../../../src/vue/use-super-admin-i18n.js';
-import { manifestIn } from './manifest-of-pages.js';
+import { manifestIn, type GrantedFeature } from './manifest-of-pages.js';
 import { provideStubResources } from './stub-resources.js';
 
 const API = '/api/admin';
@@ -82,6 +82,10 @@ export interface PlanServer {
     plans: StoredPlan[];
     versions: StoredVersion[];
     tenantCounts: Record<string, number>;
+    /** The features the code declares, with the keys each replaces. */
+    declared: { featureKey: string; replaces?: string[] }[];
+    /** What the catalogue says of features. */
+    featureEntries: { featureKey: string; label: string; plannedOnly?: boolean }[];
     /** The entries of the log, or nothing the server can answer with. */
     audit: object[] | 'unreadable';
 }
@@ -101,6 +105,8 @@ const freshServer = (): PlanServer => ({
         storedVersion('v-9', OTHER_LIVE),
     ],
     tenantCounts: {},
+    declared: [],
+    featureEntries: [],
     audit: [],
 });
 
@@ -135,6 +141,8 @@ const answer = (status: number, body: object | null) => ({
 function read(server: PlanServer, path: string): object {
     if (path === '/catalog/plans') return server.plans;
     if (path === '/catalog/plans/tenant-counts') return server.tenantCounts;
+    if (path === '/discovery') return { features: server.declared, quotas: [] };
+    if (path === '/catalog/features') return server.featureEntries;
     const plan = server.plans.find(({ id }) => path === `/catalog/plans/${id}/versions`);
     return plan ? server.versions.filter(({ planId }) => planId === plan.id) : [];
 }
@@ -220,8 +228,10 @@ export interface PlanAreaSetting {
     server?: Partial<PlanServer>;
     /** The language of the interface. */
     locale?: 'de' | 'en';
-    /** The currency the manifest names; without one the page is mounted without a manifest. */
+    /** The currency the manifest names; without it or `granted` there is no manifest. */
     currency?: string;
+    /** The features the manifest carries, as they are granted. */
+    granted?: GrantedFeature[];
 }
 
 /** The application at `path`, its administration made of `children`. */
@@ -250,8 +260,9 @@ export async function openPlanArea(
         });
         app.provide(SUPER_ADMIN_HTTP_KEY, serverWith(setting, server, sent));
         app.provide(SUPER_ADMIN_I18N_KEY, createSuperAdminI18n({ locale: setting.locale ?? 'en' }));
-        const { currency } = setting;
-        if (currency) app.provide(SUPER_ADMIN_MANIFEST_KEY, () => manifestIn(currency));
+        const { currency = 'EUR', granted } = setting;
+        if (setting.currency || granted)
+            app.provide(SUPER_ADMIN_MANIFEST_KEY, () => manifestIn(currency, [], granted));
         app.provide(SUPER_ADMIN_NOTIFY_KEY, (kind: string, message: string) => {
             said.push({ kind, message });
         });

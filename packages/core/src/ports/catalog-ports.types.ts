@@ -382,7 +382,7 @@ export interface MarketingProjectionRepository {
 // CatalogEntry — persistence adapter (discovery review)
 // =============================================================================
 
-/** Upsert input for a capability from the discovery sync. */
+/** What the discovery sync writes of a capability. */
 export interface UpsertCapabilityEntryData {
     capabilityKey: string;
     label: string;
@@ -399,7 +399,7 @@ export interface UpsertCapabilityEntryData {
     reason: string | null;
 }
 
-/** Upsert input for a feature from the discovery sync. */
+/** What the discovery sync writes of a feature. */
 export interface UpsertFeatureEntryData {
     featureKey: string;
     label: string;
@@ -413,7 +413,7 @@ export interface UpsertFeatureEntryData {
     core?: boolean;
 }
 
-/** Upsert input for a quota from the discovery sync. */
+/** What the discovery sync writes of a quota. */
 export interface UpsertQuotaEntryData {
     quotaKey: string;
     label: string;
@@ -451,6 +451,11 @@ export interface SetCatalogEntryReviewData {
  *   `approvedBy`/`approvedSignature`) **untouched** on an update —
  *   only the code-derived fields + the status (resolved by the service)
  *   are written.
+ * - `add*` writes a new entry and never touches one whose `<key>` is taken, a
+ *   soft-deleted one included. One statement decides it (`INSERT … ON CONFLICT
+ *   DO NOTHING`): a start that may know only part of an entry runs beside the
+ *   one that knows all of it, and a look-up before the write would let the
+ *   part replace the whole. Returns whether the entry was written.
  * - `retireMissing` marks all non-soft-deleted entries whose key
  *   is not in `presentKeys`: capabilities → `codeStatus = 'retired'`,
  *   features/quotas → `discoveryStatus = 'obsolete'`. Returns the count.
@@ -463,6 +468,10 @@ export interface CatalogEntryRepository {
     upsertCapability(data: UpsertCapabilityEntryData): Promise<CapabilityCatalogEntryRow>;
     upsertFeature(data: UpsertFeatureEntryData): Promise<FeatureCatalogEntryRow>;
     upsertQuota(data: UpsertQuotaEntryData): Promise<QuotaCatalogEntryRow>;
+
+    addCapability(data: UpsertCapabilityEntryData): Promise<boolean>;
+    addFeature(data: UpsertFeatureEntryData): Promise<boolean>;
+    addQuota(data: UpsertQuotaEntryData): Promise<boolean>;
 
     retireMissing(type: 'capability' | 'feature' | 'quota', presentKeys: string[]): Promise<number>;
 

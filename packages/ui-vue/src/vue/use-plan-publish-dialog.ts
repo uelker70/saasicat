@@ -1,6 +1,7 @@
 import { ref, type Ref } from 'vue';
 import type { PlanRow, PlanVersionRow } from '@saasicat/core';
 
+import { versionChangesIn } from '../client/version-changes.js';
 import type { PlanVersionWrites, PublishConsent } from './use-plan-version-writes.js';
 import { useAdminErrorText, useSaMessages } from './use-super-admin-i18n.js';
 
@@ -73,6 +74,18 @@ export function usePlanPublishDialog({
         open.value = true;
     }
 
+    /**
+     * What the server named as changed it found in the draft it has, so what the
+     * dialog says of the draft is read again. Where it cannot be read, the page
+     * says so, and the refusal stands beside what was read before.
+     */
+    async function readTargetAgain(): Promise<void> {
+        const asked = plan.value;
+        const id = target.value?.id;
+        if (!asked || (await reload(asked)) || plan.value?.id !== asked.id) return;
+        target.value = versions.value.find((version) => version.id === id) ?? target.value;
+    }
+
     async function confirm(): Promise<void> {
         if (!target.value || writes.publishing.value) return;
         writes.publishing.value = true;
@@ -80,6 +93,7 @@ export function usePlanPublishDialog({
         try {
             if (await writes.publish(target.value, consent.value)) open.value = false;
         } catch (err) {
+            if (versionChangesIn(err).length > 0) await readTargetAgain();
             refusal.value = err;
         } finally {
             writes.publishing.value = false;

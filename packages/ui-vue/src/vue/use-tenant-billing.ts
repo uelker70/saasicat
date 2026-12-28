@@ -22,6 +22,7 @@ import {
     type BundleVersionSwitchWithDays,
     type CalendarDay,
     type DaysAround,
+    type OpenPeriodsWithDays,
     type QuotedTaxBlockersView,
     type QuotedTaxView,
     type SubscriptionBundleDays,
@@ -256,13 +257,26 @@ export interface AddOnsOfAChangeShape {
 }
 
 /**
- * A newer version of the plan offered beside it, as `GET billing/version-offer`
- * answers: the offer, the tax taking it is charged at and what refuses it for
- * that tax. Both are left out by a server that does not state them.
+ * What a change made now still charges for the time before it, on invoices of
+ * its own: in neither `dueNet` nor `creditToAccountNet`. `null` where nothing
+ * is; left out by a server that does not state it.
  */
-export type VersionOfferShape = VersionOfferWithDays & QuotedTaxBlockersView;
+export interface ChargedBeforeAChangeShape {
+    openPeriods?: OpenPeriodsWithDays | null;
+}
 
-export interface PlanChangePreviewShape extends AddOnsOfAChangeShape, QuotedTaxView {
+/**
+ * A newer version of the plan offered beside it, as `GET billing/version-offer`
+ * answers: the offer, the tax taking it is charged at, what refuses it for
+ * that tax, and what taking it still charges for the time before. Those three
+ * are left out by a server that does not state them.
+ */
+export type VersionOfferShape = Omit<VersionOfferWithDays, 'openPeriods'> &
+    QuotedTaxBlockersView &
+    ChargedBeforeAChangeShape;
+
+export interface PlanChangePreviewShape
+    extends AddOnsOfAChangeShape, QuotedTaxView, ChargedBeforeAChangeShape {
     changeType: 'UPGRADE' | 'DOWNGRADE' | 'CYCLE_CHANGE' | 'NOOP';
     /**
      * The two answers `changeType` collapses into one.
@@ -330,7 +344,8 @@ export interface PlanChangePreviewShape extends AddOnsOfAChangeShape, QuotedTaxV
     /**
      * What the change moves on the contract it leaves, net and signed,
      * positive where the tenant owes it: on that contract's own invoice, and
-     * in neither `dueNet` nor `creditToAccountNet`. `null` where nothing is
+     * in neither `dueNet` nor `creditToAccountNet`; the three together with
+     * `openPeriods` are everything the change asks. `null` where nothing is
      * moved there; left out by a server that does not state it.
      */
     earlierContractNet?: number | null;
@@ -719,14 +734,16 @@ export interface UseTenantBillingResult {
     /**
      * Takes the offer of `planVersionId` — the version the page showed — and
      * reloads. `addOnsEnding` are the ids of the add-ons the page said end
-     * with it (`offer.addOnsEnding`), sent for the server to check. Refused
-     * with `VERSION_OFFER_CHANGED` when that is no longer the version offered,
-     * or the offer ends other add-ons by now; the refusal carries the current
-     * offer.
+     * with it (`offer.addOnsEnding`), and `offerClass` the kind of offer it
+     * showed (`offer.class`), sent for the server to check. Refused with
+     * `VERSION_OFFER_CHANGED` when that is no longer the version offered, or
+     * the offer ends other add-ons or is of another kind by now; the refusal
+     * carries the current offer.
      */
     acceptVersionOffer: (
         planVersionId: string,
         addOnsEnding?: readonly string[],
+        offerClass?: VersionOfferShape['class'],
     ) => Promise<VersionSwitchWithDays>;
     /**
      * Switches to the replacement a retirement names — `planVersionId`, the
@@ -779,8 +796,13 @@ export interface UseTenantBillingResult {
     loadBundles: () => Promise<void>;
     /** Books a bundle via `bundleVersionId` + reloads the usage and the list. */
     addBundle: (bundleVersionId: string, options?: BundleBookingConfirmation) => Promise<void>;
-    /** Cancels a booked bundle via SubscriptionBundle PK + reloads the usage and the list. */
-    cancelBundle: (subscriptionBundleId: string) => Promise<void>;
+    /**
+     * Cancels a booked bundle via SubscriptionBundle PK + reloads the usage and
+     * the list. `expectedEffectiveAt` is the date the page said it ends on (the
+     * cancel preview's `effectiveAt`), sent for the server to check; refused
+     * with `SUBSCRIPTION_CHANGED` where it ends on another one by now.
+     */
+    cancelBundle: (subscriptionBundleId: string, expectedEffectiveAt?: string) => Promise<void>;
     /**
      * Reverses a cancellation that has not yet taken effect + reloads the usage and the list.
      * `addOnsEnding` are the ids of the add-ons the page said end with it
@@ -803,13 +825,16 @@ export interface UseTenantBillingResult {
     ) => Promise<BundleRetirementSwitchResult>;
     /**
      * Takes the newer version offered beside a booking — `bundleVersionId`,
-     * the version the page showed — and reloads. Refused with
-     * `BUNDLE_VERSION_OFFER_CHANGED` when that is no longer the version
-     * offered; the refusal carries the current offer.
+     * the version the page showed — and reloads. `offerClass` is the kind of
+     * offer the page showed (`offer.class`), sent for the server to check.
+     * Refused with `BUNDLE_VERSION_OFFER_CHANGED` when that is no longer the
+     * version offered, or the offer is of another kind by now; the refusal
+     * carries the current offer.
      */
     acceptBundleVersionOffer: (
         subscriptionBundleId: string,
         bundleVersionId: string,
+        offerClass?: BundleVersionOfferWithDays['class'],
     ) => Promise<BundleVersionSwitchWithDays>;
     /**
      * Add preview (#37): proration, next-period price, redundancy hint,
@@ -967,9 +992,14 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         await readAfterChange();
     }
 
-    async function cancelBundle(subscriptionBundleId: string) {
+    async function cancelBundle(subscriptionBundleId: string, expectedEffectiveAt?: string) {
         await reads.changing(() =>
-            sendJson(http, 'DELETE', at(`/subscription-bundles/${subscriptionBundleId}`), {}),
+            sendJson(
+                http,
+                'DELETE',
+                at(`/subscription-bundles/${subscriptionBundleId}`),
+                expectedEffectiveAt === undefined ? {} : { expectedEffectiveAt },
+            ),
         );
         await readAfterChange();
     }
@@ -1008,12 +1038,15 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
     async function acceptBundleVersionOffer(
         subscriptionBundleId: string,
         bundleVersionId: string,
+        offerClass?: BundleVersionOfferWithDays['class'],
     ): Promise<BundleVersionSwitchWithDays> {
         const result = await reads.changing(() =>
             postJson<BundleVersionSwitchWithDays>(
                 http,
                 at(`/subscription-bundles/${subscriptionBundleId}/version-offer/accept`),
-                { bundleVersionId },
+                offerClass === undefined
+                    ? { bundleVersionId }
+                    : { bundleVersionId, class: offerClass },
             ),
         );
         // A switch at once moves the add-on's features and quotas: the usage too.
@@ -1079,12 +1112,14 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
     async function acceptVersionOffer(
         planVersionId: string,
         addOnsEnding?: readonly string[],
+        offerClass?: VersionOfferShape['class'],
     ): Promise<VersionSwitchWithDays> {
+        const shown = switchNaming(planVersionId, addOnsEnding);
         const result = await reads.changing(() =>
             postJson<VersionSwitchWithDays>(
                 http,
                 at('/version-offer/accept'),
-                switchNaming(planVersionId, addOnsEnding),
+                offerClass === undefined ? shown : { ...shown, class: offerClass },
             ),
         );
         await readAfterChange();

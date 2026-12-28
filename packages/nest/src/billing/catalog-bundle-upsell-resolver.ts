@@ -1,12 +1,15 @@
 // Default UpsellOfferResolver (#36) against the catalog bundles.
 //
 // Resolves missing feature keys into purchase offers: all published-and-live,
-// marketed BundleVersions of the project that contain at least one of the
-// missing keys. When `requires` data is available (CatalogEntryRepository,
-// #35), bundles that additionally supply the uncovered dependencies of the
-// missing features are ranked higher — a combo bundle
-// (e.g. SPORTPLATZ = feature + resource module) is the better offer
-// than the feature bundle alone.
+// marketed BundleVersions of the project that grant at least one of the
+// missing keys. What a bundle grants and what is missing are both read by the
+// names of today, so a bundle still on sale under the old name of a feature is
+// offered for the one that replaced it, and none for one planned only.
+//
+// When `requires` data is available (CatalogEntryRepository, #35), bundles that
+// additionally supply the uncovered dependencies of the missing features are
+// ranked higher — a combo bundle (e.g. SPORTPLATZ = feature + resource module)
+// is the better offer than the feature bundle alone.
 //
 // Deliberately NOT hard-wired into the FeatureGuard: consumers register the
 // class explicitly under `UPSELL_OFFER_RESOLVER_TOKEN` (typically in the same
@@ -16,14 +19,21 @@
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
-    buildFeatureRequiresIndex,
-    collectUnsatisfiedRequires,
     type BundleRepository,
     type BundleVersionRow,
     type CatalogEntryRepository,
+    type DiscoverySnapshot,
     type UpsellOffer,
     type UpsellOfferResolver,
 } from '@saasicat/core';
+import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
+import {
+    missingInSelection,
+    needsOnAPublicPage,
+    type FeatureNeeds,
+} from './add-on-dependencies.js';
+import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
 import {
     PUBLIC_CATALOG_BUNDLE_REPOSITORY_TOKEN,
     PUBLIC_CATALOG_CATALOG_ENTRY_REPOSITORY_TOKEN,
@@ -49,6 +59,15 @@ export class CatalogBundleUpsellResolver implements UpsellOfferResolver {
         @Optional()
         @Inject(UPSELL_OFFER_CURRENCY_TOKEN)
         private readonly currency: string | null = null,
+        // What the code replaces each feature by; without it each counts as itself.
+        @Optional()
+        @Inject(DISCOVERY_SNAPSHOT_TOKEN)
+        private readonly discovery: Pick<DiscoverySnapshot, 'features'> | null = null,
+        // Which features are planned only, said where the grants are read from;
+        // without it the entries say so.
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly planCatalogs: Pick<PlanCatalogSource, 'current'> | null = null,
     ) {}
 
     async resolveOffers(featureKeys: string[], tenantId: string): Promise<UpsellOffer[]> {
@@ -57,12 +76,13 @@ export class CatalogBundleUpsellResolver implements UpsellOfferResolver {
         void tenantId;
         if (featureKeys.length === 0) return [];
 
-        const missing = new Set(featureKeys);
-        const wanted = new Set([...featureKeys, ...(await this.lookupUnmetRequires(featureKeys))]);
+        const needs = await this.featureNeeds();
+        const missing = new Set(featureKeys.flatMap(needs.namesOfToday));
+        const wanted = new Set([...missing, ...missingInSelection(featureKeys, needs)]);
 
         const ranked: RankedOffer[] = [];
         for (const live of await this.listLiveMarketedBundles()) {
-            const features = live.features as string[];
+            const features = [...needs.asGranted(new Set(live.features))];
             if (!features.some((key) => missing.has(key))) continue;
             ranked.push({
                 offer: this.toOffer(live),
@@ -74,14 +94,13 @@ export class CatalogBundleUpsellResolver implements UpsellOfferResolver {
     }
 
     /**
-     * Uncovered dependencies of the missing features (#35) — feed into the
-     * coverage ranking. Without a CatalogEntryRepository: empty (ranking
-     * degrades to price).
+     * What the missing features need, for the ranking by coverage, and how each
+     * feature reads as a grant. Without a CatalogEntryRepository none needs any
+     * (the ranking degrades to price).
      */
-    private async lookupUnmetRequires(featureKeys: string[]): Promise<string[]> {
-        if (!this.catalogEntryRepo) return [];
-        const rows = await this.catalogEntryRepo.listFeatures({});
-        return collectUnsatisfiedRequires(featureKeys, buildFeatureRequiresIndex(rows));
+    private async featureNeeds(): Promise<FeatureNeeds> {
+        const entries = this.catalogEntryRepo ? await this.catalogEntryRepo.listFeatures({}) : [];
+        return needsOnAPublicPage(entries, this.discovery, this.planCatalogs);
     }
 
     /** Only the version on sale now, AND marketed — non-marketed bundles are not an offer. */

@@ -617,3 +617,61 @@ _Tested by:_
         - says nothing where nothing is withdrawn, or nobody said
 
 <!-- END proof -->
+
+### SC-CAT-019 — A command line or a job withdraws nothing from the catalogue
+
+🟢 A start that serves no HTTP may hold only part of the application. It adds what the catalogue does
+not know yet, and leaves every entry that is there as it is: not withdrawn, not sent back for
+review, not pointed at a successor. Nor does it replace the discovery snapshot the application
+wrote, unless the operator asks for that with `<app> discovery scan`. The application's own start
+does all of that, and so does the headless scan, which is handed the whole application.
+
+Where it stops: an application that starts with HTTP but holds only part of the modules counts as
+the whole one; there, `autoSyncDiscoveryAtBoot: false` keeps the catalogue from it and
+`discoverySnapshotPath: null` the snapshot. An installation that never serves HTTP withdraws only
+through the headless scan.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/integration/persistence-contract.integration.test.js`
+    - an entry added to the catalogue
+        - is written where its key is free
+        - leaves the one that holds its key as it is, and says so
+        - is written once where two starts add it at the same moment
+- `packages/nest/tests/a-start-without-http-withdraws-nothing.test.js`
+    - a start of the application without HTTP
+        - leaves what the catalogue holds as it is › a feature, a capability and a quota it did not
+          load
+        - leaves what the catalogue holds as it is › an approved feature it loaded one of two
+          capabilities of
+        - leaves what the catalogue holds as it is › a feature and a quota whose replacement alone
+          it loaded
+        - leaves what the catalogue holds as it is › everything, where it loaded nothing
+        - leaves what the catalogue holds as it is › entries another start wrote after it had read
+          the catalogue
+        - leaves what the catalogue holds as it is › in a testing module that is initialised without
+          HTTP as well
+        - leaves what the catalogue holds as it is › and the next start of the whole application
+          finds everything approved
+        - adds what the catalogue does not know yet › to an empty one, for review and with what each
+          feature requires
+        - adds what the catalogue does not know yet › beside entries that are there, which it leaves
+          alone
+        - adds what the catalogue does not know yet › and says in the log that it did only that
+        - while the application, started with HTTP, takes over all of it › withdraws what the code
+          no longer declares and names its successor
+        - while the application, started with HTTP, takes over all of it › sends an approved feature
+          back for review once its code changed
+        - and so does the headless scan, which is handed the whole application › withdraws, sends
+          back for review and writes the snapshot
+        - and so does the headless scan, which is handed the whole application › writes the snapshot
+          alone where the application keeps the catalogue by hand
+        - and the discovery snapshot on disk › stays as the application wrote it
+        - and the discovery snapshot on disk › is written by the application, started with HTTP
+        - and the discovery snapshot on disk › is replaced where the operator asks for a scan
+
+<!-- END proof -->

@@ -38,8 +38,8 @@ export interface CatalogBundle {
     monthlyNet: number | null;
     yearlyNet: number | null;
     /**
-     * Uncovered feature dependencies (#35): union of the `requires` of the
-     * contained features minus those contained in the bundle itself. The UI
+     * What the bundle needs and is not granted by itself, by the names of
+     * today, as an offer of it is refused for. The UI
      * grays out the bundle if these keys are neither in the plan nor in the
      * active bundles. Empty without requires data (graceful).
      */

@@ -112,6 +112,7 @@ const IMMEDIATE_UPGRADE = {
     isImmediate: true,
     effectiveAt: null,
     blockers: [],
+    addOnsEnding: [],
     target: { planVersionId: 'pv-quoted' },
 };
 /** An immediate upgrade the preview priced as a period of its own that starts today. */
@@ -342,6 +343,7 @@ describe('a cancellation arriving while a plan change is being decided', () => {
             isImmediate: false,
             effectiveAt: new Date(),
             blockers: [],
+            addOnsEnding: [],
             target: { planVersionId: 'pv-quoted' },
         };
 

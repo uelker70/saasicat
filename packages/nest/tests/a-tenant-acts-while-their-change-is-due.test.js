@@ -480,7 +480,7 @@ describe('a cancellation while a change is due', () => {
     });
 });
 
-// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
+// @requirement SC-CANC-045 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 describe('a cancellation on the last day of the period a change follows', () => {
     const AT_TEN = '10:00:00.000Z';
     const TERM_ENDS = new Date(`2026-12-01T${AT_TEN}`);

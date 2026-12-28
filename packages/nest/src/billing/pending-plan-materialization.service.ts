@@ -32,7 +32,7 @@ import {
 } from './tenant-billing.tokens.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { recordChargesBefore } from './charges/record-charges-before.js';
-import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { SubscriberChargeService, type BookingMoved } from './charges/subscriber-charge.service.js';
 import {
     CONTRACT_FREEZE_PORT_TOKEN,
     type ContractFreezePort,
@@ -433,12 +433,13 @@ export class PendingPlanMaterializationService {
                 this.lock.decideUntilItHolds(
                     change.tenantId,
                     scheduledFor,
-                    async () => {
+                    async (_at, moved) => {
                         const read = await this.schedulingAsFound(change, scheduledFor);
                         lastRead = read;
                         return this.decide(change, read, scheduledFor, {
                             now: clock(),
                             periodAt: periodAt(),
+                            moved,
                         });
                     },
                     (decided, tx, running) => this.write(change, decided, { tx, running }),
@@ -547,7 +548,11 @@ export class PendingPlanMaterializationService {
         change: DuePendingPlanChange,
         read: SubscriptionUsageRecord | null,
         scheduledFor: Date,
-        { now, periodAt }: { readonly now: Date; readonly periodAt: Date },
+        {
+            now,
+            periodAt,
+            moved,
+        }: { readonly now: Date; readonly periodAt: Date; readonly moved: BookingMoved },
     ): Promise<DueChangeDecided | DueChangeNotMade> {
         const cycle = rhythmTheChangeLandsIn(change);
         // The subscription knows best when it ends; the query says it where no
@@ -610,7 +615,7 @@ export class PendingPlanMaterializationService {
         // tries both again. Where the journal writes a contract the account
         // lacked, the lock reads that as a move and the change is decided once
         // more.
-        await recordChargesBefore(this.charges, change.tenantId, scheduledFor);
+        await recordChargesBefore(this.charges, change.tenantId, scheduledFor, moved);
         // Composed again: a discount runs on for the periods the account has
         // not charged with it yet.
         const contract = await compose();

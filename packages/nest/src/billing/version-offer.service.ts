@@ -57,6 +57,7 @@ import {
 import { PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 import {
@@ -65,9 +66,14 @@ import {
     type AddOnsOfAPlanChange,
 } from './add-ons-a-plan-change-ends.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
-import { termEndOf } from './billing-period.js';
+import { openPeriodsWithDays } from './charges/open-periods.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
-import { awaitsItsRenewal, periodRunningNow } from './period-running-now.js';
+import {
+    awaitsItsRenewal,
+    endOfTheTermRunningNow,
+    periodRunningNow,
+} from './period-running-now.js';
 import { listPriceNet } from './plan-helpers.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeProration } from './proration.js';
@@ -139,6 +145,10 @@ export class VersionOfferService {
             SubscriberService,
             'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
         > | null = null,
+        // The names the versions are compared by (`standingNamesFrom`). Provided
+        // wherever this module is; null only in a service constructed directly.
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: NamesOfFeatures | null = null,
     ) {}
 
     /**
@@ -166,6 +176,10 @@ export class VersionOfferService {
         return {
             ...offer,
             ...addOnsViewOf(addOns),
+            // The version changes inside the period that runs and opens none,
+            // so taking the offer charges of the time before it only what the
+            // add-ons it ends owe: the rest is the next run's to charge.
+            openPeriods: openPeriodsWithDays(addOns.openPeriods, installationZoneOf(this.settings)),
             ...(await this.taxOfTaking(tenantId, sub, offer, addOns, now)),
         };
     }
@@ -227,8 +241,9 @@ export class VersionOfferService {
         // of the application's own to the same rule, on the row it returned.
         if (!isVersionActiveAt(offeredRow, now)) return null;
 
-        const boundPlan = planOfVersion(sub.plan, boundRow);
-        const offeredPlan = planOfVersion(sub.plan, offeredRow);
+        const standingNames = await standingNamesFrom(this.entitlements);
+        const boundPlan = planOfVersion(standingNames, sub.plan, boundRow);
+        const offeredPlan = planOfVersion(standingNames, sub.plan, offeredRow);
         if (listPriceNet(offeredPlan, sub.billingCycle as BillingCycle) === null) return null;
 
         const bound = versionSideOf(boundRow, boundPlan);
@@ -251,16 +266,12 @@ export class VersionOfferService {
 
         const takesEffectAt =
             verdict.class === 'takes-something-away'
-                ? termEndOf(
-                      {
-                          status: sub.status,
-                          trialEndsAt: sub.trialEndsAt,
-                          currentPeriodEnd: sub.currentPeriodEnd,
-                          minimumTermUntil: sub.minimumTermUntil ?? null,
-                          startedAt: sub.startedAt,
-                          currentBillingCycle: sub.billingCycle,
-                          billingTimeZone: sub.billingTimeZone,
-                      },
+                ? endOfTheTermRunningNow(
+                      // SAFETY: the usage port types the rhythm as a string, but
+                      // the column behind it is the `BillingCycle` enum in the
+                      // canonical schema, so the database holds it to the two
+                      // values.
+                      { ...sub, billingCycle: sub.billingCycle as BillingCycle },
                       now,
                   )
                 : now;
@@ -312,6 +323,7 @@ export class VersionOfferService {
             target: { planKey: sub.plan, features: offer.offered.features },
             at: now,
             chargeNet,
+            chargesFirst: 'whatEnds',
             zone: installationZoneOf(this.settings),
         });
     }

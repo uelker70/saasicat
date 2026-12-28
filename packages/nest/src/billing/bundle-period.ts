@@ -336,8 +336,8 @@ export function bundleNextPeriodEnd(
  * How long a booking commits the tenant when nobody says otherwise: **not at
  * all**.
  *
- * An add-on can be cancelled at any time up to the moment its next period
- * begins, and the cancellation takes effect at the end of the period it is in.
+ * An add-on can be cancelled at any time, through the whole last day of its
+ * period, and the cancellation takes effect at the end of that period.
  * The tenant pays for the period they are in, it ends normally, and nothing
  * has to be paid back — which is the whole reason the rule is shaped this way.
  *

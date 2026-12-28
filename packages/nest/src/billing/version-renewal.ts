@@ -91,9 +91,9 @@ export interface NextPeriodWindow {
  *   row predates the split and carries its effective date in `canceledAt`.
  * - Unless the row still stands before that end, because no job ran in between:
  *   then the last period before it, whole, as a job on time would have written
- *   it, and `null` from the next call on. Only where the cancellation was
- *   declared while the window of the row still ran and no plan change was due
- *   before the end that a run still makes (`momentToRollUpTo`).
+ *   it, and `null` from the next call on. Only where the end was not made at
+ *   once and no plan change was due before it that a run still makes
+ *   (`momentToRollUpTo`).
  * - Otherwise the period that holds `now`, one cycle long, and the minimum term
  *   renews with it.
  *
@@ -101,7 +101,7 @@ export interface NextPeriodWindow {
  * run for longer than a period it begins at the last boundary before `now`: a
  * window is one period, which the row states as the running one and the account
  * charges once. The periods in between are written nowhere on the row — the
- * account charges each of them from where it left off (`SC-PRIC-149`).
+ * account charges each of them from where it left off (`SC-PRIC-151`).
  */
 export function computeNextPeriod(sub: PeriodRollInput, now: Date): NextPeriodWindow | null {
     if (sub.currentPeriodEnd === null) return null;

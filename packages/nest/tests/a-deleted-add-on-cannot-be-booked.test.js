@@ -69,6 +69,7 @@ async function catalogue(change = async () => {}) {
             subscriptionId: 'sub-1',
             bundleVersionId: REPORTS_V1.id,
             currentPlanKey: 'STANDARD',
+            planFeatures: [],
             startedAt: NOW,
             parentEndsAt: null,
             planCycle: 'MONTHLY',
@@ -81,6 +82,7 @@ async function catalogue(change = async () => {}) {
             {
                 subscriptionId: 'sub-1',
                 currentPlanKey: 'STANDARD',
+                planFeatures: [],
                 billingCycle: 'MONTHLY',
                 status: 'ACTIVE',
                 startedAt: at('2026-01-01'),

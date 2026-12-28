@@ -9,6 +9,7 @@ import {
     BookingLock,
     CoveredAddOnEndService,
     PlanChangePreviewService,
+    SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
     givenPlanCatalogSource,
 } from '../../dist/billing/index.js';
@@ -29,6 +30,7 @@ import {
     transactionsOver,
     versionOf,
 } from './covered-add-ons.js';
+import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
 import { scheduledChangeRun } from './scheduled-change-run.js';
 import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
@@ -64,12 +66,17 @@ export const CATALOG = {
     vatRate: 19,
     plans: Object.values(PLANS),
 };
-/** The plans as the freeze and the entitlements read them: each plan's own version. */
-export const PLAN_WORLD = {
-    catalog: CATALOG,
+/**
+ * `plans` as the freeze and the entitlements read them: each plan's own
+ * version, and what features go by today (`names`).
+ */
+const planWorldOf = (plans, names = NAMES_AS_WRITTEN) => ({
+    catalog: { ...CATALOG, plans: Object.values(plans) },
     boundVersionOf: (subscription) =>
-        boundPlanVersion(PLANS[subscription.plan], subscription.planVersion?.id),
-};
+        boundPlanVersion(plans[subscription.plan], subscription.planVersion?.id),
+    names,
+});
+export const PLAN_WORLD = planWorldOf(PLANS);
 
 /**
  * A tenant on STANDARD in November with `addOns` booked and charged from the
@@ -98,6 +105,9 @@ export const PLAN_WORLD = {
  * run and by the freeze; none reads only the catalogue's plans. `asTheRunReadsIt(subscription)` is what
  * the installation's usage adapter answers the run of the subscription; left
  * out, every field.
+ *
+ * `on` is the plan it is on, `plans` those sold, and `names` what features go
+ * by today (`namesWhere`).
  */
 export async function aTenant(
     t,
@@ -121,14 +131,22 @@ export async function aTenant(
         whileTheRunWrites = null,
         planVersions = null,
         asTheRunReadsIt = null,
+        on = 'STANDARD',
+        plans = PLANS,
+        names = NAMES_AS_WRITTEN,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: NOVEMBER.getTime() });
+    const world = planWorldOf(plans, names);
+    const catalogs = givenPlanCatalogSource(world.catalog);
+    const onVersion = `pv-${on.toLowerCase()}`;
     // The journal writes a contract the account lacks through the same freeze
     // the route writes with.
     const freezeOfJournal = {};
     const account = anAccount({
         subscription: {
+            plan: on,
+            planVersion: { id: onVersion, planId: on },
             startedAt: NOVEMBER,
             currentPeriodStart: NOVEMBER,
             currentPeriodEnd: DECEMBER,
@@ -143,7 +161,7 @@ export async function aTenant(
         await account.contract({
             effectiveFrom: NOVEMBER,
             lineItems: [
-                line('plan', 'STANDARD', 49, { sourceVersionId: 'pv-standard' }),
+                line('plan', on, plans[on].monthlyNet, { sourceVersionId: onVersion }),
                 ...addOns.map(addOnLine),
             ],
         });
@@ -160,12 +178,12 @@ export async function aTenant(
     if (charged) await account.charge(NOVEMBER);
 
     const store = bookingStore(account, storeOptions);
-    const entitlements = entitlementsOf(account, PLAN_WORLD);
+    const entitlements = entitlementsOf(account, world);
     const freeze = contractFreezeOver(
         account,
         store,
         entitlements,
-        { ...PLAN_WORLD, repository: planVersions },
+        { ...world, repository: planVersions },
         freezeOptions,
     );
     freezeOfJournal.freeze = freeze;
@@ -187,7 +205,17 @@ export async function aTenant(
     };
     const charges = journal ? account.service : null;
     // A reading, as a store hands one out: the route keeps what it read.
-    const usage = { findForTenant: async () => ({ ...account.subscription }) };
+    // The subscription as a store hands it out: with the features of the
+    // version it is bound to.
+    const usage = {
+        findForTenant: async () => ({
+            ...account.subscription,
+            planVersion: {
+                ...account.subscription.planVersion,
+                features: world.boundVersionOf(account.subscription).features,
+            },
+        }),
+    };
     // Reading usage takes a millisecond too, so a moment read after the
     // route's own is a different one, as it is between two statements.
     const usageSnapshot = {
@@ -197,7 +225,7 @@ export async function aTenant(
         },
     };
     const planPreview = new PlanChangePreviewService(
-        givenPlanCatalogSource(CATALOG),
+        catalogs,
         entitlements,
         usage,
         usageSnapshot,
@@ -230,11 +258,12 @@ export async function aTenant(
         bookings ? store : null,
         catalogue,
         charges,
-        givenPlanCatalogSource(CATALOG),
+        catalogs,
         coveredAddOnEnds,
         entitlements,
         planVersions,
     );
+    const addOnBookingsOf = [store, catalogue, {}, null, null, catalogs, entitlements];
     // The lock on the subscription row, held on a transaction of `transactions`.
     const lockOf = (who) =>
         locks &&
@@ -262,25 +291,27 @@ export async function aTenant(
         transactions,
         bookings: bookings ? store : null,
         // Onboarding books the add-ons chosen with the plan beside it.
-        subscriptionBundles: bookings ? new SubscriptionBundlesService(store, catalogue) : null,
+        subscriptionBundles: bookings ? new SubscriptionBundlesService(...addOnBookingsOf) : null,
         addOnBookings,
         bookingLock: lockOf('change') ?? undefined,
         contracts: account.contracts,
     });
-    // The add-on route of another tab, which reads the features of the
-    // version bound as a store hands them out.
+    // The add-on route of another tab.
     const bookingRoute = subscriptionBundleRoutes({
-        service: new SubscriptionBundlesService(store, catalogue),
-        previewService: {},
-        subscriptionUsage: {
-            findForTenant: async () => ({
-                ...account.subscription,
-                planVersion: {
-                    ...account.subscription.planVersion,
-                    features: PLAN_WORLD.boundVersionOf(account.subscription).features,
-                },
-            }),
-        },
+        service: new SubscriptionBundlesService(...addOnBookingsOf),
+        previewService: new SubscriptionBundlePreviewService(
+            store,
+            catalogue,
+            null,
+            null,
+            {},
+            null,
+            catalogs,
+            addOnBookings,
+            subscribers,
+            entitlements,
+        ),
+        subscriptionUsage: usage,
         tenantIdResolver: () => 't1',
         contractFreeze: whileBooking ? decidedWhile(freeze, () => whileBooking(account)) : freeze,
         charges,
@@ -351,6 +382,9 @@ export async function aTenant(
                 bundleVersionIds,
             }),
         book: (version) => bookingRoute.add(request, { bundleVersionId: version.id }),
+        previewBooking: (version) => bookingRoute.preview(request, { bundleVersionId: version.id }),
+        inTheStore: (version) => bookingRoute.prices(request, { bundleVersionIds: [version.id] }),
+        undoCancellation: (booking) => bookingRoute.reactivate(request, booking.id, {}),
     };
 }
 

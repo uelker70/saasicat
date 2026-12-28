@@ -20,7 +20,7 @@ sync.
 ## What this is not
 
 Not a types-only package, despite what its predecessor's name promised. It
-carries 45 runtime exports — `classifyPlanDiff`, `applyPromo`,
+carries runtime exports — `classifyPlanDiff`, `applyPromo`,
 `resolveErrorMessage`, the error-code catalogues, the feature-requires rules —
 because backend and admin UI must reach the same verdict, and two
 implementations of the same rule reach two.
@@ -38,6 +38,8 @@ drift test rejects an edit made here.
 | `promo-code.types.ts`     | `PromoCode`, `CreatePromoCodeRequest`, `PromoCodeRedemption`, validation result enum, `BillingCycle` |
 | `audit-event.types.ts`    | `AuditEntry`, `AuditQuery`, `ActorTag`                                                               |
 | `subscription.types.ts`   | `Subscription`, `PlanVersion`, `SubscriptionBundleRecord`, `VersionChange`                           |
+| `feature-names.ts`        | `standingNamesOfCatalogue`, `featuresAsGranted` — the names features go by once others replace them  |
+| `version-diff.ts`         | `classifyPlanDiff`, `classifyBundleVersionDiff`, `compareFeatures` — what a newer version changes    |
 | `ports/*.types.ts`        | `TenantPort`, `UserPort`, `QuotaProvider`, `MfaPort`, `SecretSealer` (adapter interfaces)            |
 
 ## Usage

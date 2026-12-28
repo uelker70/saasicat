@@ -25,6 +25,7 @@ import { writeDay } from '../day-as-instant.js';
 import type { TenantPlanSectionI18n } from '../default-i18n.js';
 import { messageText } from '../message-parts.js';
 import { earlierContractSentence } from '../plan/earlier-contract.js';
+import { openPeriodsSentence } from '../plan/open-periods.js';
 import { chargesARate } from '../plan/tax-note.js';
 import {
     refusalBlockersOf,
@@ -42,6 +43,8 @@ type ReturnTexts = Pick<
     | 'returnSetOffExcessLapses'
     | 'returnEarlierContractCharged'
     | 'returnEarlierContractCredited'
+    | 'returnOpenPeriodsCharged'
+    | 'openPeriodsOfAddOnsCharged'
     | 'returnPeriod'
     | 'returnNotice'
     | 'returnNoticeOne'
@@ -84,6 +87,8 @@ export interface ReturnTermsLines {
     lapses: string | null;
     /** What is settled on the contract that ended, on its own invoice; `null` where nothing is. */
     earlierContract: string | null;
+    /** What is still charged of the time before, on its own invoice; `null` where nothing is. */
+    openPeriods: string | null;
     period: string;
     notice: string;
     /**
@@ -192,7 +197,7 @@ function dueLines(
     terms: SubscriptionReturnTermsShape,
     texts: ReturnTexts,
     { formatDate, formatCurrency }: ReturnFormats,
-): Pick<ReturnTermsLines, 'setOff' | 'due' | 'lapses' | 'earlierContract'> {
+): Pick<ReturnTermsLines, 'setOff' | 'due' | 'lapses' | 'earlierContract' | 'openPeriods'> {
     const { dueNet, proration } = terms;
     const coversAll = Boolean(proration) && dueNet === 0;
     const due =
@@ -221,6 +226,14 @@ function dueLines(
                 credited: texts.returnEarlierContractCredited,
             },
             formatCurrency,
+        ),
+        openPeriods: openPeriodsSentence(
+            terms.openPeriods,
+            {
+                openPeriodsCharged: texts.returnOpenPeriodsCharged,
+                openPeriodsOfAddOnsCharged: texts.openPeriodsOfAddOnsCharged,
+            },
+            { formatDate, formatCurrency },
         ),
     };
 }
@@ -272,8 +285,9 @@ export interface ReturnRefused {
     blockers: PlanChangePreviewIssueShape[];
     /**
      * The preview as it stands now, where the refusal carried it: the plan
-     * changed (`PLAN_CHANGE_QUOTE_CHANGED`), or the amount due
-     * (`TENANT_RETURN_DUE_CHANGED`).
+     * changed (`PLAN_CHANGE_QUOTE_CHANGED`), the amount due did
+     * (`TENANT_RETURN_DUE_CHANGED`), or a change due before the end was made
+     * first (`TENANT_RETURN_PLAN_CHANGE_MADE`).
      */
     standing: SubscriptionReturnTermsShape | null;
 }

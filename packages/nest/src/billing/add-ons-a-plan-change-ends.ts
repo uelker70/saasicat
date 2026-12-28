@@ -11,9 +11,6 @@
 
 import {
     BILLING_ERROR_CODES,
-    addOnsABookingEnds,
-    addOnsAChangeEnds,
-    addOnsAChangeKeepsForTheirQuota,
     dayInZone,
     daysAround,
     sumToCents,
@@ -23,14 +20,25 @@ import {
     type AddOnsOfAChangeView,
     type BillingCycle,
     type BundleRepository,
+    type OpenPeriodsView,
     type RunningAddOn,
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { holdersNamed, type Named } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import { runningAt, type Running } from './add-ons-running-at.js';
-import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import {
+    addOnsABookingEnds,
+    addOnsAChangeEnds,
+    addOnsAChangeKeepsForTheirQuota,
+} from './coverage-by-todays-names.js';
+import type {
+    AccountBeforeAddOnsEnd,
+    CreditOfAnEnd,
+    SubscriberChargeService,
+} from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
 import type { PlanChangePreviewIssue } from './plan-change-preview.service.js';
 
@@ -66,6 +74,11 @@ export interface AddOnsOfAPlanChange {
     readonly dueNet: number;
     /** What the credits leave over once the change is paid: credited to the account. */
     readonly creditToAccountNet: number;
+    /**
+     * What the change charges first for the add-ons it ends, on invoices of its
+     * own (`WhatAChangeChargesFirst`, `whatEnds`); null where nothing.
+     */
+    readonly openPeriods: OpenPeriodsView<Date> | null;
     /** The hints that say each of it. */
     readonly warnings: PlanChangePreviewIssue[];
 }
@@ -75,14 +88,28 @@ export interface AddOnsOfAPlanChangePorts {
     readonly bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription' | 'endNow'>;
     readonly bundles: Pick<BundleRepository, 'findVersionById'> | null;
     /** Without the journal nothing is credited. */
-    readonly charges: Pick<SubscriberChargeService, 'creditOfEnding'> | null;
+    readonly charges: Pick<
+        SubscriberChargeService,
+        'creditOfEnding' | 'accountBeforeAddOnsEndAt'
+    > | null;
     /**
      * The retirements of their add-on versions the bookings were told of,
      * which move them by their date; absent where add-on versions are not
      * retired, so none moves a booking.
      */
     readonly addOnsAhead?: AddOnsAhead | null;
+    /** The names by which the plan and the add-ons are weighed against each other. */
+    readonly standingNames: StandingNames;
 }
+
+/**
+ * What whoever makes a change charges before it, of the periods begun by then,
+ * those no renewal has opened included: whatever the subscription owes, as a
+ * change that opens a window of its own does (`recordChargesBefore`), or what
+ * the add-ons it ends owe alone, as one in the rhythm that runs does
+ * (`recordChargesOfAddOnsBefore`).
+ */
+export type WhatAChangeChargesFirst = 'everything' | 'whatEnds';
 
 /** The change, as the preview decided it. */
 export interface PlanChangeBesideAddOns {
@@ -97,6 +124,12 @@ export interface PlanChangeBesideAddOns {
     /** A change of rhythm alone keeps the version, and ends nothing. */
     readonly keepsVersion: boolean;
     readonly at: Date;
+    /**
+     * The rest of a period no renewal has opened is credited where whoever makes
+     * the change charges that period first. Left out, it is not, since nobody
+     * will have charged it.
+     */
+    readonly chargesFirst?: WhatAChangeChargesFirst;
     /** The bookings running at `at`, where the caller has read them; left out, they are read here. */
     readonly running?: readonly Running[];
     /** What the change itself costs, net, before anything is credited. */
@@ -114,6 +147,7 @@ export function noAddOnsOf(chargeNet: number): AddOnsOfAPlanChange {
         creditCurrency: null,
         dueNet: chargeNet,
         creditToAccountNet: 0,
+        openPeriods: null,
         warnings: [],
     };
 }
@@ -159,15 +193,20 @@ export async function addOnsOfAPlanChange(
     const running = change.running ?? (await runningAt(ports, change));
     const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
     return creditedEndings(ports, change, {
-        endings: addOnsAChangeEnds(weighed),
+        endings: addOnsAChangeEnds(ports.standingNames, weighed),
         holderName: change.target.name,
-        addOnsKeptForTheirQuota: keptForTheirQuota(weighed, change.target.name),
+        addOnsKeptForTheirQuota: keptForTheirQuota(
+            ports.standingNames,
+            weighed,
+            change.target.name,
+        ),
         endingHint: changeEndingHint,
     });
 }
 
 /** The add-ons a change leaves running for their quota alone, named against `targetName`. */
 function keptForTheirQuota(
+    standingNames: StandingNames,
     weighed: {
         readonly target: { readonly features: readonly string[] };
         readonly keepsVersion: boolean;
@@ -175,7 +214,7 @@ function keptForTheirQuota(
     },
     targetName: string,
 ): AddOnKeptForItsQuotaView[] {
-    return addOnsAChangeKeepsForTheirQuota(weighed).map(({ addOn, coverage }) => ({
+    return addOnsAChangeKeepsForTheirQuota(standingNames, weighed).map(({ addOn, coverage }) => ({
         subscriptionBundleId: addOn.subscriptionBundleId,
         bundleName: addOn.label,
         coveredBy: holdersNamed(targetName, coverage),
@@ -205,9 +244,13 @@ export async function addOnsOfAScheduledChange(
         { ...ports, charges: null },
         { ...change, chargeNet: 0 },
         {
-            endings: addOnsAChangeEnds(weighed),
+            endings: addOnsAChangeEnds(ports.standingNames, weighed),
             holderName: change.target.name,
-            addOnsKeptForTheirQuota: keptForTheirQuota(weighed, change.target.name),
+            addOnsKeptForTheirQuota: keptForTheirQuota(
+                ports.standingNames,
+                weighed,
+                change.target.name,
+            ),
             endingHint: (bundleName, coveredBy) => ({
                 code: BILLING_ERROR_CODES.ADD_ON_ENDS_AT_SCHEDULED_CHANGE,
                 message: `${coveredBy} includes every feature of ${bundleName}, so ${bundleName} ends on ${date}, when the change takes effect.`,
@@ -257,7 +300,11 @@ export async function addOnsOfABooking(
 ): Promise<AddOnsOfAPlanChange> {
     const running = await runningAt(ports, booking);
     return creditedEndings(ports, booking, {
-        endings: addOnsABookingEnds({ plan: booking.plan, added: booking.added, running }),
+        endings: addOnsABookingEnds(ports.standingNames, {
+            plan: booking.plan,
+            added: booking.added,
+            running,
+        }),
         holderName: booking.plan.name,
         addOnsKeptForTheirQuota: [],
         endingHint: bookingEndingHint,
@@ -319,7 +366,11 @@ export async function addOnsOfASelection(
     let running: readonly (Running | ChosenRunning)[] = await runningAt(ports, selection);
     const turns: AddOnsOfAChosenBooking[] = [];
     for (const [position, chosen] of selection.chosen.entries()) {
-        const endings = addOnsABookingEnds({ plan: selection.plan, added: chosen, running });
+        const endings = addOnsABookingEnds(ports.standingNames, {
+            plan: selection.plan,
+            added: chosen,
+            running,
+        });
         const ofRunning = endings.flatMap(({ addOn, coverage }) =>
             isChosen(addOn) ? [] : [{ addOn, coverage }],
         );
@@ -389,6 +440,8 @@ type EndingHint = (
     credit: { creditNet: number; currency: string | null },
 ) => PlanChangePreviewIssue;
 
+const NOTHING_CREDITED: CreditOfAnEnd = { creditNet: 0, currency: null };
+
 /**
  * Each add-on decided to end, as it ends at the moment: one cancelled for
  * later that the store cannot end sooner runs on paid twice, every other ends
@@ -400,6 +453,7 @@ async function creditedEndings(
     change: {
         readonly tenantId: string;
         readonly at: Date;
+        readonly chargesFirst?: WhatAChangeChargesFirst;
         readonly chargeNet: number;
         readonly zone: string;
     },
@@ -409,12 +463,17 @@ async function creditedEndings(
     const addOnsOverlapping: AddOnOverlapping[] = [];
     const warnings: PlanChangePreviewIssue[] = [];
     let currency: string | null = null;
+    /** The day an add-on runs on to that the store cannot end sooner; null for every other. */
+    const runsOnTo = ({ booking }: Running): Date | null =>
+        canBringForward(ports.bookings, booking) ? null : declaredEndOf(booking);
+    const ending = decided.endings.map(({ addOn }) => addOn).filter((addOn) => !runsOnTo(addOn));
+    const account = await accountOfEndings(ports, change, ending);
     for (const { addOn, coverage } of decided.endings) {
         const bundleName = addOn.label;
         const coveredBy = holdersNamed(decided.holderName, coverage);
-        const declared = declaredEndOf(addOn.booking);
-        if (declared && !canBringForward(ports.bookings, addOn.booking)) {
-            const { until: lastDay } = daysAround(declared, change.zone);
+        const runsUntil = runsOnTo(addOn);
+        if (runsUntil) {
+            const { until: lastDay } = daysAround(runsUntil, change.zone);
             addOnsOverlapping.push({
                 subscriptionBundleId: addOn.subscriptionBundleId,
                 bundleName,
@@ -429,11 +488,7 @@ async function creditedEndings(
             });
             continue;
         }
-        const credit = (await ports.charges?.creditOfEnding(
-            change.tenantId,
-            [addOn.subscriptionBundleId],
-            change.at,
-        )) ?? { creditNet: 0, currency: null };
+        const credit = account.credits.get(addOn.subscriptionBundleId) ?? NOTHING_CREDITED;
         currency ??= credit.currency;
         addOnsEnding.push({
             subscriptionBundleId: addOn.subscriptionBundleId,
@@ -456,8 +511,40 @@ async function creditedEndings(
         creditCurrency: currency,
         dueNet: Math.max(balance, 0),
         creditToAccountNet: Math.max(-balance, 0),
+        openPeriods: account.openPeriods,
         warnings,
     };
+}
+
+/**
+ * What the end of each of `ending` credits, and what the change charges first
+ * for them: from one read of the account where it charges them alone.
+ */
+async function accountOfEndings(
+    { charges }: AddOnsOfAPlanChangePorts,
+    change: {
+        readonly tenantId: string;
+        readonly at: Date;
+        readonly chargesFirst?: WhatAChangeChargesFirst;
+    },
+    ending: readonly Running[],
+): Promise<AccountBeforeAddOnsEnd> {
+    const { tenantId, at, chargesFirst } = change;
+    const credits = new Map<string, CreditOfAnEnd>();
+    if (!charges || ending.length === 0) return { credits, openPeriods: null };
+    if (chargesFirst === 'whatEnds') {
+        const named = ending.map(({ subscriptionBundleId, label: bundleName }) => ({
+            subscriptionBundleId,
+            bundleName,
+        }));
+        const account = await charges.accountBeforeAddOnsEndAt(tenantId, named, at);
+        return account ?? { credits, openPeriods: null };
+    }
+    const chargesBefore = chargesFirst === 'everything';
+    for (const { subscriptionBundleId: id } of ending) {
+        credits.set(id, await charges.creditOfEnding(tenantId, [id], at, { chargesBefore }));
+    }
+    return { credits, openPeriods: null };
 }
 
 /** The hint for an add-on that stays for its quota alone. */
@@ -482,7 +569,7 @@ const changeEndingHint: EndingHint = (bundleName, coveredBy, credit) =>
         },
         credited: (creditNet, currency) => ({
             code: BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE,
-            message: `${bundleName} is included in ${coveredBy}. Your add-on ends with this change, and we credit you ${creditNet} ${currency} of what you paid for it.`,
+            message: `${bundleName} is included in ${coveredBy}. Your add-on ends with this change, and we credit you ${creditNet} ${currency} for the time after that.`,
             params: { bundleName, coveredBy, creditNet, currency },
         }),
     });

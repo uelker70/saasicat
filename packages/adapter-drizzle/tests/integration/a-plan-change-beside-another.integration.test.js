@@ -1,5 +1,5 @@
 // A plan changed at once beside another change, a booking, a run that charges
-// the account, a promo code redeemed and the join of its subscriber, and one
+// the account, a late renewal, a promo code redeemed and the join of its subscriber, and one
 // the database fails halfway through or as it commits — against PostgreSQL,
 // through this adapter. The platform is composed over this adapter's bundle,
 // as an application starts it.
@@ -14,11 +14,18 @@ import {
     assertABookingTheNewPlanIncludesIsRefused,
     assertABookingWaitsForTheChange,
     assertAChargeGoesOnBesideTheChange,
+    assertACancellationSeesAMonthChargedMeanwhile,
+    assertACancelledAddOnEndsWithTheMonthOpenedMeanwhile,
+    assertAChangeChargesNothingPastAnEndDeclared,
+    assertAChangeIntoAYearMovesItsAddOnsOn,
     assertACodeRedeemedBesideTheWriteIsNotNamed,
     assertACodeRedeemedMeanwhileRefusesTheChange,
     assertAFailedCommitLeavesThePlan,
     assertAFailedWriteLeavesThePlan,
     assertAJoinWaitsForTheChange,
+    assertAnUpgradeChargesTheAddOnItEnds,
+    assertARenewalMeanwhileRefusesAChangeIntoAYear,
+    assertARenewalMeanwhileRefusesAnUpgrade,
     assertASecondChangeIsRefused,
     assertTheChangeFollowsAJoinMadeMeanwhile,
     assertTheChangeWaitsForABooking,
@@ -81,6 +88,31 @@ describe('a plan change beside what writes the account and the subscriber, again
 
     test('the change first: a run charges the account beside it, and both are charged once', (t) =>
         assertAChargeGoesOnBesideTheChange(t, installation));
+
+    test('a late renewal once the contract into a year is composed: the change is refused, the month charged once', (t) =>
+        assertARenewalMeanwhileRefusesAChangeIntoAYear(t, installation));
+
+    // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+    test('a change into a year before a late renewal: the month charged, and the add-on moved on to it', (t) =>
+        assertAChangeIntoAYearMovesItsAddOnsOn(t, installation));
+
+    // @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
+    test('an upgrade before a late renewal: the add-on it ends is charged first and credited its rest', (t) =>
+        assertAnUpgradeChargesTheAddOnItEnds(t, installation));
+
+    test('a late renewal once an upgrade charged the add-on it ends: refused, and the month charged once', (t) =>
+        assertARenewalMeanwhileRefusesAnUpgrade(t, installation));
+
+    // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+    test('a month charged once a cancellation is decided: the tenant leaves with that month', (t) =>
+        assertACancellationSeesAMonthChargedMeanwhile(t, installation));
+
+    // @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
+    test('a late renewal once the cancellation of an add-on is decided: refused, and asked again it ends with the month opened', (t) =>
+        assertACancelledAddOnEndsWithTheMonthOpenedMeanwhile(t, installation));
+
+    test('a cancellation first: the change waits for the account, and charges nothing past the end', (t) =>
+        assertAChangeChargesNothingPastAnEndDeclared(t, installation));
 
     test('the change first: a join waits for its contract, and moves it', (t) =>
         assertAJoinWaitsForTheChange(t, installation));

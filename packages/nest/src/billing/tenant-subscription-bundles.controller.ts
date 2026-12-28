@@ -7,7 +7,7 @@
 //   - `POST   /preview` → add/cancel preview with proration, redundancy
 //     hint and requires check (#37) — exactly one of bundleVersionId
 //     (add) or subscriptionBundleId (cancel) in the body
-//   - `DELETE /:id` → cancellation with effective date = max(currentPeriodEnd, minimumTermEndsAt)
+//   - `DELETE /:id` → cancellation with effective date = max(end of the period that runs, minimumTermEndsAt)
 //   - `POST   /:id/retirement/switch` → the early switch to a retirement's replacement
 //   - `POST   /:id/version-offer/accept` → taking a newer version offered beside the booking
 //
@@ -83,6 +83,7 @@ import {
 } from './add-ons-beside-a-change.service.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import {
+    AcceptBundleVersionOfferDto,
     AddSubscriptionBundleDto,
     CancelSubscriptionBundleDto,
     ReactivateSubscriptionBundleDto,
@@ -456,6 +457,7 @@ export function buildTenantSubscriptionBundlesController(
                 billingCycle: dto.billingCycle,
                 plansAhead: await this.plansAheadOf(sub),
                 featureNeeds: await this.service.featureNeedsOf(tenantId),
+                standingNames: await this.service.standingNames(),
                 startedAt: at,
             };
             return { sub, at, ...contract, beside, addOns, input };
@@ -529,6 +531,7 @@ export function buildTenantSubscriptionBundlesController(
                 : withDays(
                       await this.previewService.previewCancel(ctx, {
                           subscriptionBundleId: dto.subscriptionBundleId!,
+                          plan: sub,
                           minimumTermLapses: await this.minimumTermLapses(
                               ctx.subscriptionId,
                               dto.subscriptionBundleId!,
@@ -553,23 +556,29 @@ export function buildTenantSubscriptionBundlesController(
             const tenantId = this.requireTenantId(req);
             const sub = await this.requireSubscription(tenantId);
             const subscriptionId = this.requireSubscriptionPk(sub);
-            const canceledAt = dto.canceledAt ? new Date(dto.canceledAt) : undefined;
+            // By the server's clock: a date the caller sends would let a
+            // cancellation declared after a date claim it, or leave with a
+            // period that is over.
+            const now = new Date();
+            const canceledAt = dto.canceledAt ? new Date(dto.canceledAt) : now;
             const result = await this.service.cancelBundleFromSubscription({
                 tenantId,
                 subscriptionId,
                 subscriptionBundleId,
                 canceledAt,
-                // By the server's clock: a date the caller sends would let a
-                // cancellation declared after the date claim it.
+                now,
+                expectedEffectiveAt: dto.expectedEffectiveAt
+                    ? new Date(dto.expectedEffectiveAt)
+                    : undefined,
                 minimumTermLapses: await this.minimumTermLapses(
                     subscriptionId,
                     subscriptionBundleId,
-                    new Date(),
+                    now,
                 ),
                 // A bundle cannot be held past the plan that pays for it, and
                 // the plan may have been cancelled since this was booked.
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                currentPeriodEnd: sub.currentPeriodEnd ?? undefined,
+                plan: sub,
             });
             const at = new Date();
             if (await this.followedByAContractAhead(tenantId, subscriptionId)) {
@@ -625,9 +634,9 @@ export function buildTenantSubscriptionBundlesController(
          * Takes the newer version offered beside the booking (`SC-BUN-058`):
          * at once for an improvement and for more for more, at the end of the
          * booking's running term for one that takes something away. The body
-         * names the version the page showed; the offer is read again, and a
-         * different one is refused with `BUNDLE_VERSION_OFFER_CHANGED` and the
-         * offer as it stands.
+         * names the version the page showed, and may name the kind of offer it
+         * was; the offer is read again, and a different one is refused with
+         * `BUNDLE_VERSION_OFFER_CHANGED` and the offer as it stands.
          */
         @Post(':id/version-offer/accept')
         @UseGuards(TenantAdminGuard)
@@ -635,7 +644,7 @@ export function buildTenantSubscriptionBundlesController(
         async acceptVersionOffer(
             @Req() req: RequestLike,
             @Param('id', new ParseUUIDPipe()) subscriptionBundleId: string,
-            @Body() dto: SwitchSubscriptionBundleDto,
+            @Body() dto: AcceptBundleVersionOfferDto,
         ) {
             const tenantId = this.requireTenantId(req);
             const userId = this.requireUserId(req);
@@ -654,6 +663,8 @@ export function buildTenantSubscriptionBundlesController(
                 tenantId,
                 subscriptionBundleId,
                 dto.bundleVersionId,
+                new Date(),
+                dto.class,
             );
             await this.auditLog(
                 req,
@@ -752,6 +763,7 @@ export function buildTenantSubscriptionBundlesController(
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 plansAhead: await this.plansAheadOf(sub),
                 featureNeeds: await this.service.featureNeedsOf(tenantId),
+                standingNames: await this.service.standingNames(),
             };
             const addOns = reactivation?.addOns ?? null;
             return { sub, at, ...contract, beside, addOns, input };

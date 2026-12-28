@@ -94,7 +94,32 @@
                                 </span>
                                 <span v-else class="pd-arrow-inf">∞</span>
                             </div>
-                            <span class="pd-validity-sub">{{ validityLabel(v) }}</span>
+                            <span
+                                class="pd-validity-sub"
+                                :title="
+                                    editabilityOf(v).reason === 'pre-active'
+                                        ? msg.versions.preActiveTitle
+                                        : undefined
+                                "
+                            >
+                                {{ validityText(v) }}
+                            </span>
+                            <span
+                                v-if="statusOf(v) === 'on-sale' && v.endsAt"
+                                class="pd-endsat-badge"
+                                :title="endsAtTitle(v.endsAt)"
+                            >
+                                {{ endsAtBadge(v.endsAt) }}
+                            </span>
+                            <div v-if="retirementOf?.(v)" class="pd-retirement">
+                                <span
+                                    class="pd-endsat-badge"
+                                    :title="retiredTitle(retirementOf(v)!)"
+                                >
+                                    {{ retiredChip(retirementOf(v)!) }}
+                                </span>
+                                <RetirementProgressPills :progress="retirementOf(v)!.progress" />
+                            </div>
                         </div>
                     </div>
                     <div>
@@ -113,13 +138,6 @@
                         </span>
                     </div>
                     <div class="pd-row-actions" @click.stop>
-                        <span
-                            v-if="editabilityOf(v).reason === 'pre-active'"
-                            class="pd-pre-active-chip"
-                            :title="msg.versions.preActiveTitle"
-                        >
-                            {{ msg.versions.preActiveChip }}
-                        </span>
                         <template v-if="statusOf(v) === 'draft'">
                             <q-btn
                                 class="btn btn--sm primary"
@@ -148,45 +166,25 @@
                                 <q-icon name="edit" size="12px" />
                             </q-btn>
                         </template>
-                        <template v-if="statusOf(v) === 'on-sale'">
-                            <span
-                                v-if="v.endsAt"
-                                class="pd-endsat-badge"
-                                :title="endsAtTitle(v.endsAt)"
-                            >
-                                {{ endsAtBadge(v.endsAt) }}
-                            </span>
-                            <!-- A version that follows ends the sale of this one by
-                                 itself, and the server takes no other day then. -->
-                            <q-btn
-                                v-if="v.supersededAt === null"
-                                class="btn btn--sm"
-                                flat
-                                dense
-                                no-caps
-                                :label="
-                                    v.endsAt
-                                        ? msg.versions.changeEndDateAction
-                                        : msg.versions.terminateAction
-                                "
-                                :title="
-                                    v.endsAt
-                                        ? msg.terminateDialog.titleChangeEndDate
-                                        : msg.terminateDialog.titleTerminate
-                                "
-                                @click="$emit('openTerminate', v)"
-                            />
-                        </template>
-                        <span
-                            v-if="retirementOf?.(v)"
-                            class="pd-endsat-badge"
-                            :title="retiredTitle(retirementOf(v)!)"
-                        >
-                            {{ retiredChip(retirementOf(v)!) }}
-                        </span>
-                        <RetirementProgressPills
-                            v-if="retirementOf?.(v)"
-                            :progress="retirementOf(v)!.progress"
+                        <!-- A version that follows ends the sale of this one by
+                             itself, and the server takes no other day then. -->
+                        <q-btn
+                            v-if="statusOf(v) === 'on-sale' && v.supersededAt === null"
+                            class="btn btn--sm"
+                            flat
+                            dense
+                            no-caps
+                            :label="
+                                v.endsAt
+                                    ? msg.versions.changeEndDateAction
+                                    : msg.versions.terminateAction
+                            "
+                            :title="
+                                v.endsAt
+                                    ? msg.terminateDialog.titleChangeEndDate
+                                    : msg.terminateDialog.titleTerminate
+                            "
+                            @click="$emit('openTerminate', v)"
                         />
                         <q-btn
                             v-if="canRetire?.(v)"
@@ -272,6 +270,14 @@ function validityLabel(version: PlanVersionRow): string {
     if (status === 'draft' || status === 'scheduled') return msg.value.versions.validityPlanned;
     if (status === 'on-sale') return msg.value.versions.validityActive;
     return msg.value.versions.validityHistoric;
+}
+
+/** Where the version stands, and whether it can still be edited although it is published. */
+function validityText(version: PlanVersionRow): string {
+    const stands = validityLabel(version);
+    return props.editabilityOf(version).reason === 'pre-active'
+        ? `${stands} · ${msg.value.versions.preActiveChip}`
+        : stands;
 }
 
 function endsAtTitle(endsAt: string): string {

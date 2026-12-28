@@ -108,18 +108,18 @@ properties it has while doing it.
 | #   | Chapter                                      | Identifiers  | Entries |
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
-| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
-| 3   | Plans and their versions                     | `SC-PLAN-…`  | 31      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 101     |
+| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
+| 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 105     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 47      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 149     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 152     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 38      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 40      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 77      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 41      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 151 superseded, 🔴 8 withdrawn.
+Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 159 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -153,9 +153,11 @@ Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪
 
 🔵 **Superseded** — [SC-CAT-017](#sc-cat-017--a-withdrawn-feature-is-marked-wherever-a-plan-or-an-add-on-is-shown-with-what-it-includes),
 [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
+[SC-BUN-097](#sc-bun-097--where-a-plans-billing-day-moves-its-add-on-pays-each-day-once),
 [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-063](#sc-bun-063--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-069](#sc-bun-069--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
+[SC-BUN-073](#sc-bun-073--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-015](#sc-bun-015--ending-with-the-plan-is-not-a-cancellation),
 [SC-BUN-016](#sc-bun-016--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
 [SC-BUN-065](#sc-bun-065--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
@@ -197,7 +199,9 @@ Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-028](#sc-chg-028--a-scheduled-change-takes-effect-when-it-was-scheduled-for-however-late-it-is-made),
 [SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
 [SC-CHG-041](#sc-chg-041--a-tenant-who-acts-while-a-change-is-due-acts-on-the-plan-it-changes-to),
+[SC-CHG-044](#sc-chg-044--an-upgrade-made-before-a-late-renewal-is-quoted-for-the-period-that-runs-by-then),
 [SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
+[SC-CANC-042](#sc-canc-042--where-nothing-is-left-to-run-the-cancellation-lands-now-not-on-a-day-gone-by),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
 [SC-CANC-020](#sc-canc-020--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-CANC-022](#sc-canc-022--a-tenant-is-reminded-before-its-data-is-deleted),
@@ -215,6 +219,8 @@ Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-135](#sc-pric-135--an-offer-its-contract-and-its-invoices-name-a-discount-for-each-thing-it-is-on),
 [SC-PRIC-054](#sc-pric-054--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
+[SC-PRIC-149](#sc-pric-149--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
+[SC-PRIC-150](#sc-pric-150--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),
@@ -222,6 +228,7 @@ Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
 [SC-PRIC-115](#sc-pric-115--a-change-that-opens-a-billing-window-first-charges-what-came-before-it),
 [SC-PRIC-059](#sc-pric-059--an-immediate-upgrade-is-charged-as-it-was-quoted),
+[SC-PRIC-120](#sc-pric-120--a-tenant-coming-back-reads-what-its-first-invoice-asks-to-the-cent),
 [SC-PRIC-060](#sc-pric-060--a-discount-keeps-to-its-rhythm-and-what-is-left-of-it-moves-to-the-new-period),
 [SC-PRIC-022](#sc-pric-022--every-charge-of-a-subscription-is-invoiced-once-on-that-subscriptions-invoice),
 [SC-PRIC-096](#sc-pric-096--every-charge-is-invoiced-once-a-counter-entry-by-the-cancellation-that-wrote-it),
@@ -262,6 +269,7 @@ Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-MKT-003](#sc-mkt-003--a-plan-or-add-on-with-no-marketing-entry-or-one-marked-hidden-is-not-shown),
 [SC-MKT-009](#sc-mkt-009--at-most-one-plan-is-marked-as-the-recommended-one),
 [SC-MKT-011](#sc-mkt-011--the-public-catalogue-shows-base-prices-only),
+[SC-MKT-015](#sc-mkt-015--an-offer-whose-selection-does-not-cover-its-own-dependencies-is-refused),
 [SC-MKT-023](#sc-mkt-023--an-offers-amounts-are-computed-from-the-catalogue-never-taken-from-the-request),
 [SC-MKT-028](#sc-mkt-028--a-checkout-offer-concludes-a-first-contract-and-is-refused-beside-a-running-one),
 [SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
@@ -312,7 +320,7 @@ Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 910 requirements. Do not edit by hand:
+Generated from `requirements/` — 926 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -349,6 +357,7 @@ _Tested by:_
         - composes setup, admin stats, checkout offer and subscription contract
         - setup and subscription contract can derive their adapters from persistence
         - the centrally composed optional services resolve in a real Nest container
+        - an application that only sells knows what its code replaced, with no entitlements to ask
         - without defaultPlanId & without planResolver: no entitlement stack
         - with defaultPlanId: StaticPlanResolver + Guard + Interceptor auto-registered
         - with quotaProviders: classes become providers + aggregated in the registry token
@@ -473,6 +482,7 @@ _Tested by:_
         - composes setup, admin stats, checkout offer and subscription contract
         - setup and subscription contract can derive their adapters from persistence
         - the centrally composed optional services resolve in a real Nest container
+        - an application that only sells knows what its code replaced, with no entitlements to ask
         - without defaultPlanId & without planResolver: no entitlement stack
         - with defaultPlanId: StaticPlanResolver + Guard + Interceptor auto-registered
         - with quotaProviders: classes become providers + aggregated in the registry token
@@ -1217,6 +1227,64 @@ _Tested by:_
         - says each withdrawal, where one begins the day another is lifted
         - keeps the reason as it was typed
         - says nothing where nothing is withdrawn, or nobody said
+
+<!-- END proof -->
+
+### SC-CAT-019 — A command line or a job withdraws nothing from the catalogue
+
+🟢 A start that serves no HTTP may hold only part of the application. It adds what the catalogue does
+not know yet, and leaves every entry that is there as it is: not withdrawn, not sent back for
+review, not pointed at a successor. Nor does it replace the discovery snapshot the application
+wrote, unless the operator asks for that with `<app> discovery scan`. The application's own start
+does all of that, and so does the headless scan, which is handed the whole application.
+
+Where it stops: an application that starts with HTTP but holds only part of the modules counts as
+the whole one; there, `autoSyncDiscoveryAtBoot: false` keeps the catalogue from it and
+`discoverySnapshotPath: null` the snapshot. An installation that never serves HTTP withdraws only
+through the headless scan.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/integration/persistence-contract.integration.test.js`
+    - an entry added to the catalogue
+        - is written where its key is free
+        - leaves the one that holds its key as it is, and says so
+        - is written once where two starts add it at the same moment
+- `packages/nest/tests/a-start-without-http-withdraws-nothing.test.js`
+    - a start of the application without HTTP
+        - leaves what the catalogue holds as it is › a feature, a capability and a quota it did not
+          load
+        - leaves what the catalogue holds as it is › an approved feature it loaded one of two
+          capabilities of
+        - leaves what the catalogue holds as it is › a feature and a quota whose replacement alone
+          it loaded
+        - leaves what the catalogue holds as it is › everything, where it loaded nothing
+        - leaves what the catalogue holds as it is › entries another start wrote after it had read
+          the catalogue
+        - leaves what the catalogue holds as it is › in a testing module that is initialised without
+          HTTP as well
+        - leaves what the catalogue holds as it is › and the next start of the whole application
+          finds everything approved
+        - adds what the catalogue does not know yet › to an empty one, for review and with what each
+          feature requires
+        - adds what the catalogue does not know yet › beside entries that are there, which it leaves
+          alone
+        - adds what the catalogue does not know yet › and says in the log that it did only that
+        - while the application, started with HTTP, takes over all of it › withdraws what the code
+          no longer declares and names its successor
+        - while the application, started with HTTP, takes over all of it › sends an approved feature
+          back for review once its code changed
+        - and so does the headless scan, which is handed the whole application › withdraws, sends
+          back for review and writes the snapshot
+        - and so does the headless scan, which is handed the whole application › writes the snapshot
+          alone where the application keeps the catalogue by hand
+        - and the discovery snapshot on disk › stays as the application wrote it
+        - and the discovery snapshot on disk › is written by the application, started with HTTP
+        - and the discovery snapshot on disk › is replaced where the operator asks for a scan
 
 <!-- END proof -->
 
@@ -2711,6 +2779,72 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-PLAN-032 — A version that only renames a feature is published without a confirmation
+
+🟢 Where the code says that one feature replaces another, two versions of a plan or of an add-on are
+compared by the names features go by today. A version that writes the feature with its new key takes
+nothing away and adds nothing, so publishing it asks for no confirmation; the comparison names the
+rename on a line of its own, with both keys. The server and the administration judge the same two
+versions alike.
+
+Where it stops: a feature split into several is renamed only as far as the version names its parts,
+and one left out is missing. A successor without code yet replaces nothing, so the old key is missed;
+the platform goes by the entries of the catalogue and by the plan catalogue the grants are read from,
+and one of them saying so is enough. Whatever else the version takes away or makes dearer is
+confirmed as before, and named without the rename. Where the platform is given no snapshot of the
+code, it compares the keys as written, and so does a page that cannot read what the catalogue says
+of features. Features that replace each other in a circle have no name of today: publishing a further
+version is refused with the circle named, whatever is confirmed.
+
+_Source:_ `docs/guides/change-the-feature-vocabulary.md` · #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-rename-is-neither-a-loss-nor-a-gain.test.js`
+    - what a newer version is said to change
+        - of ${kind}: ${version.what}
+        - without the names, the keys are compared as they were written
+        - a new key that ${what} mark as planned only replaces nothing
+        - where nothing is known of the code, a feature goes by the name it was written with
+- `packages/nest/tests/a-rename-is-published-without-a-confirmation.test.js`
+    - publishing a version of ${kind} that names features by other keys
+        - ${version.what}: ${version.asks ? 'refused until confirmed' : 'published, and written
+          down'}
+        - without a snapshot of the code the keys are compared as written
+        - the plan catalogue ${what} says that the new key has no code yet: refused
+        - where nothing says that the new key has no code, it is a rename
+        - features that replace each other in a circle are refused with the circle
+    - an application wired without catalogue entries reads the plan catalogue it grants by
+- `packages/ui-vue/tests/component/a-rename-needs-no-confirmation.test.ts`
+    - the dialog that publishes an add-on
+        - ${version.what}: ${version.asks ? 'asks to confirm, as the server does' : 'asks for
+          nothing'}
+        - says a rename as such, with both keys: %s
+        - names a feature the catalogue has no word for by its key alone
+        - asks where only the plan catalogue says that the new key has no code yet
+        - where the server finds more than the page › a new key was marked as not built yet: it
+          shows the loss and asks
+        - where the server finds more than the page › the draft was made dearer: the facts name the
+          price the change names
+        - where the server finds more than the page › a draft that cannot be read again still shows
+          what the server found
+        - where the server finds more than the page › opened again, it judges for itself again
+    - a plan version that renames a feature
+        - is published without a tick
+        - reads so on the plan’s page: one line, neither added nor removed
+        - reads so in the comparison of the editor
+        - takes the old one away in both while the new one is not built yet
+- `packages/ui-vue/tests/what-a-version-changes-is-read-back.test.js`
+    - what a refused publish found
+        - is every change it names
+        - is nothing in ${what}
+    - the features of a rename
+        - are read ${what}
+
+<!-- END proof -->
+
 ## 4. Add-on bundles
 
 An add-on is bought on top of a plan and lives and dies with it. Nearly everything here follows
@@ -2884,11 +3018,12 @@ _Tested by:_
 
 ### SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
 
-🟢 💰 A tenant pays 15 a month for DMS, paid to 1 December, and on 16 November moves its plan to
-yearly billing, which bills it on the 16th from then on. DMS runs to 1 December as paid. The period
-after it is short: to 16 December, the plan's new day, at 7.50, which is 15 of its 30 days. Whole
-months follow from there. The tenant pays no day twice, no month's price covers more than a month,
-and the add-on ends its periods on the plan's days again (`SC-BUN-002`).
+🔵 _(Superseded on 2026-12-27 by `SC-BUN-104`.)_ 💰 A tenant pays 15 a month for DMS, paid to 1
+December, and on 16 November moves its plan to yearly billing, which bills it on the 16th from then
+on. DMS runs to 1 December as paid. The period after it is short: to 16 December, the plan's new
+day, at 7.50, which is 15 of its 30 days. Whole months follow from there. The tenant pays no day
+twice, no month's price covers more than a month, and the add-on ends its periods on the plan's days
+again (`SC-BUN-002`).
 
 The next period of an add-on ends on the next day a cycle of the plan ends on: by the month on the
 plan's day of the month, by the year on its day and month. An add-on billed with the plan that
@@ -2913,6 +3048,40 @@ nothing. A reduction for a feature withdrawn counts there for the share its days
 period.
 
 _Source:_ #339 (decided 2026-12-24)
+
+### SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
+
+🟢 💰 A tenant pays 15 a month for DMS, paid to 1 December, and on 16 November moves its plan to
+yearly billing, which bills it on the 16th from then on. DMS runs to 1 December as paid. The period
+after it is short: to 16 December, the plan's new day, at 7.50, which is 15 of its 30 days. Whole
+months follow from there. The tenant pays no day twice, no month's price covers more than a month,
+and the add-on ends its periods on the plan's days again (`SC-BUN-002`).
+
+The next period of an add-on ends on the next day a cycle of the plan ends on: by the month on the
+plan's day of the month, by the year on its day and month. An add-on billed with the plan that
+follows it into the year is charged from 1 December to 16 November, where the plan's year ends: 350
+of 365 days. Where the day moves again before the period is over, only the last day counts. A
+period already charged stays as it is.
+
+A renewal job that runs late charges what a punctual one does, also where a plan change moved the
+plan's day before it came: the change first charges the add-on up to the day the plan was billed on
+until then (`SC-PRIC-151`), and the next period is the short one. Where the application moved that
+day itself and charged nothing first, the next period runs from the end of the one missed to the day
+the plan moved to, at its share of the price: other periods than a punctual job cuts, and still no
+day is paid twice and none left out.
+
+The same day and the same share hold wherever they are named: the end a cancellation lands on and
+what its preview says is saved, the day an add-on retirement is told for, the period a tax is stated
+for, and what a promotion, a price held or a reduction for a feature withdrawn takes off. Off the
+short period comes its share of each, and all of them together no more than it costs.
+
+Where it stops: a contract counts every period of an add-on as a whole one (`SC-PRIC-012`), also the
+short one, by the month and by the year alike, and what comes off it the same way. It states 7.50
+more here than the account asks in that year, and for an add-on that costs nothing it states
+nothing. A reduction for a feature withdrawn counts there for the share its days have of the short
+period.
+
+_Source:_ #339 (decided 2026-12-24 and 2026-12-27)
 
 <!-- BEGIN proof -->
 
@@ -3017,6 +3186,7 @@ _Tested by:_
         - a minimum term is a whole number of months within ten years
         - a preview takes the same rhythm the booking does
         - a preview asks about exactly one thing, and either is optional alone
+        - a cancellation may name the date its page showed, and no other text in its place
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a bundle billed in its own rhythm
         - a monthly bundle on a yearly plan is quoted monthly, over its own month
@@ -3037,8 +3207,10 @@ _Tested by:_
         - add() prepends the new bundle and sends the token
         - without a token no Authorization header is invented
         - cancel() replaces the row it cancelled
+        - cancel() sends the day the page showed
         - switchToReplacement() posts the version shown to the booking’s switch, then reloads
         - acceptVersionOffer() posts the version shown to the booking’s offer, then reloads
+        - acceptVersionOffer() sends the kind of offer the page showed
         - load() reads a switch scheduled for the end of the term as a date
         - a mutation the server answered without a body says the change may have landed
         - a mutation that failed outright is not that — it says check the status
@@ -3222,24 +3394,63 @@ _Source:_ #239 · #212 · #357 · #539
 
 ### SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
 
-🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
-period they are in, and it ends normally. Ending a booking at once is a different act: open while a
-feature it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to
-hold every feature of the add-on (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`,
-`SC-SUB-054`).
+🔵 _(Superseded on 2026-12-27 by `SC-BUN-103`.)_ Up to the moment its next period begins. Cancelling
+pays nothing back: the tenant pays for the period they are in, and it ends normally. Ending a
+booking at once is a different act: open while a feature it grants is withdrawn (`SC-BUN-062`), and
+done where the plan or another add-on comes to hold every feature of the add-on (`SC-CHG-039`,
+`SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
 
 _Source:_ #239 · #212 · #357 · #539
+
+### SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
+
+🟢 💰 Through the whole of the period's last day, in the installation's time zone: where a month ended
+at 14:00 and nothing has opened or charged the next one yet, a cancellation at 15:00 still ends the
+add-on at 14:00, and the next month is never charged. From the next day on, or once a renewal has
+opened it or a change has charged it, even one then refused (`SC-PRIC-151`), the next period is the
+one it is in. Cancelling pays nothing back: the tenant pays for the period
+they are in, and it ends normally. Ending a booking at once is a different act: open while a feature
+it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to hold every
+feature of the add-on (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
+
+_Source:_ #239 · #212 · #357 · #539 · #339 (decided 2026-12-27)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
 - `packages/nest/tests/a-bundle-runs-in-step-with-its-plan.test.js`
     - cancelling one, against its own period
         - a monthly booking ends with its month, not with the plan’s year
         - a booking from before the columns existed still ends with the plan
         - a minimum term still outranks the period when it runs longer
+        - on the last day of its month it leaves with it, but not for a later day the caller names
         - and the parent’s end still caps both
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${addOn}
+        - one that records no period of its own ends with the plan’s that runs
+        - and with the day the renewal counts from, where the row records no billing day
+    - an add-on cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}
+        - one without a period of its own, ${when}: with the plan’s, ${ends.toISOString().slice(0,
+          10)}
+        - whose next month a renewal opened that same afternoon ends with that one
+        - ${name}: neither pays for the month after
+    - an add-on cancelled on that afternoon while its next month is opened
+        - ${what}: refused as changed, and asked again it ends with the month paid
+        - one without a period of its own, beside a change into a year: ends at 14:00, and December
+          is not charged
+        - nothing opens it: ends at 14:00, and that month is the last one paid
+        - another tab cancels it first: said to be cancelled, on the day that one named
 - `packages/nest/tests/a-read-only-tenant-may-still-leave.test.js`
     - a read-only tenant leaving
         - is let through cancelling an add-on, an invoice unpaid notwithstanding
@@ -3247,7 +3458,7 @@ _Tested by:_
     - a monthly add-on beside a yearly plan
         - commits to nothing and runs to the plan’s billing day
         - cancelling lands at the end of the period it is in
-        - cancelling on the last day of the period still lands on that day
+        - cancelled ${when}, it runs to ${endsOn}
     - a yearly add-on beside a yearly plan
         - commits to nothing and ends with the plan period that pays for it
         - cancelling lands at that same end, not a year after the booking
@@ -3269,8 +3480,56 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
+- `packages/ui-vue-tenant/tests/component/a-refused-cancellation-of-an-add-on-says-why.test.ts`
+    - an add-on the tenant cancels
+        - is said not to have ended where its next month was opened meanwhile, and ends once asked
+          again
+- `packages/ui-vue-tenant/tests/component/an-add-on-cancelled-from-a-page-gone-stale.test.ts`
+    - refused because the add-on went on to its next month: the dialog names the new day, and
+      confirming it ends the add-on
+
+<!-- END proof -->
+
+### SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+
+🟢 💰 Before an add-on is cancelled the dialog names the day it ends on, and the confirmation carries
+that day. A dialog can stay open while a renewal, or a change of plan in another tab, charges the
+add-on for a further period. Where the add-on ends on another day by the time the tenant confirms,
+nothing is written: the dialog says that the subscription changed and names the day that holds now.
+With a year paid to 1 December, a dialog opened that morning and confirmed after the renewal, the
+tenant reads 1 December of the next year before they agree to it.
+
+Where it stops: a page that names no day is not compared, and the add-on ends with the period it is
+in as the cancellation arrives (`SC-BUN-103`). The page that lists a tenant's add-ons asks whether to
+cancel at the next possible date, and shows the day afterwards.
+
+_Source:_ #339 (decided 2026-12-28)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled from a dialog left open
+        - ${what}: refused as changed, and asked again it ends on the day named then
+        - a page that names no day is not compared: it ends with the month a renewal opened
+- `packages/nest/tests/every-way-a-tenant-meets-a-bundle.test.js`
+    - the request bodies a tenant can send
+        - a cancellation may name the date its page showed, and no other text in its place
+- `packages/nest/tests/subscription-bundles-service.test.js`
+    - SubscriptionBundlesService — cancelBundleFromSubscription
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
+- `packages/ui-vue/tests/use-tenant-billing-url.test.js`
+    - an add-on is cancelled naming the day the page showed, and none where it showed none
+- `packages/ui-vue/tests/use-tenant-subscription-bundles.test.js`
+    - useTenantSubscriptionBundles
+        - cancel() sends the day the page showed
+- `packages/ui-vue-tenant/tests/component/an-add-on-cancelled-from-a-page-gone-stale.test.ts`
+    - refused because the add-on went on to its next month: the dialog names the new day, and
+      confirming it ends the add-on
 
 <!-- END proof -->
 
@@ -3290,12 +3549,13 @@ _Tested by:_
         - a monthly booking ends with its month, not with the plan’s year
         - a booking from before the columns existed still ends with the plan
         - a minimum term still outranks the period when it runs longer
+        - on the last day of its month it leaves with it, but not for a later day the caller names
         - and the parent’s end still caps both
 - `packages/nest/tests/an-add-on-comes-out-at-its-period-end.test.js`
     - a monthly add-on beside a yearly plan
         - commits to nothing and runs to the plan’s billing day
         - cancelling lands at the end of the period it is in
-        - cancelling on the last day of the period still lands on that day
+        - cancelled ${when}, it runs to ${endsOn}
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a bundle billed in its own rhythm
         - a monthly bundle on a yearly plan is quoted monthly, over its own month
@@ -3308,6 +3568,7 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
 
@@ -3363,6 +3624,7 @@ _Tested by:_
         - a consumer without the bundle module is not blocked by bookings it cannot have
         - moving to a LONGER cycle with a monthly add-on is fine
         - where no period is stored, the date is the plan's period end or a longer commitment
+        - where its period is over and no renewal has come, the date is the end of the one that runs
     - a plan change, and an add-on told it continues on another version
         - is refused where the version it continues on cannot run beside the target plan, naming
           that version
@@ -3892,6 +4154,7 @@ _Tested by:_
         - is shown in the preview with the refusal the booking gives
     - a sign-up choosing add-ons together
         - books, of two that cover each other, the one the browser charges for — in either order
+        - books, of two that bring one feature under two names, the one the browser charges for
         - books the larger of two where one holds the other, and says why the smaller is not
         - books none the plan covers, and says so
         - lets one not sold beside the plan cover nothing: the one that is sold is booked
@@ -3926,6 +4189,8 @@ _Tested by:_
         - and where the add-on that held it has ended
         - where it was priced before such an add-on was refused: with that refusal, not as prices
           that changed
+        - where it was made before the feature it brings was renamed: 64.00 offered, and nothing
+          written
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
         - redundancy (AK-13): feature already in plan → hint + warning
@@ -4294,6 +4559,7 @@ _Tested by:_
         - without a price in its rhythm
         - by the year, where the trial is yearly and the contract is by the month
         - where the plan of the contract holds the add-on already
+        - where the plan of the contract holds it under the name it had before
     - a newer version taken before the contract begins
         - is the one the contract names
         - is put back where the contract cannot be written
@@ -4606,6 +4872,7 @@ _Tested by:_
     - the booking and its preview, as their module composes them
         - ask the catalogue bound what each feature needs
         - ask what was agreed for the tenant that books, and for no other
+        - ask the entitlements what the features go by today
         - hold no feature to need another where no catalogue is bound
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
@@ -4937,6 +5204,7 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
 - `packages/nest/tests/the-till-closes-with-the-subscription.test.js`
@@ -4981,6 +5249,7 @@ _Tested by:_
         - a consumer without the bundle module is not blocked by bookings it cannot have
         - moving to a LONGER cycle with a monthly add-on is fine
         - where no period is stored, the date is the plan's period end or a longer commitment
+        - where its period is over and no renewal has come, the date is the end of the one that runs
     - a plan change, and an add-on told it continues on another version
         - is refused where the version it continues on cannot run beside the target plan, naming
           that version
@@ -6173,6 +6442,8 @@ _Tested by:_
         - that improves takes effect at once
         - that costs more for more takes effect at once
         - that takes something away takes effect at the end of the booking’s period
+        - that takes something away, asked for once the period is over, waits for the end of the one
+          that runs
         - names the days around when it takes effect, in the installation’s zone
         - that takes something away waits for a minimum term that outlasts the period
         - that takes something away from a booking billed with the plan waits for the plan’s term
@@ -6276,6 +6547,7 @@ _Tested by:_
         - another version named is refused, carrying the offer as it stands
         - the offer it carries names the days of when it takes effect
         - no offer at all is refused the same way, carrying none
+        - an offer of another kind than the one shown is refused, carrying the offer as it stands
         - a booking that moved before the switch was written is answered with the offer as it stands
         - a switch scheduled meanwhile is answered the same way
         - a booking of another subscription reads as not found
@@ -6549,6 +6821,8 @@ _Tested by:_
     - a replacement the plan and the other add-ons came to hold whole after the notice
         - is refused, naming the plan and the add-on that hold it and the date it ends on instead
         - is refused as moving on the date all the same where the replacement adds to a quota
+        - is refused where the plan names a feature of it by its old key, and goes through where
+          nothing was replaced
         - is not shown as open on the page
         - goes through where they hold only part of it
         - goes through where the add-on that holds the rest is cancelled for later
@@ -6676,6 +6950,8 @@ _Tested by:_
     - ${what}, onto a version the plan of its date and the other add-ons hold whole
         - ends the booking on the date instead, recorded, named in the contract, and nothing of it
           charged from the date
+        - ends it where the plan names the feature the version brings by its old key, and moves it
+          where nothing was replaced
         - ends it on the date where the run comes days late, and a second run does nothing more
         - ends it where the plan holds part and another add-on that stays the rest, naming both
         - ends it in a trial, recording nothing to credit and writing no contract
@@ -7399,6 +7675,143 @@ _Tested by:_
         - are booked under the one lock the add-on routes take
         - are booked under that lock where the add-on routes are not mounted
         - end, on the lock's transaction, the add-on the one chosen holds whole
+
+<!-- END proof -->
+
+### SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+
+🟢 💰 Whether the plan or another add-on already holds a feature of an add-on (`SC-BUN-075`) is asked
+of what they are granted as: a feature that was replaced counts as the ones that replaced it, on the
+terms of `SC-BUN-101`. A plan that names document management by its old key covers an add-on that
+names it by the new one, and the other way round. A booking, the withdrawal of a cancellation, a
+selection, a checkout offer, a change of plan or version, a retirement and the conversion of a trial
+read it alike, so an add-on one of them ends is not one another sells.
+
+Two versions of a plan or of an add-on are compared the same way, where a newer one is offered and
+where an old one is retired: a version that renames a feature does not take it away, and the changes
+a customer reads name the rename neither as a loss nor as a gain. A retirement told before the rename
+reads so on the customer's page and in its reminder as well, and the record keeps what was told.
+
+A rename released while a customer has an offer open can change its kind, and with it when the switch
+applies and what is charged at once. Taking an offer may name the kind the page showed; where it is
+another by now, the switch is refused with the offer as it stands.
+
+Where it stops: the contract keeps the names it was concluded under, and an add-on that runs already
+ends only where one of these steps weighs it. Concluding the same offer again ends no add-on its
+contract names on a line. What publishing a version asks an operator is SC-PLAN-032.
+
+_Source:_ `docs/guides/change-the-feature-vocabulary.md` · #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-concluded-offer-and-the-add-ons-beside-it.test.js`
+    - concluding an offer that includes a running add-on whole
+        - ends it where the offer names its feature by the key it had before, and names it beside
+          the offer where nothing was replaced
+    - concluding again, once the conclusion stands
+        - leaves alone an add-on the contract names and charges, once its feature replaces one of
+          the offer’s
+- `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
+    - a booking the contract cannot take in is refused, with nothing written, and the preview says so
+        - where the plan of the contract holds it under the name it had before
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - a sign-up choosing add-ons together
+        - books, of two that bring one feature under two names, the one the browser charges for
+- `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
+    - the switch goes ahead only while the version shown is still the offer
+        - an offer of another kind than the one shown is refused, carrying the offer as it stands
+- `packages/nest/tests/a-retirement-reminds-once.test.js`
+    - a reminder of a retirement told before one of its features was replaced
+        - names the price alone, and the feature by its new key
+        - is not sent where the price stays: the subscriber loses nothing
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - an add-on the plan paid for includes whole
+        - ends where the plan names its feature by the key it had before, and is charged where
+          nothing was replaced
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - a newer version that renames a feature and brings another, dearer by 3.00
+        - is taken at once, for 1.50 of the fifteen days left
+        - is refused where the page showed one that waits for the end of the term, and taken as what
+          it is
+        - takes the feature away where nothing was replaced, and waits for the end of the term
+- `packages/nest/tests/a-version-that-renames-a-feature-takes-nothing-away.test.js`
+    - a subscriber left on the version that names the feature by its old key is granted it by the
+      new one
+    - the retirement of an add-on version whose replacement renames a feature names the price alone
+    - an add-on retirement told before the feature was replaced reads as changing the price alone
+- `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
+    - a replacement the plan and the other add-ons came to hold whole after the notice
+        - is refused where the plan names a feature of it by its old key, and goes through where
+          nothing was replaced
+- `packages/nest/tests/an-add-on-is-booked-only-beside-what-it-needs.test.js`
+    - the booking and its preview, as their module composes them
+        - ask the entitlements what the features go by today
+- `packages/nest/tests/an-add-on-is-weighed-by-the-names-of-today.test.js`
+    - an add-on the plan or another add-on holds under another name is not sold
+        - the plan names the feature by its old key, the add-on by the new one
+        - the plan names it by the new key, the add-on by the old one
+        - another add-on running names it by the old key, and is named
+        - an add-on that brings more is sold for 7.50, and the hint names what is held twice by its
+          name of today
+        - of a feature split in two, the part that has code is held, and the one planned only is
+          sold as before
+        - a cancellation of it is not undone beside the plan that holds it
+        - where nothing was replaced, two keys are two features: it is sold for 7.50
+    - a plan change ends the add-on its plan holds under another name
+        - made now: 25.00 for the plan, 7.50 credited, 17.50 left to pay, and nothing said to be new
+        - once made, the add-on has ended and is credited, the contract keeps the names it was
+          concluded under, and it is not sold again
+        - scheduled for the end of the term: the add-on is named as ending, nothing is credited, and
+          the run ends it on the day
+        - an add-on switching to a version that renames the feature keeps it, and the add-on it
+          holds ends: 7.50 credited
+        - from a plan that names the feature by its old key to one that names it by the new one,
+          nothing is lost and nothing gained
+        - where nothing was replaced, the change ends nothing and brings the feature as new: 25.00
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - ${what}, onto a version the plan of its date and the other add-ons hold whole
+        - ends it where the plan names the feature the version brings by its old key, and moves it
+          where nothing was replaced
+- `packages/nest/tests/an-offer-sells-no-add-on-the-tenant-already-holds.test.js`
+    - an offer is not concluded with an add-on the tenant already holds
+        - where it was made before the feature it brings was renamed: 64.00 offered, and nothing
+          written
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - the preview of a retirement
+        - of a version whose replacement renames a feature names the price alone, to the operator
+          and to the subscriber
+    - a retirement announced before one of its features was replaced
+        - reads on the tenant’s page as changing the price alone, and stays on record as told
+        - goes out late by the names of the day it is sent
+- `packages/nest/tests/coverage-is-weighed-by-todays-names.test.js`
+    - the rule of what an add-on duplicates
+        - is asked by today’s names alone: no other file takes it from core
+        - is asked there, for each question the platform has
+        - is found wherever a source takes it, under whatever name
+        - leaves out only what core still exports
+- `packages/nest/tests/entitlement-service.test.js`
+    - EntitlementService — the names features go by today
+        - follow a chain of replacements to its end, and stay as they are when asked again
+        - keep the old one while its only successor has no code yet
+        - are answered from the catalogue the caller has read, and read it once otherwise
+        - are those written, without reading the catalogue, where nothing was replaced or no code
+          was scanned
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
+- `packages/nest/tests/what-weighs-an-add-on-is-given-the-names-of-today.test.js`
+    - an installation with every feature on
+        - gives ${name} the entitlements to ask
+- `packages/ui-vue/tests/use-tenant-billing-url.test.js`
+    - taking an offer sends the kind of offer the page showed
+- `packages/ui-vue/tests/use-tenant-subscription-bundles.test.js`
+    - useTenantSubscriptionBundles
+        - acceptVersionOffer() sends the kind of offer the page showed
 
 <!-- END proof -->
 
@@ -8358,9 +8771,14 @@ _Tested by:_
         - a tenant the contract freeze cannot name is refused before anything moves
     - POST billing/version-offer/accept
         - names the version shown, and nothing else is needed
+        - names the kind of offer shown, where it does, as one of the kinds an offer has
         - a missing, empty or non-text version is refused
         - asks for the tenant administrator
         - switches the caller's own tenant and records who did it
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - a newer version that renames a feature and brings another, dearer by 3.00
+        - is refused where the page showed one that waits for the end of the term, and taken as what
+          it is
 - `packages/nest/tests/pending-plan-materialization.test.js`
     - a scheduled switch to a newer version of the same plan binds that version
 - `packages/ui-vue/tests/use-tenant-billing-url.test.js`
@@ -9169,6 +9587,8 @@ _Tested by:_
         - for ten days into paid time, converted ${when}, it is charged for those ten days
     - an add-on the plan paid for includes whole
         - ends as paid time begins, without a refusal and without a charge
+        - ends where the plan names its feature by the key it had before, and is charged where
+          nothing was replaced
         - its line leaves a contract that stays for the plan
         - held by the plan and another add-on together, it ends, and the other stays
         - one that adds to a quota stays, and is charged
@@ -10058,10 +10478,13 @@ _Tested by:_
         - after an end at once on the 15th and a return on the 16th: 25 of the 30 days that began
           there
         - without a return: the ten days left of April
+- `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
+    - an add-on a change in the same rhythm ends once its period is over
+        - when
 - `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
     - an upgrade in the same rhythm once the period is over
         - ${when}: ${order}
-        - an add-on the plan includes and nobody charged for the new month is credited nothing
+        - an add-on the plan includes is charged for the new month first and credited its rest
     - a newer version of the plan taken once the period is over
         - ${when}: ${order}
     - what is charged nothing now stays so once the period is over
@@ -10768,6 +11191,7 @@ _Tested by:_
           until the date (Example G)
         - the switch ends DMS, the contract holds the price and names the end, and the invoice only
           credits (Example G)
+        - once its period is over, the switch ends DMS and credits nothing of days nobody charged
         - where the contract cannot be written, the retired version and DMS go back, and nothing is
           credited
         - a booking another request cancelled first: nothing of the early switch is written, and the
@@ -10790,7 +11214,8 @@ _Tested by:_
         - names the last day of one cancelled for later that runs on beside it
         - says an add-on that stays for its quota in the words a plan change uses for it
         - says nothing of add-ons where taking it touches none
-        - taking it sends the add-ons the card said end, for the server to check
+        - taking it sends the add-ons the card said end and the kind of offer it showed, for the
+          server to check
         - an offer that ends other add-ons by now is replaced by the one that stands, with what it
           ends
 - `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
@@ -10919,7 +11344,8 @@ _Tested by:_
     - what taking an offer that takes something away does to the add-ons beside the plan
         - names the add-on that ends on the day the switch takes effect, and no amount
         - names the last day of one cancelled for after it, which runs on to that day
-        - taking it sends the add-ons the card said end, for the server to check
+        - taking it sends the add-ons the card said end and the kind of offer it showed, for the
+          server to check
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change scheduled for later says which add-ons end on its day
         - an add-on the plan will include: one sentence with the day, said once, and no amount
@@ -11274,6 +11700,18 @@ _Tested by:_
     - a plan change beside what writes the account and the subscriber, against PostgreSQL
         - a run charging the account first: the change waits, and both are charged once
         - the change first: a run charges the account beside it, and both are charged once
+        - a late renewal once the contract into a year is composed: the change is refused, the month
+          charged once
+        - a change into a year before a late renewal: the month charged, and the add-on moved on to
+          it
+        - an upgrade before a late renewal: the add-on it ends is charged first and credited its
+          rest
+        - a late renewal once an upgrade charged the add-on it ends: refused, and the month charged
+          once
+        - a month charged once a cancellation is decided: the tenant leaves with that month
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
+        - a cancellation first: the change waits for the account, and charges nothing past the end
         - the change first: a join waits for its contract, and moves it
         - a join first: the change waits, is not written, and made again lands at the earlier
           subscriber
@@ -11292,6 +11730,18 @@ _Tested by:_
     - a plan change beside what writes the account and the subscriber, against PostgreSQL
         - a run charging the account first: the change waits, and both are charged once
         - the change first: a run charges the account beside it, and both are charged once
+        - a late renewal once the contract into a year is composed: the change is refused, the month
+          charged once
+        - a change into a year before a late renewal: the month charged, and the add-on moved on to
+          it
+        - an upgrade before a late renewal: the add-on it ends is charged first and credited its
+          rest
+        - a late renewal once an upgrade charged the add-on it ends: refused, and the month charged
+          once
+        - a month charged once a cancellation is decided: the tenant leaves with that month
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
+        - a cancellation first: the change waits for the account, and charges nothing past the end
         - the change first: a join waits for its contract, and moves it
         - a join first: the change waits, is not written, and made again lands at the earlier
           subscriber
@@ -11332,6 +11782,10 @@ _Tested by:_
         - a plan change takes 28 off the 990 of the year: 962
     - a store that fails a change made at once
         - ${name}: the log says what of whom was not written, and what the store threw
+- `packages/nest/tests/a-charge-before-a-change-meets-a-cancellation.test.js`
+    - what a decision or a write finds moved that no row the lock compares says
+        - found by ${where}: a booking is decided again
+        - found by ${where}: a change a page showed is refused as changed
 - `packages/nest/tests/a-plan-change-and-its-contract-are-one.test.js`
     - a plan change made at once, whose contract is written
         - stands with it on one transaction, is charged and recorded
@@ -11695,6 +12149,18 @@ _Tested by:_
         - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
           that moved runs on with no record
         - a booking another request cancelled first runs on, and the activation names it
+- `packages/nest/tests/an-add-on-is-weighed-by-the-names-of-today.test.js`
+    - a plan change ends the add-on its plan holds under another name
+        - made now: 25.00 for the plan, 7.50 credited, 17.50 left to pay, and nothing said to be new
+        - once made, the add-on has ended and is credited, the contract keeps the names it was
+          concluded under, and it is not sold again
+        - scheduled for the end of the term: the add-on is named as ending, nothing is credited, and
+          the run ends it on the day
+        - an add-on switching to a version that renames the feature keeps it, and the add-on it
+          holds ends: 7.50 credited
+        - from a plan that names the feature by its old key to one that names it by the new one,
+          nothing is lost and nothing gained
+        - where nothing was replaced, the change ends nothing and brings the feature as new: 25.00
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change says which add-ons it ends and what it credits for them
         - one add-on (Example A): what it is credited, and what is left to pay today
@@ -11903,6 +12369,10 @@ _Tested by:_
         - a move that cannot be made keeps nobody from changing, and is recorded as by the run
     - a version offered, taken between the date of a retirement and its run
         - ${when}: December is charged at the replacement, the version taken from January
+- `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
+    - a scheduled change is due as the tenant asks for another
+        - it is made first: December costs its 29, and the rest of that is set off
+        - where no run makes scheduled changes, December costs what it cost
 - `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
     - started through the platform module with the port that names due changes
         - ${action} asks the run for the change due before it
@@ -11915,6 +12385,10 @@ _Tested by:_
     - a return beside a change that is due
         - a change that cannot be made does not keep the tenant out: December costs the plan they
           were on
+        - looked at while December still cost 99: refused with nothing of the return written, and
+          the page is asked again
+        - a page that does not say what it showed is not compared, and December costs the price of
+          the change
         - without the run that makes changes, a return makes none
         - with nothing due, the run is not asked
 - `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
@@ -12016,23 +12490,145 @@ _Tested by:_
 
 ### SC-CHG-044 — An upgrade made before a late renewal is quoted for the period that runs by then
 
-🟢 💰 A period can be over while the application's renewal job has still to come. An upgrade in the
-same rhythm made in between, to a dearer plan or to a dearer version of the plan, is quoted for what
-is left of the period that runs by then, and that is what is charged, whether the renewal comes
-before the change or after it: from Standard at 49 a month to Pro at 99 on 21 December, with the
-month paid to 1 December, 17.74 for 11 of 31 days. The rate of the tax shown is asked for the same
-days. A change into another rhythm is still quoted from the period the subscription's row names.
+🔵 _(Superseded on 2026-12-27 by `SC-CHG-047`.)_ 💰 A period can be over while the application's
+renewal job has still to come. An upgrade in the same rhythm made in between, to a dearer plan or
+to a dearer version of the plan, is quoted for what is left of the period that runs by then, and
+that is what is charged, whether the renewal comes before the change or after it: from Standard at
+49 a month to Pro at 99 on 21 December, with the month paid to 1 December, 17.74 for 11 of 31 days.
+The rate of the tax shown is asked for the same days. A change into another rhythm is still quoted
+from the period the subscription's row names.
 
 _Source:_ #339
+
+### SC-CHG-045 — A change that waits for the end of the term waits for the end of the period that runs
+
+🟢 💰 A period can be over while the application's renewal job has still to come. A downgrade, a
+shorter rhythm or a version that takes something away, asked for in between, takes effect at the end
+of the period that runs by then, not on the day that is over: with a month paid to 1 December, a
+downgrade on 10 December takes effect on 1 January, and December is charged at the plan the tenant
+was on. A longer commitment still counts (`SC-CHG-002`), and in a trial the end of the trial.
+
+_Source:_ #339 (decided 2026-12-27)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-that-waits-is-dated-to-the-period-that-runs.test.js`
+    - a change asked for in between waits for the end of the period that runs
+        - ${what}: ${expected.toISOString().slice(0, 10)}
+        - a version of the plan that takes something away: 2027-01-01
+    - the month that runs is charged at the plan the tenant was on
+        - BUSINESS to STANDARD, ${when}: 99 for November and December, 49 from January
+        - STANDARD by the month to the year, ${when}: 49 twice, the year from January
+        - cancelled to January before, then BUSINESS to STANDARD, ${when}: the end wins
+
+<!-- END proof -->
+
+### SC-CHG-046 — A change made at once names what is still charged for the time before
+
+🟢 💰 A plan change made at once into a longer rhythm first charges what the subscription still owes
+(`SC-PRIC-148`), and one in the same rhythm what an add-on it ends still owes for the periods no
+renewal has opened, since no later run charges either. A newer version of the plan taken at once does
+the same for an add-on it ends. The preview, and the offer of the version, name that amount, net,
+with the days it covers and the add-ons it is for where it is theirs alone, beside what the change
+itself costs and not inside it, since it stands on invoices of its own; the tenant's page shows it
+before the change is confirmed. Where the change charges nothing first, it names nothing.
+
+Where it stops: a period of an ended add-on that a renewal has opened and nobody has charged yet is
+not named by a change in the same rhythm, nor by the offer. The next run charges it, like the
+plan's.
+
+Where the charge cannot be written, the change is refused and nothing of the change is written. A
+period charged before the refusal stays charged, and is charged once.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - an upgrade before a late renewal: the add-on it ends is charged first and credited its
+          rest
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - an upgrade before a late renewal: the add-on it ends is charged first and credited its
+          rest
+- `packages/nest/tests/a-change-names-what-is-still-charged-before-it.test.js`
+    - the preview of a change into a longer rhythm names what is charged for the time before it
+        - the month nobody charged: 49 for December, beside 964.71 for the change
+        - ${what} is in the amount, and with it the preview names all the change writes
+        - December is charged, and ${what}: only what is missing, from the 10th
+        - two months nobody charged: one amount for both, on an invoice each
+        - an account that holds nothing yet: the month the subscription is in
+        - the gross of the change stands beside it, since the month is on another invoice
+        - a credit still to come is taken off, and its days are not named: they were charged
+        - a credit alone is nothing to pay, and is not named
+    - nothing is named where the change charges nothing of the time before it
+        - December is charged already, and the change costs the same
+        - what
+        - a subscription that ${what} is refused the change
+        - a newer version of the plan, taken in the rhythm that runs
+        - an activation
+- `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
+    - a change into a longer rhythm once the period is over
+        - ${when}: ${due}
+        - with an add-on that runs on: its month is charged too, and it goes on in either order
+        - an add-on that runs on, ${lived}: it ends on ${endsOn}, paid to that day
+        - a renewal that comes the day after, twice, writes nothing more
+        - a subscription ${what} is refused, and nothing is named or charged
+        - in the same rhythm nothing is named for the month: the renewal charges it as before
+        - an installation that keeps no account charges nobody for the month, and sets nothing off
+        - the preview says which period the rest is of: the one that runs, 22 of its 31 days
+- `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
+    - an add-on a change in the same rhythm ends once its period is over
+        - when
+    - what a page is told of the add-ons still to pay
+        - an offer names the days of the amount beside its moments
+        - a change refused names nothing: the subscription ended in between
+        - a contract the account lacks is written first, once, and the change is made then
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - an upgrade names what it still charges for the time before it
+        - ${name}: in the preview and above the confirmation, once each
+        - ${name}: nothing is said of it
+
+<!-- END proof -->
+
+### SC-CHG-047 — A change made before a late renewal is quoted for the period that runs by then
+
+🟢 💰 A period can be over while the application's renewal job has still to come. An upgrade in the
+same rhythm made in between, to a dearer plan or to a dearer version of the plan, is quoted for what
+is left of the period that runs by then: from Standard at 49 a month to Pro at 99 on 21 December,
+with the month paid to 1 December, 17.74 for 11 of 31 days. An upgrade into a longer rhythm sets off
+the rest of that period: to 990 a year on 10 December, 955.23, beside the 49.00 for December that
+nobody has charged yet (`SC-CHG-046`). That is what is charged, whether the renewal comes before the
+change or after it. The rate of the tax shown is asked for the days the change itself is charged for.
+
+Where it stops: an installation that keeps no account charges nobody for that period, so an upgrade
+into a longer rhythm sets off only the rest of the period the subscription's row names.
+
+_Source:_ #339 (decided 2026-12-27)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
+    - a change into a longer rhythm once the period is over
+        - ${when}: ${due}
+        - with an add-on that runs on: its month is charged too, and it goes on in either order
+        - an add-on that runs on, ${lived}: it ends on ${endsOn}, paid to that day
+        - a renewal that comes the day after, twice, writes nothing more
+        - a subscription ${what} is refused, and nothing is named or charged
+        - in the same rhythm nothing is named for the month: the renewal charges it as before
+        - an installation that keeps no account charges nobody for the month, and sets nothing off
+        - the preview says which period the rest is of: the one that runs, 22 of its 31 days
 - `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
     - an upgrade in the same rhythm once the period is over
         - ${when}: ${order}
-        - an add-on the plan includes and nobody charged for the new month is credited nothing
+        - an add-on the plan includes is charged for the new month first and credited its rest
     - a newer version of the plan taken once the period is over
         - ${when}: ${order}
     - the tax of a change made once the period is over
@@ -12307,8 +12903,8 @@ _Source:_ release 1.0.0-rc.6
 
 ### SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 
-🟢 Deferring to a period end that has already gone would report a date the reader has to reason about
-backwards.
+🔵 _(Superseded on 2026-12-27 by `SC-CANC-045`.)_ Deferring to a period end that has already gone
+would report a date the reader has to reason about backwards.
 
 Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed and a
 plan change is scheduled for the end of the term, a cancellation declared later on that same day
@@ -12317,10 +12913,36 @@ the plan the tenant is cancelling before it began.
 
 _Source:_ release 1.0.0-rc.6 · #339 (decided 2026-12-25)
 
+### SC-CANC-045 — Where nothing is left to run, the cancellation lands now, not on a day gone by
+
+🟢 💰 Deferring to a period end that has already gone would report a date the reader has to reason
+about backwards.
+
+Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed, a
+cancellation declared later on the day a period ended lands on that end, some hours back, as long
+as nothing has opened or charged the next period yet: neither the renewal, nor a plan change
+scheduled for that end, nor a change that charged that period and was then refused (`SC-PRIC-151`).
+With a month that ended at 14:00 on 1 December, one declared at 15:00 ends the subscription at
+14:00, and December is never charged; from 2 December on the next month runs (`SC-CANC-044`).
+Landing later, it would buy a whole period, a year where the plan is paid by the year, of a plan the
+tenant is cancelling on its last day. Where an add-on was booked since that end and no plan change
+was due on it, the cancellation lands now as well: the add-on is charged from its booking on, so the
+subscription is not over before it. The plan's next period is never charged then either.
+
+_Source:_ release 1.0.0-rc.6 · #339 (decided 2026-12-27)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - cancelled an hour after the date of a change asked for in between
+        - ${what}, ${when}: ends on that date, December paid once
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - when nothing is left to run
         - a term already past lands the cancellation now
@@ -12329,6 +12951,11 @@ _Tested by:_
     - a cancellation with nothing left to run
         - ends the subscription instead of leaving it active
         - and the date it lands on is the declaration itself
+- `packages/nest/tests/a-charge-before-a-change-meets-a-cancellation.test.js`
+    - a change that charges the next month while a cancellation is decided
+        - the tenant leaves at the end of the month charged
+        - a page that showed the earlier end is asked again
+        - an add-on booked since keeps the end that booking set, and is decided once
 - `packages/nest/tests/a-contract-ends-when-the-subscription-does.test.js`
     - a cancellation that lands at once
         - ends the contract now, status and all
@@ -12341,10 +12968,13 @@ _Tested by:_
         - cancels immediately, because nothing was ever committed
         - and one that did get a period keeps it
 - `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
     - the last day of a term a scheduled change was to follow
-        - is in time until midnight, and lands where the term ended
+        - is in time until midnight, and lands where the term ended; the next day the month that
+          runs counts
         - is not the last day to cancel where notice is owed
-        - counts for no change scheduled before the term ended, and for none in a trial
+        - is the term’s own for a change scheduled before its end or past it, and counts in no trial
 
 <!-- END proof -->
 
@@ -12362,10 +12992,17 @@ _Source:_ #212 · #217
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${plan}
+        - with an add-on beside it, ${name}: both pay the month that runs, once
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with no notice period, which is the default
         - a cancellation lands at the end of the term
         - the last day of the term is still in time
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
 
 <!-- END proof -->
 
@@ -12687,6 +13324,12 @@ _Tested by:_
         - ${what}
     - the moment the notice window closes
         - ${what}
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - on the last day to cancel, to its last moment, still in time
@@ -12704,10 +13347,13 @@ _Tested by:_
     - a missed day asks the same question of the next end
         - each end is served exactly when its own last day has not passed
         - after a change of rhythm scheduled for the term end, in the window it opens
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
     - the last day of a term a scheduled change was to follow
-        - is in time until midnight, and lands where the term ended
+        - is in time until midnight, and lands where the term ended; the next day the month that
+          runs counts
         - is not the last day to cancel where notice is owed
-        - counts for no change scheduled before the term ended, and for none in a trial
+        - is the term’s own for a change scheduled before its end or past it, and counts in no trial
     - the days are the installation’s
         - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
         - an installation that names no zone counts in UTC
@@ -14227,6 +14873,68 @@ _Tested by:_
         - is said by the plan section in place of the way back
         - is not said of any other refusal, which the reasons above already say
         - found while the dialog is open: the preview says it and the confirmation is locked
+
+<!-- END proof -->
+
+### SC-CANC-044 — A cancellation declared before a late renewal lands where it would after one on time
+
+🟢 💰 A period can be over while the application's renewal job has still to come. A tenant who cancels
+in between leaves at the end of the period that runs by then, not at once: with a month at 49 paid to
+1 December and no notice owed, a cancellation on 10 December takes effect on 1 January, and December
+is charged, whether the renewal comes before the cancellation, after it or only after the end. The
+notice is measured against the period that runs as well: where its last day to cancel has gone by,
+the cancellation takes effect one period later. An add-on cancelled on its own ends with its period
+that runs in the same way (`SC-BUN-103`).
+
+Where it stops: a trial, a subscription without a period and an end made at once are not moved by a
+renewal that is late, and the month such an end cuts short stays uncharged where no renewal had
+opened it (`SC-PRIC-151`). A commitment the application wrote past the period counts until a renewal
+writes its own, which ends with the period it opens (`SC-SUB-003`): before that renewal the tenant
+leaves at the end of the longer commitment, after it at the end of the period.
+
+The last day counts in full, where no notice is owed: on the day a period ended, at any hour, the
+tenant still leaves with that period, also where a plan change was scheduled for its end
+(`SC-CANC-045`), and pays nothing for the next. Every month up to that end is charged. Where an
+add-on was booked since that end, the subscription ends as the cancellation is declared, an end made
+at once (`SC-CANC-045`), and pays nothing for the next month either. This holds until something
+opens or charges the next period: where the renewal has come on that very day already, or a plan
+change that was due earlier is made first, the period it opened runs and counts, and so does one
+that a change charged before it was refused (`SC-PRIC-151`). An add-on is cancelled in the same way
+(`SC-BUN-103`).
+
+_Source:_ #339 (decided 2026-12-27)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${plan}
+        - with an add-on beside it, ${name}: both pay the month that runs, once
+    - cancelled an hour after the date of a change asked for in between
+        - ${what}, ${when}: ends on that date, December paid once
+    - an add-on cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${addOn}
+        - one that records no period of its own ends with the plan’s that runs
+        - and with the day the renewal counts from, where the row records no billing day
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
+    - an add-on cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}
+        - one without a period of its own, ${when}: with the plan’s, ${ends.toISOString().slice(0,
+          10)}
+        - whose next month a renewal opened that same afternoon ends with that one
+        - ${name}: neither pays for the month after
+    - what ends at once in between, as at any other time
+        - ${what}
+        - one the operator ends under a withdrawal: that moment, and December stays uncharged
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an end declared after the row’s window was over, before the job came
+        - ${what}: every month up to it, once
 
 <!-- END proof -->
 
@@ -15805,9 +16513,10 @@ _Source:_ #276
 
 ### SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 
-🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
-a cycle at a time, from where the account left off. A price a later contract states applies to the
-periods that start under it, and never to one already charged.
+🔵 _(Superseded on 2026-12-27 by `SC-PRIC-150`.)_ 💰 One by one, a period the application's renewal
+job skipped as well: the next call charges it, a cycle at a time, from where the account left off. A
+price a later contract states applies to the periods that start under it, and never to one already
+charged.
 
 Where it stops: a period the renewal job skipped stays uncharged
 
@@ -15819,10 +16528,117 @@ Where it stops: a period the renewal job skipped stays uncharged
 
 _Source:_ #276 · #339 (decided 2026-12-25)
 
+### SC-PRIC-150 — Every period of a subscription is charged, at the price in force when it starts
+
+🔵 _(Superseded on 2026-12-27 by `SC-PRIC-151`.)_ 💰 One by one, a period the application's renewal
+job skipped as well: the next call charges it, a cycle at a time, from where the account left off.
+So it is where a cancellation was declared in the gap: every period up to the day it takes effect
+is charged (`SC-CANC-044`). A price a later contract states applies to the periods that start under
+it, and never to one already charged.
+
+Where it stops: a period the renewal job skipped stays uncharged
+
+- where the subscription or the add-on ended in the gap at once, on the moment its end was made, or,
+  in an installation that makes no scheduled changes, a plan change was due before the end that the
+  end does not settle (`SC-CANC-043`);
+- of an add-on that ended before it had a period of its own;
+- where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
+
+_Source:_ #276 · #339 (decided 2026-12-27)
+
+### SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+
+🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
+a cycle at a time, from where the account left off, and whatever opens a window of its own charges
+it before it does (`SC-PRIC-148`), as a change that opens none does for an add-on it ends
+(`SC-CHG-046`). So does a checkout offer concluded for a subscription that runs on once its contract
+has run out. An add-on moves on with that charge: cancelled afterwards, it ends
+on the day it is paid to, as after a renewal on time. A change that charged such a period and was
+then refused leaves it charged, and a tenant who cancels leaves at its end and no earlier. So it is
+where a cancellation was declared in the gap: every period up to the day it takes effect is charged
+(`SC-CANC-044`). A price a later contract states applies to the periods that start under it, and
+never to one already charged. Nothing is charged for the time between an end and a return.
+
+Where it stops: a period the renewal job skipped stays uncharged
+
+- where the subscription or the add-on was ended at once in the gap, on the moment that was made: as
+  a feature it holds is withdrawn, as another add-on that includes it is booked or the cancellation
+  of one is undone, or, a plan cancelled on the last day of its period, because an add-on was booked
+  since that period ended (`SC-CANC-045`). A plan change and a newer version of the plan charge an
+  add-on they end up to that moment;
+- where the add-on ends as a retired version is replaced, early or on its date: the plan's
+  replacement includes it, or the plan or another add-on includes its own;
+- where the add-on ends on the date it was to go on to a newer version, which the plan or another
+  add-on includes;
+- where, in an installation that makes no scheduled changes, a plan change was due before the end
+  that the end does not settle (`SC-CANC-043`);
+- of an add-on that ended before it had a period of its own, unless a plan change or a newer version
+  of the plan ended it;
+- from the date a retirement moves the plan or the add-on to its replacement, where that move fell
+  due in the gap and is not made before the new window opens: a move can fail, and an activation
+  makes none (`SC-CHG-042`);
+- from the date of a scheduled plan change that was due before the end, where a checkout offer is
+  concluded on a transaction the application opened itself, which the server log says
+  (`SC-CHG-042`), and from the date of one that is due and not made, where an offer is concluded for
+  a subscription that runs on after its contract ran out.
+
+_Source:_ #276 · #339 (decided 2026-12-27)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a change into a year before a late renewal: the month charged, and the add-on moved on to
+          it
+        - a month charged once a cancellation is decided: the tenant leaves with that month
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a change into a year before a late renewal: the month charged, and the add-on moved on to
+          it
+        - a month charged once a cancellation is decided: the tenant leaves with that month
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - what ends at once in between, as at any other time
+        - one the operator ends under a withdrawal: that moment, and December stays uncharged
+- `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
+    - a change into a longer rhythm once the period is over
+        - ${when}: ${due}
+        - with an add-on that runs on: its month is charged too, and it goes on in either order
+        - an add-on that runs on, ${lived}: it ends on ${endsOn}, paid to that day
+        - a renewal that comes the day after, twice, writes nothing more
+        - a subscription ${what} is refused, and nothing is named or charged
+        - in the same rhythm nothing is named for the month: the renewal charges it as before
+        - an installation that keeps no account charges nobody for the month, and sets nothing off
+        - the preview says which period the rest is of: the one that runs, 22 of its 31 days
+    - a change that is not made leaves the month charged once, or not at all
+        - refused by the store after the month was charged: it stands, and no renewal charges it
+          again
+        - cancelled the day a period ended, ${what}
+        - its add-on cancelled that day, ${what}
+        - a renewal that comes while it is decided: refused as changed, the month charged once, and
+          made then
+        - where the month cannot be charged, it is refused with nothing written
+        - a contract the account lacks is written first, once, and both months are charged by it
+    - a scheduled change is due as the tenant asks for another
+        - it is made first: December costs its 29, and the rest of that is set off
+        - where no run makes scheduled changes, December costs what it cost
+    - whatever else opens a window charges the time between as well
+        - an activation on a plan by the year, with an add-on it ends
+        - a scheduled change into the year: every month up to its date
+- `packages/nest/tests/a-charge-before-a-change-meets-a-cancellation.test.js`
+    - a change that charges the next month while a cancellation is decided
+        - the tenant leaves at the end of the month charged
+        - a page that showed the earlier end is asked again
+        - an add-on booked since keeps the end that booking set, and is decided once
+    - a cancellation committed while a change waits for the account
+        - a change that opens a window charges nothing past the end declared
+        - one that ends an add-on charges nothing past the end of ${what}
+        - ${what} takes its charge back where the add-on is cancelled as it is charged
+    - the bookings a change moves on are written in the order of their ids
+- `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
+    - started through the platform module, a cancellation on the day a period ended asks the account
+      for the next
 - `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
     - a renewal job that runs late
         - on time, charges the one period that began
@@ -15852,6 +16668,7 @@ _Tested by:_
         - stored without a window, the plan’s boundaries moved from half past two to three by the
           clocks: no period of minutes
         - booked inside a month: its share of that month, then whole months
+    - a window that begins in days charged already is charged for its rest alone
     - a scheduled change comes due while the renewal is behind
         - ${when}: ${JSON.stringify(charged)}
         - ${first} before the change is made: the add-on it ends has cost its last month, once
@@ -15872,11 +16689,16 @@ _Tested by:_
         - on an account nothing was charged to yet: from the window of its row to the end
     - what a late run leaves uncharged once the end is over
         - an end at once ${what}, after the row’s window was over: no month and no credit
-        - an end declared after the row’s window was over
         - an end recorded as its date alone, as older rows hold it
         - a plan change due before the end in an installation that makes none: neither price from
           the row’s window on
         - an application that moves no window: the window of the row, and no more
+- `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
+    - a return after an end the renewal job had not caught up with
+        - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - with an add-on beside the plan: the amount of the time before is both of theirs
+        - the route names the days of the time before beside its moments
+        - on a lower plan while that month runs, ${ran}: it waits for the month to end
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
         - the first period is the activation, the next a renewal, each for its own period
@@ -15893,6 +16715,20 @@ _Tested by:_
         - a source that does not name the booking has the contract written once, not on every call
         - nor in a trial, nor once the subscription has ended
         - a contract write that fails leaves the rest of the account charged
+- `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
+    - an add-on a change in the same rhythm ends once its period is over
+        - when
+- `packages/nest/tests/an-offer-after-a-contract-ran-out-charges-what-came-before.test.js`
+    - an offer concluded once the contract of a running subscription ran out
+        - ${where}: December and January are charged before February
+        - an add-on that ran under that contract is charged for it as well
+        - a change due since 1 January and not made: nothing is charged at the old price from there
+          on
+        - a tenant without an earlier contract owes nothing
+- `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
+    - an offer read by a tenant whose last month no renewal opened
+        - ${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is
+          charged
 - `packages/nest/tests/onboarding-subscription.test.js`
     - onboarding brings the account up to date
         - once, for the tenant, after the plan is written
@@ -16165,7 +17001,7 @@ for it are moments apart, in either order. So an account that holds no charge ye
 window its subscription is in, and an add-on booked before that is charged from there. An add-on
 booked later is charged from its booking, a first charge that was missed included. A window that
 moved on before anything charged it is not charged afterwards, which is why a renewal job charges a
-window before it moves it (`SC-PRIC-149`).
+window before it moves it (`SC-PRIC-151`).
 
 _Source:_ #276 · #318
 
@@ -16259,6 +17095,35 @@ _Source:_ #339 (decided 2026-12-25)
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-names-what-is-still-charged-before-it.test.js`
+    - the preview of a change into a longer rhythm names what is charged for the time before it
+        - the month nobody charged: 49 for December, beside 964.71 for the change
+        - ${what} is in the amount, and with it the preview names all the change writes
+        - December is charged, and ${what}: only what is missing, from the 10th
+        - two months nobody charged: one amount for both, on an invoice each
+        - an account that holds nothing yet: the month the subscription is in
+        - the gross of the change stands beside it, since the month is on another invoice
+        - a credit still to come is taken off, and its days are not named: they were charged
+        - a credit alone is nothing to pay, and is not named
+    - nothing is named where the change charges nothing of the time before it
+        - December is charged already, and the change costs the same
+        - what
+        - a subscription that ${what} is refused the change
+        - a newer version of the plan, taken in the rhythm that runs
+        - an activation
+- `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
+    - a change that is not made leaves the month charged once, or not at all
+        - refused by the store after the month was charged: it stands, and no renewal charges it
+          again
+        - cancelled the day a period ended, ${what}
+        - its add-on cancelled that day, ${what}
+        - a renewal that comes while it is decided: refused as changed, the month charged once, and
+          made then
+        - where the month cannot be charged, it is refused with nothing written
+        - a contract the account lacks is written first, once, and both months are charged by it
+    - whatever else opens a window charges the time between as well
+        - an activation on a plan by the year, with an add-on it ends
+        - a scheduled change into the year: every month up to its date
 - `packages/nest/tests/a-change-that-opens-a-window-charges-what-came-before.test.js`
     - a month nobody charged is charged before a change opens a window of its own
         - ${what} into a year leaves the account as if the month had been charged in time
@@ -16280,6 +17145,12 @@ _Tested by:_
     - a return after an end that took effect while the job stood still
         - ${ran ? 'after' : 'without'} the late run: no month twice, and the return’s own alone on
           its invoice
+- `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
+    - a return after an end the renewal job had not caught up with
+        - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - with an add-on beside the plan: the amount of the time before is both of theirs
+        - the route names the days of the time before beside its moments
+        - on a lower plan while that month runs, ${ran}: it waits for the month to end
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the window it ends before it moves it
         - a window nobody charged is charged at its own price, beside the period the change opens
@@ -16293,9 +17164,21 @@ _Tested by:_
           makes it
     - where the platform keeps the account, the run of its scheduled changes reaches it
         - started through the platform module, it asks the journal for what came before the change
+- `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
+    - an offer read by a tenant whose last month no renewal opened
+        - ${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is
+          charged
 - `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
     - what the account charges while a scheduled change is due
         - asked for what came before a change made now, it charges the periods running then
+- `packages/ui-vue-tenant/tests/component/a-newer-version-is-offered-beside-the-plan.test.ts`
+    - what taking the offer still charges for the time before it
+        - names the add-on, its days and the amount, beside what it is credited
+        - says nothing where ${name}
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - an upgrade names what it still charges for the time before it
+        - ${name}: in the preview and above the confirmation, once each
+        - ${name}: nothing is said of it
 
 <!-- END proof -->
 
@@ -16425,7 +17308,8 @@ _Tested by:_
 
 ### SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
 
-🟢 💰 What a tenant whose subscription ended is shown before it takes out a new one (`SC-CANC-039`)
+🔵 _(Superseded on 2026-12-28 by `SC-PRIC-152`.)_ 💰
+What a tenant whose subscription ended is shown before it takes out a new one (`SC-CANC-039`)
 names what its first invoice asks, net: the price, less the unused rest of a period charged before
 that the new one opens inside (`SC-PRIC-116`). Beside it stand that rest, the days of the period it
 is of and how many of them are left, so a customer reads 32.13 and why, not 59.00, before an invoice
@@ -16455,6 +17339,55 @@ amount to compare. Compared is the amount of the first invoice, not the one name
 
 _Source:_ #339 (decided 2026-12-20)
 
+### SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
+
+🟢 💰 What a tenant whose subscription ended is shown before it takes out a new one (`SC-CANC-039`)
+names what its first invoice asks, net: the price, less the unused rest of a period charged before
+that the new one opens inside (`SC-PRIC-116`). Beside it stand that rest, the days of the period it
+is of and how many of them are left, so a customer reads 32.13 and why, not 59.00, before an invoice
+of 32.13. It is worked out by the derivation that writes the charge, over the account as it stands:
+a month nobody charged yet is counted as charged first (`SC-PRIC-148`), and one whose invoice was
+cancelled at what it still costs. A checkout offer read for such a tenant names the same beside its
+add-ons. Where the installation keeps no account, or a reason stands against the plan chosen, no
+amount is named.
+
+What the return charges first of the time before its end is named beside that amount and not in it:
+the sum, net, the days it covers, and that it is an invoice of its own. With October charged,
+November opened by no renewal and an end on 1 December, a tenant back on the 5th at 59.00 a month
+reads 59.00 and beside it 49.00 for November, and the return charges exactly these two. An offer
+names the same sum. Where nothing of that time is left to charge, nothing is named.
+
+A return confirmed on a page that showed another amount than the one due by then, or none where one
+is due, is refused with nothing written, and the refusal carries what is due now. That is checked
+again under the lock the return holds, and what was compared is charged under it too: the
+cancellation of the earlier invoice is either seen there or waits until the return is charged, and
+then takes back what was set off (`SC-PRIC-136`). Where the charge cannot be written, nothing of the
+return is.
+
+A plan change that was due before the end and that no run has made yet is made as the return is
+confirmed, and charges the time from its date on at its price (`SC-CHG-042`). Until then the terms
+name that time at the price before it: 99.00 for December, where the plan had changed to 49.00.
+Where making it alters that amount or its days, the return is refused with nothing written but the
+change and its charges. The tenant reads that the change was made and that the time from its date on
+is charged at its price, and confirms the terms that hold now.
+
+What the return moves at the same moment on the contract that ended — what a feature withdrawal took
+off the days it no longer reduces is owed again — is on that contract's own invoice. It is named
+beside the amount with its sign, in the terms and in the offer, and with what is charged first the
+three together are everything the return writes to the account.
+
+Where it stops: what was charged before the return, paid or not, is not named, and what a change
+made as above has charged is said without its sum, which its invoice names. An offer counts its
+first period from the moment its contract takes effect, in the installation's calendar; an
+application that opens another window charges that one. A page that does not say what it showed is
+not compared, and the conclusion of an offer is told no amount to compare: read while such a change
+is not made, it names the time from its date on at the price before it, and concluding it charges
+that time at the price of the change, or not at all on a transaction of the application's own
+(`SC-CHG-042`). Such a change aside, compared is the amount of the first invoice, not those named
+beside it.
+
+_Source:_ #339 (decided 2026-12-28)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
@@ -16477,6 +17410,18 @@ _Tested by:_
         - that the page showed none is kept as that, and is not the same as saying nothing
         - nothing due and cents are amounts
         - ${what} is refused
+- `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
+    - a return after an end the renewal job had not caught up with
+        - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - with an add-on beside the plan: the amount of the time before is both of theirs
+        - the route names the days of the time before beside its moments
+        - on a lower plan while that month runs, ${ran}: it waits for the month to end
+- `packages/nest/tests/a-return-makes-the-change-that-was-due-first.test.js`
+    - a return beside a change that is due
+        - looked at while December still cost 99: refused with nothing of the return written, and
+          the page is asked again
+        - a page that does not say what it showed is not compared, and December costs the price of
+          the change
 - `packages/nest/tests/a-return-names-what-it-sets-off.test.js`
     - a tenant coming back is shown what its first invoice asks
         - back the same day on a dearer plan: the month less the whole of the one paid
@@ -16529,7 +17474,11 @@ _Tested by:_
         - a contract that begins when the period has ended sets nothing off
         - a window the application ends sooner changes nothing: the price is the period’s, whatever
           its length
+    - an offer read by a tenant whose last month no renewal opened
+        - ${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is
+          charged
     - a first conclusion, with no period charged before it, is due as the offer says
+    - an offer names nothing of the time before where all of it is charged
 - `packages/ui-vue/tests/a-tenant-comes-back-from-its-page.test.js`
     - taking the return out
         - sends the amount the preview named as due, or that it named none, and nothing where it
@@ -16548,6 +17497,10 @@ _Tested by:_
     - what the return settles on the contract that ended is said beside the amount due
         - ${name}: with its sign in words, and the amount due unchanged
         - nothing is said of ${earlierContractNet}
+    - what nobody charged of the time before the return is said beside the amount due
+        - with its days and as an invoice of its own, the amount due unchanged (${locale})
+        - is not said where ${what}
+        - a change due before the end made first: says so, where the first invoice asks the same
     - confirming holds the server to the amount shown
         - it sends what is due, net, and 0 where nothing is
         - it sends that no amount was shown, where the installation keeps no account
@@ -16685,7 +17638,7 @@ _Tested by:_
 - `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
     - an upgrade in the same rhythm once the period is over
         - ${when}: ${order}
-        - an add-on the plan includes and nobody charged for the new month is credited nothing
+        - an add-on the plan includes is charged for the new month first and credited its rest
     - a newer version of the plan taken once the period is over
         - ${when}: ${order}
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
@@ -18418,6 +19371,10 @@ _Tested by:_
     - where the page sets its text
         - (${name}) keeps every run of text between the margins, clear of every other
         - (${name}) leaves 5 mm at least between the foot and the text above it
+        - (${name}) keeps the title and the facts to their place under the prefix ${prefix}, and all
+          of them
+        - goes on in the next line with a following page’s heading that an application’s wider
+          typeface takes past the margin
     - a figure
         - of ${amount} reads ${page} on the page and ${xml} in the XML
         - taken off at the smallest amount reads -0,01, as one unit taken back at 0.01
@@ -20472,6 +21429,10 @@ _Tested by:_
     - where the page sets its text
         - (${name}) keeps every run of text between the margins, clear of every other
         - (${name}) leaves 5 mm at least between the foot and the text above it
+        - (${name}) keeps the title and the facts to their place under the prefix ${prefix}, and all
+          of them
+        - goes on in the next line with a following page’s heading that an application’s wider
+          typeface takes past the margin
     - a figure
         - of ${amount} reads ${page} on the page and ${xml} in the XML
         - taken off at the smallest amount reads -0,01, as one unit taken back at 0.01
@@ -20631,6 +21592,10 @@ _Tested by:_
     - where the page sets its text
         - (${name}) keeps every run of text between the margins, clear of every other
         - (${name}) leaves 5 mm at least between the foot and the text above it
+        - (${name}) keeps the title and the facts to their place under the prefix ${prefix}, and all
+          of them
+        - goes on in the next line with a following page’s heading that an application’s wider
+          typeface takes past the margin
     - a figure
         - of ${amount} reads ${page} on the page and ${xml} in the XML
         - taken off at the smallest amount reads -0,01, as one unit taken back at 0.01
@@ -21638,7 +22603,7 @@ _Source:_ #339
 ### SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
 
 🟢 💰 The preview of a plan change and of an add-on booking, the offer of a newer version of the plan,
-the terms of coming back (`SC-PRIC-120`) and a checkout offer read while a period charged before
+the terms of coming back (`SC-PRIC-152`) and a checkout offer read while a period charged before
 still runs quote what is due now, and carry its gross amount beside it only where confirming charges
 it at once as one invoice of its own: nothing it is reduced by stands on another invoice, the tax
 adapter decided the treatment, and its rate is above zero. That gross is computed by the arithmetic
@@ -22309,7 +23274,7 @@ Where it stops:
   first contract, that contract begins on the date, and the account with the period that runs as the
   change is made, or with the last one where the subscription has ended. The periods between the
   date and that one are not charged.
-- A period from before the date that the renewal job skipped is charged as `SC-PRIC-149` says.
+- A period from before the date that the renewal job skipped is charged as `SC-PRIC-151` says.
 - Before a change made at once, the account is brought up to that moment and waits for nothing: that
   is what the tenant owes on the plan they leave.
 - An add-on booked between the date and a late run costs for its first period what the tenant was
@@ -22503,6 +23468,10 @@ _Tested by:_
         - is granted at most a minute longer, the time a cached answer may be old
         - a caller that read the catalogue gets the answer computed from that reading
         - a reading handed in does not become the answer for everybody else
+- `packages/nest/tests/saasicat-module.test.js`
+    - what a plan grants where the plan catalogue alone decides
+        - ${what}: granted ${granted.join(' and ')}
+        - in a composed application the default guard opens what the public catalogue names
 
 <!-- END proof -->
 
@@ -23076,6 +24045,14 @@ _Tested by:_
         - currency comes from the optional currency token, default EUR
         - priceless bundle (pricing override only) yields priceMonthlyNet null and ranks last
         - empty featureKeys → no offers, no repo access
+    - what is offered where a feature was replaced
+        - an add-on on sale under the old name is offered for the new feature
+        - an add-on on sale under the old name is offered for the old name too
+        - it is not offered where nothing says what was replaced
+        - none is offered for a feature planned only, which buying it would not grant
+        - beside a plan catalogue, a feature marked as planned only by ${who}: ${offered.length}
+          offered
+        - one that brings what the new feature needs under its old name ranks first
 - `packages/nest/tests/feature-guard.test.js`
     - FeatureGuard — upsell response (#36)
         - structured 403 body: code, featureKey, featureKeys, offers, message
@@ -24613,6 +25590,13 @@ _Tested by:_
     - listFeatureRegistry overlays the DB icon over the static registry icon (#13)
     - listBundles returns requiresFeatures from the FeatureCatalogEntries (#35)
     - listBundles without a CatalogEntry repo: requiresFeatures stays empty (graceful)
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
 
 <!-- END proof -->
 
@@ -24973,6 +25957,64 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-MKT-040 — The public catalogue names a feature as it is granted today
+
+🟢 A plan or an add-on on sale may still hold a feature under the name it had when its version was
+written. `/billing/plans`, `/billing/bundles` and the marketing catalogue name it by the ones that
+replaced it, each once, on the terms of `SC-MKT-039`. What they say an add-on lacks is what an offer
+of that add-on is refused for where neither the plan nor another add-on brings it, so a sign-up page
+that marks an add-on as unavailable and the offer agree.
+
+Where it stops: a feature that a plan or an add-on advertises as planned only is named with it and
+supplies nothing, so another add-on that needs it looks available beside it and is refused by the
+offer alone. The top features an operator writes for a plan keep the key and the words given there,
+and rows an application builds itself keep its keys. A contract keeps the names it was concluded
+under.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-feature-is-named-as-it-is-granted.test.js`
+    - the names a catalogue shows features by
+        - ${what}: named as granted, and the same when named again
+- `packages/nest/tests/public-catalog-controller.test.js`
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
+- `packages/nest/tests/public-marketing-catalog-bundles.test.js`
+    - what the marketing catalogue calls a feature that was replaced
+        - a plan and its row of the comparison carry the new name and its label
+        - a plan ${what}
+        - an add-on ${what}
+- `packages/nest/tests/saasicat-module.test.js`
+    - SaaSiCatModule.forRoot
+        - an application that only sells knows what its code replaced, with no entitlements to ask
+    - what a plan grants where the plan catalogue alone decides
+        - ${what}: granted ${granted.join(' and ')}
+        - in a composed application the default guard opens what the public catalogue names
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - agree for every plan with every add-on, alone and beside another
+        - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - agree where the successor is marked as planned only by ${who}: ${state}
+        - differ where the plan itself lacks something: no offer of it is made
+        - an add-on the plan holds whole is included on the page, and refused as covered
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
+        - differ over a feature a plan names as planned only: the offer alone refuses
+        - differ over a feature an add-on names as planned only: the offer alone refuses
+
+<!-- END proof -->
+
 ### SC-MKT-012 — The public catalogue answers even when something behind it is unavailable
 
 🟢 It falls back to what it can still say rather than failing, because it is the page a prospective
@@ -24992,6 +26034,13 @@ _Tested by:_
     - listFeatureRegistry overlays the DB icon over the static registry icon (#13)
     - listBundles returns requiresFeatures from the FeatureCatalogEntries (#35)
     - listBundles without a CatalogEntry repo: requiresFeatures stays empty (graceful)
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
 - `packages/nest/tests/public-route.test.js`
     - SaaSiCat public route metadata
         - ${controller.name} is recognized by global auth guards
@@ -25051,10 +26100,24 @@ _Tested by:_
 
 ### SC-MKT-015 — An offer whose selection does not cover its own dependencies is refused
 
+🔵 _(Superseded on 2026-12-27 by `SC-MKT-039`.)_ If a chosen feature needs another one, the plan and
+the selected add-ons together have to supply it. A customer is not sold a combination that cannot
+work.
+
+_Source:_ `docs/reference/error-codes.md`
+
+### SC-MKT-039 — An offer whose selection is not granted what it needs is refused
+
 🟢 If a chosen feature needs another one, the plan and the selected add-ons together have to supply
 it. A customer is not sold a combination that cannot work.
 
-_Source:_ `docs/reference/error-codes.md`
+What counts is what the selection is granted as: a feature that was replaced counts as the ones that
+replaced it, once every one of them has code or was itself replaced by ones that have, and as itself
+until then; one marked as planned only supplies nothing. So a plan still on sale under the old name
+of a feature carries an add-on that needs the new one, and a selection under an old name is refused
+for what the new one needs. What was agreed for one tenant alone does not count here.
+
+_Source:_ `docs/reference/error-codes.md`, #339
 
 <!-- BEGIN proof -->
 
@@ -25067,6 +26130,25 @@ _Tested by:_
         - create accepts when the plan covers the requires
         - update validates the changed bundle selection against requires
         - without a CatalogEntryRepository no validation happens (graceful)
+    - an offer counts a feature that was replaced as what it is granted as
+        - ${what}: offered at ${monthlyNet} a month
+        - ${what}: refused, naming it
+- `packages/nest/tests/saasicat-module.test.js`
+    - SaaSiCatModule.forRoot
+        - an application that only sells knows what its code replaced, with no entitlements to ask
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - agree for every plan with every add-on, alone and beside another
+        - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - agree where the successor is marked as planned only by ${who}: ${state}
+        - differ where the plan itself lacks something: no offer of it is made
+        - an add-on the plan holds whole is included on the page, and refused as covered
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
+        - differ over a feature a plan names as planned only: the offer alone refuses
+        - differ over a feature an add-on names as planned only: the offer alone refuses
 
 <!-- END proof -->
 
@@ -25675,6 +26757,8 @@ _Tested by:_
         - with an add-on of the offer, is not named by its contract, nor charged
     - concluding an offer that includes a running add-on whole
         - ends it at the moment of the conclusion, and names what includes it
+        - ends it where the offer names its feature by the key it had before, and names it beside
+          the offer where nothing was replaced
         - records no end of it, and neither credits nor charges it, as no contract charged it before
         - ends nothing where the conclusion is not written
         - a store that fails ending it leaves the conclusion standing, and the add-on running
@@ -25691,6 +26775,8 @@ _Tested by:_
         - ends what a conclusion committed and never ended, as one cut off before ending them
         - on the caller’s transaction, names what is still to end, and ends nothing
         - leaves alone an add-on booked after the conclusion, which it never included
+        - leaves alone an add-on the contract names and charges, once its feature replaces one of
+          the offer’s
         - ends nothing, and names nothing, once its contract no longer stands: ${what}
         - the caller’s own ending, come after a later contract took its place, ends nothing
         - a call that loses the race ends what the winner, on its own transaction, left running
@@ -25783,7 +26869,7 @@ _Tested by:_
 🟢 💰 `CheckoutOfferPricing.price` is what an application shows before an offer is created: injected
 from the checkout offer module like any other service, it gives the amounts an offer created from
 the same selection at the same moment carries (`SC-MKT-027`), and refuses what creating that offer
-would refuse, its feature dependencies included (`SC-MKT-015`). It stores no offer, holds no slot of
+would refuse, its feature dependencies included (`SC-MKT-039`). It stores no offer, holds no slot of
 a promo code and redeems nothing; a promo code it checks is recorded as an attempt, as every check of
 a code is (`SC-PROMO-017`). Where a tax adapter decides, the preview shows the rate for a subscriber
 in the issuer's country, as the offer does, and the contract takes the rate decided for the
@@ -25808,7 +26894,7 @@ _Tested by:_
     - the preview refuses what creating the offer refuses
         - ${what}: both refuse alike
         - the unmet dependency is named
-        - a selection that brings the needed feature is priced
+        - a selection that brings ${what} is priced
 
 <!-- END proof -->
 
@@ -27312,10 +28398,10 @@ nobody knows it.
 Where it stops: where a contract still misses something that the next charging writes first, that
 charging can come to more or less than the amounts named. It writes it only while the subscription
 runs or a change of its plan is due; after the end an add-on in no contract is lost without being
-named. In neither amount is a period no renewal opens any more, such as the time after a
-cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
-nothing would charge it without the deletion either, nor one of the plan from the date of a
-retirement's move that was not made (`SC-PRIV-033`).
+named. In neither amount is a period no renewal opens any more, such as the time before an end that
+was made at once after the period on the row was over (`SC-PRIC-151`), since nothing would charge it
+without the deletion either, nor one of the plan from the date of a retirement's move that was not
+made (`SC-PRIV-033`).
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
@@ -27558,7 +28644,7 @@ invoices is open, a user of the tenant holding the billing permission (`SC-UI-02
 now (`SC-PRIC-128`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
-add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+add-on (`SC-BUN-103`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
 `SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
 period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
 reason holds. The third is coming back: until the deletion day of its end, or after it as a pilot
@@ -31791,6 +32877,10 @@ _Tested by:_
 - `packages/ui-vue/tests/component/a-pricing-field-is-saved-when-it-is-left.test.ts`
     - versions that cannot be read are said to be that, not to be missing
     - versions of one plan that cannot be read leave the other to be worked on
+- `packages/ui-vue/tests/component/a-rename-needs-no-confirmation.test.ts`
+    - features that the code says replace each other in a circle
+        - are named on the plan’s page, which compares the keys as written
+        - are named on the add-ons page, which asks to confirm
 - `packages/ui-vue/tests/component/an-add-on-refused-says-why.test.ts`
     - a finding of the check
         - of a save that went through stands below the editor, with names for the keys
@@ -32503,6 +33593,8 @@ _Tested by:_
 - `packages/ui-vue/tests/e2e/german-texts-fit.spec.ts`
     - the form of a promo code keeps its controls inside the dialog
     - the tiles of ${caseId} hold their labels
+    - the line of ${caseId} holds both keys, in ${locale}
+    - a reason of any length leaves the other columns in sight from 1440 on, in ${locale}
     - the rows of ${caseId} keep their parts apart, in ${locale}
     - ${caseId} stays inside the window, in ${locale}
     - words without a break stay in their row of ${caseId}
@@ -32510,6 +33602,8 @@ _Tested by:_
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`
     - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
     - a card offers every action that can be taken, each as large as a finger
+- `packages/ui-vue/tests/e2e/plan-versions.spec.ts`
+    - nothing leaves its cell or breaks apart, from 320 to 1920 (${locale})
 - `packages/ui-vue/tests/flex-direction-override.test.js`
     - a rule that changes flex-direction states its own main-axis alignment
         - the sweep found the stylesheets
@@ -32553,10 +33647,12 @@ _Tested by:_
         - trailing slash in apiPrefix is normalized (no //billing)
         - plan preview, bundles and cancel all go under the same prefix
     - the version offer is read under the same prefix and answered as the offer itself
+    - an add-on is cancelled naming the day the page showed, and none where it showed none
     - an offer is taken by posting the version shown, and the usage reloaded after
     - switchToReplacement posts the version shown to /billing/retirement/switch, then reloads
     - taking an offer or switching early sends the add-ons the page said end, also where it said
       none
+    - taking an offer sends the kind of offer the page showed
     - switchBundleToReplacement posts the version shown to the booking’s switch, then reloads
     - acceptBundleVersionOffer posts the version shown to the booking’s offer, then reloads
     - useTenantBillingCatalog URL construction
@@ -33771,6 +34867,7 @@ _Tested by:_
         - one that carries no moment it was captured at names none, and the read goes on
     - the days of a change and of a cancellation
         - a plan change’s preview names the days of when it would take effect
+        - what is still charged for the time before a change names the days it covers
         - a scheduled change names the days of when it lands
         - a cancellation declared names the days of when it was declared and when it lands
         - and a repeat names the days of the date it already had
@@ -34735,6 +35832,7 @@ _Tested by:_
         - speaks of a version before only where there is one
         - says how long the version before is sold: one %s
         - asks for a word on a price of zero only where a price is zero
+        - names the price the refusal names, where the draft was made dearer meanwhile
         - lists what a refused version takes away in the words of the reader
     - the review of a version
         - stores what was reviewed before it publishes
@@ -36463,6 +37561,8 @@ _Tested by:_
 
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`
     - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
+- `packages/ui-vue/tests/e2e/plan-versions.spec.ts`
+    - nothing leaves its cell or breaks apart, from 320 to 1920 (${locale})
 - `packages/ui-vue/tests/wide-content-reaches-its-edge.test.js`
     - wide content reaches its edge rather than being cut off
         - every table either scrolls or is bound to its container
@@ -40291,7 +41391,7 @@ not waited for, since it is never made; an installation without a run that makes
 holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
 retirement's move that is due and not made does not hold, and the plan's periods from its date on
 are lost; an installation without a journal charges nothing; a period no renewal opens any more
-(`SC-PRIC-149`) is not charged by this run either; what a contract still misses at the end of the
+(`SC-PRIC-151`) is not charged by this run either; what a contract still misses at the end of the
 subscription is not written any more, so an add-on in no contract is not charged, and a withdrawn
 feature whose reduction is missing is charged in full; a charge that can be worked out and not be
 written keeps the deletion from beginning without being named on the page, only in the server log;
@@ -41114,6 +42214,15 @@ _Tested by:_
         - renders into the same bytes every time, and dated when the contract was written
         - runs on over as many pages as its lines need, each numbered
         - is refused for a contract that names no issuer
+    - where a contract’s confirmation sets its text
+        - keeps ${what} between the margins, every run clear of every other, and every line whole
+        - goes on in the next line with a rhythm and a following page’s heading that an
+          application’s wider typeface takes past their place
+        - sets an id that fits its column on one line
+        - breaks an id wider than its column behind the last hyphen that fits
+        - breaks a number wider than its column with ${what} after the last character that fits
+        - is read by a check that reports a run past the margin and runs that overlap, not runs that
+          touch
 - `packages/nest/tests/a-contract-is-confirmed.test.js`
     - a contract written is confirmed
         - rendered from the contract with the footer the file names and the zone it is told in,
@@ -42253,6 +43362,13 @@ _Tested by:_
 - `packages/core/tests/a-refused-write-names-what-it-found.test.js`
     - a write that lost a race names the case the check names
         - ${code} is refused as ${reason}, with what its message names
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled on that afternoon while its next month is opened
+        - ${what}: refused as changed, and asked again it ends with the month paid
+        - one without a period of its own, beside a change into a year: ends at 14:00, and December
+          is not charged
+        - nothing opens it: ends at 14:00, and that month is the last one paid
+        - another tab cancels it first: said to be cancelled, on the day that one named
 - `packages/nest/tests/a-request-that-loses-a-race-reads-what-the-check-says.test.js`
     - an operator who creates in the catalogue a moment after another
         - is told the plan key is taken, as the check says it
@@ -42279,6 +43395,9 @@ _Tested by:_
 - `packages/nest/tests/a-version-offer-is-taken.test.js`
     - one that takes something away is taken at the end of the term
         - answers a subscription gone while it was being scheduled as the check does
+- `packages/ui-vue-tenant/tests/component/an-add-on-cancelled-from-a-page-gone-stale.test.ts`
+    - refused because the add-on went on to its next month: the dialog names the new day, and
+      confirming it ends the add-on
 
 <!-- END proof -->
 
@@ -43783,6 +44902,10 @@ _Tested by:_
         - a marketing projection for a target and locale that has one is refused by code
         - a unique index of the application's own is not reported as a key taken
         - leaves the caller's transaction usable, where a failed insert would abort it
+    - an entry added to the catalogue
+        - is written where its key is free
+        - leaves the one that holds its key as it is, and says so
+        - is written once where two starts add it at the same moment
     - canonical schema structure
         - partial unique draft indexes exist
         - one draft per plan lineage is enforced by the database
@@ -43934,6 +45057,18 @@ _Tested by:_
     - standard adapters
         - SubscriptionPlanResolver only grants active subscriptions
         - QuotaProvidersUsageSnapshot reuses every quota counter
+- `packages/persistence-testing/tests/a-race-does-not-go-by-the-clock.test.js`
+    - a call that goes on beside a lock
+        - is found to go on where it is slow
+        - is failed where it lands only once the lock is let go, naming the limit
+    - a call that waits for a lock
+        - is found not to wait on a store without locks, where it arrives ${arrives}
+        - that fails is reported as the failure it is
+        - is found to wait on a store that locks its rows, however late it asks
+        - is found to wait where the harness cannot say so before the lock is let go
+        - ends the hold as soon as the harness says that it waits
+    - a call asked for once the first has written
+        - comes second, however late the first writes
 - `packages/persistence-testing/tests/gaps-are-declared.test.js`
     - a part the harness does not provide
         - the runs report counts at all
@@ -44018,6 +45153,10 @@ _Tested by:_
         - a marketing projection for a target and locale that has one is refused by code
         - a unique index of the application's own is not reported as a key taken
         - leaves the caller's transaction usable, where a failed insert would abort it
+    - an entry added to the catalogue
+        - is written where its key is free
+        - leaves the one that holds its key as it is, and says so
+        - is written once where two starts add it at the same moment
     - canonical schema structure
         - partial unique draft indexes exist
         - one draft per plan lineage is enforced by the database
@@ -44393,6 +45532,12 @@ _Tested by:_
         - the sweep finds the tutorials and their claims
         - every annotated block appears in the file it names
         - every saasicat command a tutorial gives exists
+    - a saasicat command this repository names exists
+        - the sweep reads the commands and finds the places that name them
+        - every command named in a page, a README, a changeset or a source exists
+        - a dispatcher in a shape the test cannot read fails instead of losing a command
+        - a command that does not exist is found, however it is written
+        - a command that exists, and a name that is no command, are left alone
 
 <!-- END proof -->
 
@@ -44665,6 +45810,12 @@ _Tested by:_
         - the sweep finds the tutorials and their claims
         - every annotated block appears in the file it names
         - every saasicat command a tutorial gives exists
+    - a saasicat command this repository names exists
+        - the sweep reads the commands and finds the places that name them
+        - every command named in a page, a README, a changeset or a source exists
+        - a dispatcher in a shape the test cannot read fails instead of losing a command
+        - a command that does not exist is found, however it is written
+        - a command that exists, and a name that is no command, are left alone
 
 <!-- END proof -->
 

@@ -24,6 +24,7 @@ import {
     FakeMarketingProjectionRepository,
     FakePlanRepository,
 } from '../dist/testing/index.js';
+import { usageRecord } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 // Every case here stages the moment two requests pass the platform's check
@@ -187,6 +188,7 @@ describe('a tenant who cancels an add-on a moment after another request', () => 
         ).cancelBundleFromSubscription({
             subscriptionId: BOOKING.subscriptionId,
             subscriptionBundleId: BOOKING.id,
+            plan: usageRecord(),
             parentEndsAt: null,
         });
     }
@@ -318,6 +320,7 @@ describe('a tenant whose subscription moves while the request is decided', () =>
             isImmediate: true,
             effectiveAt: new Date(),
             blockers: [],
+            addOnsEnding: [],
             target: { planVersionId: 'pv-quoted' },
         };
         await assert.rejects(
@@ -342,6 +345,7 @@ describe('a tenant whose subscription moves while the request is decided', () =>
             isImmediate: true,
             effectiveAt: new Date(),
             blockers: [],
+            addOnsEnding: [],
             target: { planVersionId: 'pv-quoted' },
         };
         const answer = billingOver(port, immediate, { timeZone: 'Europe/Berlin' });

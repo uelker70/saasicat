@@ -12,15 +12,16 @@
 //      either names); sets the minimum-term default (none, configurable via
 //      token).
 //   2. `cancelBundleFromSubscription`: computes
-//      `canceledEffectiveAt = max(currentPeriodEnd, minimumTermEndsAt)`
+//      `canceledEffectiveAt = max(end of the period that runs, minimumTermEndsAt)`
 //      — the booking thus stays active until the later of the two limits.
 //
 // Deliberately free of the Subscription repo: the caller (tenant self-service
 // controller, onboarding service, admin endpoint) provides the domain
-// data (`currentPlanKey`, `currentPeriodEnd`) itself. This keeps the
+// data (`currentPlanKey`, the subscription's row) itself. This keeps the
 // service trivially isolatable in tests and without a tenant lookup.
 
 import {
+    ConflictException,
     Inject,
     Injectable,
     NotFoundException,
@@ -42,7 +43,9 @@ import type {
 
 import { codedError } from '../errors/coded-error.js';
 import type { BillingCalendar } from './billing-period.js';
+import { SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import { bundleFirstPeriodEnd, DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS } from './bundle-period.js';
+import { landsElsewhereThanShown } from './cancellation-terms-changed.js';
 import {
     addOnAlreadyBooked,
     runningBundleVersions,
@@ -76,23 +79,30 @@ import {
 } from './add-on-fits-plan.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import {
+    endedEarlierToday,
+    endOfTheBookingsPeriodNow,
+    periodOfTheBookingEndedToday,
+    type PlanOfABooking,
+} from './period-running-now.js';
+import {
+    coveredBundlesInSelection,
+    standingNamesFrom,
+    type NamesOfFeatures,
+} from './coverage-by-todays-names.js';
+import {
     BUNDLE_REPOSITORY_TOKEN,
     CATALOG_ENTRY_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import {
     bundleVersionNotFound,
     bundleVersionNotOnSale,
     type BundleBookingRefusal,
 } from './bundle-version-not-on-sale.js';
-import {
-    BILLING_ERROR_CODES,
-    calendarMonthsAfterInZone,
-    coveredBundlesInSelection,
-    installationZoneOf,
-} from '@saasicat/core';
+import { BILLING_ERROR_CODES, calendarMonthsAfterInZone, installationZoneOf } from '@saasicat/core';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
     type SelfServiceBlockedBundles,
@@ -183,6 +193,12 @@ export interface AddBundleToSubscriptionInput {
      */
     featureNeeds?: FeatureNeeds;
     /**
+     * The names by which the add-on is weighed against the plan and the other
+     * add-ons (`SubscriptionBundlesService.standingNames`), read before the
+     * lock like `featureNeeds`. Left out, the booking reads them itself.
+     */
+    standingNames?: StandingNames;
+    /**
      * The versions of the add-ons booked with this one on the same
      * transaction, all of them or none: each may bring what another needs,
      * whichever is written first. None unless named.
@@ -223,12 +239,28 @@ export interface CancelBundleFromSubscriptionInput {
      */
     minimumTermLapses?: boolean;
     /**
-     * Period end of the subscription from which the cancellation could take effect.
-     * Effective date = `max(currentPeriodEnd, minimumTermEndsAt)`.
-     * If not set, `canceledAt` is interpreted as the period end
-     * (= immediate effect, provided the minimum term has already expired).
+     * The subscription the booking runs beside, as its row stands. The
+     * cancellation takes effect at the end of the period the booking is in at
+     * `now` (`endOfTheBookingsPeriodNow`), or of its minimum term where that is
+     * later; immediately where neither has one. On the day a period ended, and
+     * before a renewal opened the next, at that end
+     * (`periodOfTheBookingEndedToday`).
+     *
+     * Required: without it, a cancellation made before a late renewal would land
+     * on a period that is over, and nothing would say so.
      */
-    currentPeriodEnd?: Date;
+    plan: PlanOfABooking;
+    /**
+     * The moment by the server's clock, which says what period runs, whatever
+     * date the cancellation is declared for. Default = `canceledAt`.
+     */
+    now?: Date;
+    /**
+     * The date the page showed the add-on ends on, the preview's `effectiveAt`.
+     * The booking is cancelled only while it ends then
+     * (`landsElsewhereThanShown`). Left out, nothing is compared.
+     */
+    expectedEffectiveAt?: Date;
     /**
      * When the parent subscription ends, or null while it runs on.
      *
@@ -259,6 +291,8 @@ export interface ReactivateBundleInput {
     plansAhead: readonly PlanAhead[];
     /** What decides whether the add-on has the features it needs, as for a booking. */
     featureNeeds?: FeatureNeeds;
+    /** The names by which the add-on is weighed against what runs beside it, as for a booking. */
+    standingNames?: StandingNames;
 }
 
 /**
@@ -306,7 +340,8 @@ export class SubscriptionBundlesService {
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements:
-            (Pick<EntitlementService, 'invalidateTenant'> & GrantsOfTenants) | null = null,
+            | (Pick<EntitlementService, 'invalidateTenant'> & GrantsOfTenants & NamesOfFeatures)
+            | null = null,
         // What each feature needs, as the preview reads it; without it no
         // add-on is held to need any.
         @Optional()
@@ -384,6 +419,7 @@ export class SubscriptionBundlesService {
             name: await planNamed(this.catalogs, plan.planKey),
             features: plan.features,
         };
+        const standingNames = await this.standingNames();
         const entries = await Promise.all(
             bundleVersionIds.map(async (id) => {
                 const bv = await this.bundles.findVersionById(id);
@@ -398,7 +434,7 @@ export class SubscriptionBundlesService {
                 const entry: BundleOnThePlan = {
                     monthlyNet: resolveBundlePriceNet(bv, plan.planKey, 'MONTHLY'),
                     yearlyNet: resolveBundlePriceNet(bv, plan.planKey, 'YEARLY'),
-                    standing: addOnStanding(bv, named, running),
+                    standing: addOnStanding(standingNames, bv, named, running),
                 };
                 return [id, entry] as const;
             }),
@@ -423,6 +459,11 @@ export class SubscriptionBundlesService {
     /** The needs an add-on of `tenantId` is judged by, for a booking under a lock (`featureNeedsOf`). */
     featureNeedsOf(tenantId: string | null): Promise<FeatureNeeds> {
         return featureNeedsOf(tenantId, this.catalogEntries, this.entitlements);
+    }
+
+    /** The names an add-on is weighed by, for a booking under a lock (`standingNamesFrom`). */
+    standingNames(): Promise<StandingNames> {
+        return standingNamesFrom(this.entitlements);
     }
 
     /**
@@ -496,6 +537,13 @@ export class SubscriptionBundlesService {
         );
     }
 
+    /**
+     * Cancels the booking for the end of the period it is in, as `input`
+     * reads it. Refused with `SUBSCRIPTION_CHANGED`, nothing written, where that
+     * is another date than the page showed, and where a renewal or a change made
+     * at once moves the booking on to another period before it is written; asked
+     * again, it is decided on that one.
+     */
     async cancelBundleFromSubscription(
         input: CancelBundleFromSubscriptionInput,
     ): Promise<SubscriptionBundleRecord> {
@@ -509,6 +557,21 @@ export class SubscriptionBundlesService {
         }
 
         const canceledAt = input.canceledAt ?? new Date();
+        const now = input.now ?? canceledAt;
+        const minimumTermEndsAt = input.minimumTermLapses ? null : existing.minimumTermEndsAt;
+        const timeZone = installationZoneOf(this.settings);
+        const endedToday = periodOfTheBookingEndedToday(
+            { ...existing, minimumTermEndsAt },
+            input.plan,
+            now,
+            timeZone,
+        );
+        // A date the caller names for a later day is not that period's last one.
+        // Later on the same day it still is: a browser's clock may run ahead.
+        const namesALaterDay =
+            endedToday !== null &&
+            canceledAt > now &&
+            !endedEarlierToday(endedToday, canceledAt, timeZone);
         const canceledEffectiveAt = resolveBundleCancelEffectiveAt({
             canceledAt,
             // The booking's own period, not the plan's. A monthly bundle beside
@@ -517,15 +580,34 @@ export class SubscriptionBundlesService {
             // and billed — until the annual renewal. The plan's boundary is the
             // fallback for a booking made before bundles had periods, which is
             // what those were billed against.
-            currentPeriodEnd: existing.currentPeriodEnd ?? input.currentPeriodEnd ?? null,
-            minimumTermEndsAt: input.minimumTermLapses ? null : existing.minimumTermEndsAt,
+            currentPeriodEnd: endOfTheBookingsPeriodNow(existing, input.plan, now),
+            endedToday: namesALaterDay ? null : endedToday,
+            minimumTermEndsAt,
             parentEndsAt: input.parentEndsAt,
         });
 
+        // A dialog can stay open across a renewal or a change made in another
+        // tab: the add-on is paid for longer by then, and ends on a day nobody
+        // confirmed.
+        if (landsElsewhereThanShown(input.expectedEffectiveAt ?? null, canceledEffectiveAt, now)) {
+            throw new ConflictException(SUBSCRIPTION_CHANGED);
+        }
         // A booking cancelled or removed in the meantime is refused with the
-        // code the checks above give.
-        const cancelled = await answeringRefusals(() =>
-            this.repo.cancel(input.subscriptionBundleId, { canceledAt, canceledEffectiveAt }),
+        // code the checks above give. One whose period moved on is not decided
+        // again: the end was dated by the period read, and a change made at once
+        // charges the next one and opens it, so this end would take a month that
+        // is paid.
+        const cancelled = await answeringRefusals(
+            () =>
+                this.repo.cancel(input.subscriptionBundleId, {
+                    canceledAt,
+                    canceledEffectiveAt,
+                    whilePeriod: { currentPeriodEnd: existing.currentPeriodEnd },
+                }),
+            {
+                [BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED]: () =>
+                    new ConflictException(SUBSCRIPTION_CHANGED),
+            },
         );
         // Whoever cancels, the limits change where it takes effect at once,
         // and only a re-frozen contract would drop them otherwise — a trial
@@ -636,6 +718,7 @@ export class SubscriptionBundlesService {
         // What is left out here as covered takes nothing from the others: the
         // plan and those kept bring every feature it does.
         for (const { bundle, coverage } of coveredBundlesInSelection(
+            surroundings.standingNames,
             booking.planFeatures,
             chosen.filter((addOn) => !lacking.has(addOn)),
         )) {
@@ -727,6 +810,7 @@ export class SubscriptionBundlesService {
             | 'planCycle'
             | 'parentEndsAt'
             | 'plansAhead'
+            | 'standingNames'
         >,
         tx?: TransactionContext,
     ): Promise<BookingSurroundings> {
@@ -748,6 +832,7 @@ export class SubscriptionBundlesService {
                 ),
                 parentEndsAt: of.parentEndsAt,
             },
+            standingNames: of.standingNames ?? (await this.standingNames()),
         };
     }
 
@@ -774,11 +859,15 @@ export class SubscriptionBundlesService {
     }
 }
 
-/** What a booking runs beside: the plan, by its name too, the add-ons running, and what lies ahead. */
+/**
+ * What a booking runs beside: the plan, by its name too, the add-ons running,
+ * and what lies ahead — and the names all of them are weighed by.
+ */
 interface BookingSurroundings {
     readonly plan: PlanBeside & PlanNamed;
     readonly running: readonly BundleVersionRow[];
     readonly ahead: WhatLiesAhead;
+    readonly standingNames: StandingNames;
 }
 
 /** What an add-on booked beside `surroundings` can take a feature it needs from. */
@@ -800,31 +889,42 @@ function whereItCannotRun(
     beside: BookingSurroundings,
     timeZone: string,
 ): BundleBookingRefusal | null {
-    const { plan } = beside;
+    const { plan, standingNames } = beside;
     const [misfit] = addOnMisfits(version, plan, addOnCycle);
     if (misfit) return misfitRefusal(misfit, version, plan, addOnCycle);
-    const covered = addOnCovered(version, plan, beside.running);
+    const covered = addOnCovered(standingNames, version, plan, beside.running);
     if (covered) return covered;
-    const [refusal] = plansAheadRefusals(version, addOnCycle, beside.ahead, timeZone);
+    const [refusal] = plansAheadRefusals(
+        standingNames,
+        version,
+        addOnCycle,
+        beside.ahead,
+        timeZone,
+    );
     return refusal ?? null;
 }
 
 /**
  * Effective date of a bundle cancellation:
- * `max(currentPeriodEnd, minimumTermEndsAt)` — missing values fall back to
- * `canceledAt` (= immediate effect). Shared between the
- * cancellation mutation and the preview (#37).
+ * `max(currentPeriodEnd, minimumTermEndsAt)`, the first being the end of the
+ * period the booking is in (`endOfTheBookingsPeriodNow`) — missing values fall
+ * back to `canceledAt` (= immediate effect). On the last day of a period no
+ * renewal has followed yet it is that period's end, `endedToday`. Shared
+ * between the cancellation mutation and the preview (#37).
  */
 export function resolveBundleCancelEffectiveAt(input: {
     canceledAt: Date;
     currentPeriodEnd: Date | null;
+    /** Where the period ended earlier today (`periodOfTheBookingEndedToday`); null or left out for none. */
+    endedToday?: Date | null;
     minimumTermEndsAt: Date | null;
     /** When the parent subscription ends, or null while it runs on. */
     parentEndsAt: Date | null;
 }): Date {
     const periodEnd = input.currentPeriodEnd ?? input.canceledAt;
     const minTermEnd = input.minimumTermEndsAt ?? input.canceledAt;
-    const later = periodEnd.getTime() >= minTermEnd.getTime() ? periodEnd : minTermEnd;
+    const laterOfTheTwo = periodEnd.getTime() >= minTermEnd.getTime() ? periodEnd : minTermEnd;
+    const later = input.endedToday ?? laterOfTheTwo;
     // Read here rather than pinned at booking, and that is the point: a
     // cancellation declared AFTER the bundle was booked cannot change a term
     // already written, but it can be read now. Otherwise a booking made a

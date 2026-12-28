@@ -1490,3 +1490,69 @@ _Tested by:_
         - that cannot be read is said to be that, not to be empty
 
 <!-- END proof -->
+
+### SC-PLAN-032 — A version that only renames a feature is published without a confirmation
+
+🟢 Where the code says that one feature replaces another, two versions of a plan or of an add-on are
+compared by the names features go by today. A version that writes the feature with its new key takes
+nothing away and adds nothing, so publishing it asks for no confirmation; the comparison names the
+rename on a line of its own, with both keys. The server and the administration judge the same two
+versions alike.
+
+Where it stops: a feature split into several is renamed only as far as the version names its parts,
+and one left out is missing. A successor without code yet replaces nothing, so the old key is missed;
+the platform goes by the entries of the catalogue and by the plan catalogue the grants are read from,
+and one of them saying so is enough. Whatever else the version takes away or makes dearer is
+confirmed as before, and named without the rename. Where the platform is given no snapshot of the
+code, it compares the keys as written, and so does a page that cannot read what the catalogue says
+of features. Features that replace each other in a circle have no name of today: publishing a further
+version is refused with the circle named, whatever is confirmed.
+
+_Source:_ `docs/guides/change-the-feature-vocabulary.md` · #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-rename-is-neither-a-loss-nor-a-gain.test.js`
+    - what a newer version is said to change
+        - of ${kind}: ${version.what}
+        - without the names, the keys are compared as they were written
+        - a new key that ${what} mark as planned only replaces nothing
+        - where nothing is known of the code, a feature goes by the name it was written with
+- `packages/nest/tests/a-rename-is-published-without-a-confirmation.test.js`
+    - publishing a version of ${kind} that names features by other keys
+        - ${version.what}: ${version.asks ? 'refused until confirmed' : 'published, and written
+          down'}
+        - without a snapshot of the code the keys are compared as written
+        - the plan catalogue ${what} says that the new key has no code yet: refused
+        - where nothing says that the new key has no code, it is a rename
+        - features that replace each other in a circle are refused with the circle
+    - an application wired without catalogue entries reads the plan catalogue it grants by
+- `packages/ui-vue/tests/component/a-rename-needs-no-confirmation.test.ts`
+    - the dialog that publishes an add-on
+        - ${version.what}: ${version.asks ? 'asks to confirm, as the server does' : 'asks for
+          nothing'}
+        - says a rename as such, with both keys: %s
+        - names a feature the catalogue has no word for by its key alone
+        - asks where only the plan catalogue says that the new key has no code yet
+        - where the server finds more than the page › a new key was marked as not built yet: it
+          shows the loss and asks
+        - where the server finds more than the page › the draft was made dearer: the facts name the
+          price the change names
+        - where the server finds more than the page › a draft that cannot be read again still shows
+          what the server found
+        - where the server finds more than the page › opened again, it judges for itself again
+    - a plan version that renames a feature
+        - is published without a tick
+        - reads so on the plan’s page: one line, neither added nor removed
+        - reads so in the comparison of the editor
+        - takes the old one away in both while the new one is not built yet
+- `packages/ui-vue/tests/what-a-version-changes-is-read-back.test.js`
+    - what a refused publish found
+        - is every change it names
+        - is nothing in ${what}
+    - the features of a rename
+        - are read ${what}
+
+<!-- END proof -->

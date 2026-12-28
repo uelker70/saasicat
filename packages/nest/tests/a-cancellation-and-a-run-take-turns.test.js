@@ -29,7 +29,7 @@ describe('a cancellation and a run of the account take turns', () => {
         assertWithoutTheTurnTheyPassEachOther(portsInMemory()));
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('a cancellation and a return take turns', () => {
     test('the return first: the cancellation waits, and takes back what the return set off', () =>
         assertACancellationWaitsForAReturn(portsInMemory()));

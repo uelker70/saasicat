@@ -171,48 +171,112 @@ describe('a missed day asks the same question of the next end', () => {
     });
 });
 
-// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
+/** A month on the 1st in Berlin that ended at 14:00 on 1 November, no renewal yet. */
+const NOT_RENEWED = {
+    status: 'ACTIVE',
+    billingCycle: 'MONTHLY',
+    currentPeriodEnd: at(NOV_1_AT_TWO),
+    minimumTermUntil: null,
+    trialEndsAt: null,
+    billingAnchorDay: 1,
+    billingTimeZone: BERLIN,
+    pendingPlan: null,
+    pendingBillingCycle: null,
+    pendingEffectiveAt: null,
+};
+/** Where a cancellation of `sub` declared at `now` lands, as ISO text. */
+const landingOf = (sub, now, days = 0) =>
+    isoOf(decideCancellationFor({ ...NOT_RENEWED, ...sub }, at(now), days, BERLIN).effectiveAt);
+
+// @requirement SC-CANC-005 — There is no notice period until an installation names one
+// @requirement SC-CANC-045 — Where nothing is left to run, the cancellation lands now, not on a day gone by
+describe('without notice, the last day of a term no renewal has followed yet', () => {
+    const YEARLY = { billingCycle: 'YEARLY' };
+    const A_YEAR_LATER = '2027-11-01T13:00:00.000Z';
+    const JAN_1_AT_TWO = '2027-01-01T13:00:00.000Z';
+
+    for (const [what, sub, now, expected, days] of [
+        ['a minute before its end', {}, '2026-11-01T12:59:00.000Z', NOV_1_AT_TWO],
+        ['as it ends', {}, NOV_1_AT_TWO, NOV_1_AT_TWO],
+        ['an hour after its end', {}, '2026-11-01T14:00:00.000Z', NOV_1_AT_TWO],
+        ['the last moment of the day', {}, '2026-11-01T22:59:59.999Z', NOV_1_AT_TWO],
+        ['the next day', {}, '2026-11-01T23:00:00.000Z', DEC_1_AT_TWO],
+        ['a year, an hour after its end', YEARLY, '2026-11-01T14:00:00.000Z', NOV_1_AT_TWO],
+        ['a year, the next day', YEARLY, '2026-11-01T23:00:00.000Z', A_YEAR_LATER],
+        ['a month skipped, an hour after the next', {}, '2026-12-01T14:00:00.000Z', DEC_1_AT_TWO],
+        ['a month skipped, the day after the next', {}, '2026-12-01T23:00:00.000Z', JAN_1_AT_TWO],
+        [
+            'ended at midnight, the moment before',
+            { currentPeriodEnd: at(NOV_1) },
+            '2026-10-31T22:59:59.999Z',
+            NOV_1,
+        ],
+        ['ended at midnight, from then on', { currentPeriodEnd: at(NOV_1) }, NOV_1, DEC_1],
+        [
+            'under a commitment that ended with it',
+            { minimumTermUntil: at(NOV_1_AT_TWO) },
+            '2026-11-01T14:00:00.000Z',
+            NOV_1_AT_TWO,
+        ],
+        [
+            'under a commitment an hour longer: in the month that runs',
+            { minimumTermUntil: at('2026-11-01T14:00:00.000Z') },
+            '2026-11-01T15:00:00.000Z',
+            DEC_1_AT_TWO,
+        ],
+        [
+            'under a commitment that runs on',
+            { minimumTermUntil: at(JAN_1) },
+            '2026-11-01T14:00:00.000Z',
+            JAN_1,
+        ],
+        [
+            'opened by a renewal that day: in the month it opened',
+            { currentPeriodEnd: at(DEC_1_AT_TWO) },
+            '2026-11-01T14:00:00.000Z',
+            DEC_1_AT_TWO,
+        ],
+        ['with a day of notice', {}, '2026-11-01T14:00:00.000Z', DEC_1_AT_TWO, 1],
+    ]) {
+        test(`${what}: ${expected.slice(0, 10)}`, () => {
+            assert.equal(landingOf(sub, now, days), expected);
+        });
+    }
+});
+
+// @requirement SC-CANC-045 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 describe('the last day of a term a scheduled change was to follow', () => {
     /** Where one declared at `now` lands, the change being due at `changesAt`. */
     const landsAt = (now, { changesAt = NOV_1_AT_TWO, days = 0, ...sub } = {}) =>
-        isoOf(
-            decideCancellationFor(
-                {
-                    status: 'ACTIVE',
-                    billingCycle: 'MONTHLY',
-                    currentPeriodEnd: at(NOV_1_AT_TWO),
-                    minimumTermUntil: null,
-                    trialEndsAt: null,
-                    billingAnchorDay: 1,
-                    billingTimeZone: BERLIN,
-                    pendingPlan: 'STANDARD',
-                    pendingBillingCycle: 'YEARLY',
-                    pendingEffectiveAt: at(changesAt),
-                    ...sub,
-                },
-                at(now),
-                days,
-                BERLIN,
-            ).effectiveAt,
+        landingOf(
+            {
+                pendingPlan: 'STANDARD',
+                pendingBillingCycle: 'YEARLY',
+                pendingEffectiveAt: at(changesAt),
+                ...sub,
+            },
+            now,
+            days,
         );
     // 23:59:59.999 on 1 November in Berlin, and the next moment.
     const ITS_LAST_MOMENT = '2026-11-01T22:59:59.999Z';
     const THE_DAY_AFTER = '2026-11-01T23:00:00.000Z';
 
-    test('is in time until midnight, and lands where the term ended', () => {
+    test('is in time until midnight, and lands where the term ended; the next day the month that runs counts', () => {
         assert.deepEqual(
             [ITS_LAST_MOMENT, THE_DAY_AFTER].map((now) => landsAt(now)),
-            [NOV_1_AT_TWO, THE_DAY_AFTER],
+            [NOV_1_AT_TWO, DEC_1_AT_TWO],
         );
     });
 
     test('is not the last day to cancel where notice is owed', () => {
-        assert.equal(landsAt(ITS_LAST_MOMENT, { days: 1 }), ITS_LAST_MOMENT);
+        assert.equal(landsAt(ITS_LAST_MOMENT, { days: 1 }), DEC_1_AT_TWO);
     });
 
-    test('counts for no change scheduled before the term ended, and for none in a trial', () => {
+    test('is the term’s own for a change scheduled before its end or past it, and counts in no trial', () => {
         const trial = { status: 'TRIAL', trialEndsAt: at(NOV_1_AT_TWO) };
-        assert.equal(landsAt(ITS_LAST_MOMENT, { changesAt: NOV_1 }), ITS_LAST_MOMENT);
+        assert.equal(landsAt(ITS_LAST_MOMENT, { changesAt: NOV_1 }), NOV_1_AT_TWO);
+        assert.equal(landsAt(ITS_LAST_MOMENT, { changesAt: DEC_1_AT_TWO }), NOV_1_AT_TWO);
         assert.equal(landsAt(ITS_LAST_MOMENT, trial), ITS_LAST_MOMENT);
     });
 });

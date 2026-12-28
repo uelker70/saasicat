@@ -8,6 +8,7 @@ import {
 } from '../dist/billing/index.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 // A frozen contract is the agreed service, and it ends when the subscription
 // does — not when the customer says so.
@@ -105,6 +106,7 @@ function lockOn(endsAt, lockedReads = []) {
         },
     };
     return new BookingLock({ run: (work) => work(THE_LOCKS_TX) }, rows, null, {
+        ...NAMES_AS_WRITTEN,
         invalidateTenant() {},
     });
 }
@@ -124,6 +126,7 @@ function service(contracts, endsAt = null, lockedReads = []) {
                 limits: { plan: 'PRO', quotas: {}, features: new Set() },
                 leftOutBundleVersionIds: [],
             }),
+            ...NAMES_AS_WRITTEN,
             invalidateTenant() {},
         },
         contracts,
@@ -177,7 +180,7 @@ describe('a cancellation that lands at the end of the term', () => {
     });
 });
 
-// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
+// @requirement SC-CANC-045 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 // @requirement SC-CANC-018 — The agreed contract ends when the subscription does, not when the customer declares
 describe('a cancellation that lands at once', () => {
     test('ends the contract now, status and all', async () => {

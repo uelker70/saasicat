@@ -3,10 +3,10 @@
 // A selection (plan features, bundle features, configurator selection)
 // is "dependency-covered" when every `requires` feature of the contained
 // features is also part of the selection. What is missing is returned by
-// `collectUnsatisfiedRequires` — public catalog endpoints expose it
-// as `requiresFeatures` so configurator UIs can grey out incompatible
-// bundles, and the upsell resolver (#36) uses it to rank combo bundles
-// higher.
+// `collectUnsatisfiedRequires` — public catalog endpoints expose it, by the
+// names features go by today, as `requiresFeatures` so configurator UIs can
+// grey out incompatible bundles, and the upsell resolver (#36) uses it to rank
+// combo bundles higher.
 //
 // Deliberately here in the types package (like `pickActivePromo`): backend AND
 // frontend compute with the same function — the client checks "are the

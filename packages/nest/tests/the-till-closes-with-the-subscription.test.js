@@ -7,6 +7,7 @@ import {
     resolveBundleCancelEffectiveAt,
 } from '../dist/billing/index.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 // A bundle hangs off the subscription that pays for it.
 //
@@ -48,6 +49,7 @@ const NOTHING_AHEAD = { of: async () => [] };
 function controllerFor(sub) {
     const calls = { added: 0, previewed: 0, reactivated: 0, listed: 0, cancelled: 0, frozen: [] };
     const service = {
+        ...NAMES_AS_WRITTEN,
         featureNeedsOf: async () => null,
         addBundleToSubscription: async (input) => {
             calls.added += 1;
@@ -251,6 +253,7 @@ describe('what a bundle may commit to', () => {
             subscriptionId: 'sub-1',
             bundleVersionId: 'bv-1',
             currentPlanKey: 'STANDARD',
+            planFeatures: [],
             startedAt: new Date('2026-01-01'),
             parentEndsAt,
             // These tests are about the commitment cap, not the alignment: a
@@ -291,6 +294,7 @@ describe('what a bundle may commit to', () => {
             subscriptionId: 'sub-1',
             bundleVersionId: 'bv-1',
             currentPlanKey: 'STANDARD',
+            planFeatures: [],
             startedAt: new Date('2026-01-01'),
             minimumTermMonths: 0,
             parentEndsAt: new Date('2026-02-01'),
@@ -353,6 +357,7 @@ describe('what the dialog promises before the booking', () => {
             {
                 subscriptionId: 'sub-1',
                 currentPlanKey: 'STANDARD',
+                planFeatures: [],
                 billingCycle: 'MONTHLY',
                 status: 'ACTIVE',
                 startedAt: now,

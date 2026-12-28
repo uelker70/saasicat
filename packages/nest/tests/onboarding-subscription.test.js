@@ -20,11 +20,13 @@ import {
 import { PlanChangePreviewService, givenPlanCatalogSource } from '../dist/billing/index.js';
 import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 function buildEntitlement() {
     return {
         ...entitlementsGranting({ plan: 'SPORT', quotas: {} }),
         invalidations: [],
+        ...NAMES_AS_WRITTEN,
         invalidateTenant(t) {
             this.invalidations.push(t);
         },
@@ -837,6 +839,7 @@ function buildSubscriptionBundlesStub({
         async refusedInSelection() {
             return new Map();
         },
+        ...NAMES_AS_WRITTEN,
         featureNeedsOf: async () => null,
         async addBundleToSubscription(input) {
             this.addCalls.push(input);
@@ -1318,7 +1321,7 @@ test('onboarding: the contract is written after the add-ons it books, so it name
     assert.deepEqual(events, ['book', 'freeze']);
 });
 
-// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
 describe('onboarding brings the account up to date', () => {
     function recordingCharges({ fails = false } = {}) {
         return {

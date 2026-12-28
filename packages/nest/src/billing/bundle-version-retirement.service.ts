@@ -73,6 +73,8 @@ import {
 } from '../catalog/catalog.tokens.js';
 import { bundleVersionNotBookableReason } from '../checkout-offer/bundle-version-bookable.js';
 import { actorTagOf } from '../core/web-audit.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import {
     addOnMisfits,
@@ -100,10 +102,12 @@ import {
     NoticeSender,
 } from './notice-sender.js';
 import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { plansInRhythmAheadOf } from './plans-ahead.js';
 import {
+    noticeByTodaysNames,
     reachedSomebody,
     remindedByRetirement,
     retirementNoticesTold,
@@ -176,6 +180,8 @@ interface ComputedPreview {
     readonly preview: BundleRetirementPreview;
     readonly retired: BundleVersionRow;
     readonly replacement: BundleVersionRow;
+    /** The names the two were compared by, which their notices compare them by too. */
+    readonly standingNames: StandingNames;
 }
 
 @Injectable()
@@ -226,6 +232,10 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         // reaches every running booking.
         @Inject(ContractsUnderRetirementService)
         private readonly underContract: ContractsUnderRetirementService | null = null,
+        // The names the versions are compared by (`standingNamesFrom`). Provided
+        // wherever this module is; null only in a service constructed directly.
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: NamesOfFeatures | null = null,
     ) {
         // A retirement counts from its notice reaching somebody, so one the
         // application tells nobody of is tried again.
@@ -305,7 +315,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         actor: AdminActor,
         now: Date,
     ): Promise<BundleRetirementAnnounced> {
-        const { preview, retired, replacement } = await this.computePreview(
+        const { preview, retired, replacement, standingNames } = await this.computePreview(
             retiredId,
             replacementId,
             now,
@@ -342,7 +352,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             );
             const recorded = await this.notices.record(
                 preview.reached.map((row) => {
-                    const notice = noticeOf(created.id, retired, replacement, row);
+                    const notice = noticeOf(standingNames, created.id, retired, replacement, row);
                     return { ...keyOf(notice), content: notice };
                 }),
                 now,
@@ -387,7 +397,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         let told = 0;
         let failed = 0;
         for (const row of preview.reached) {
-            const notice = noticeOf(retirement.id, retired, replacement, row);
+            const notice = noticeOf(standingNames, retirement.id, retired, replacement, row);
             const outcome = await this.sender.tell(
                 notice,
                 keyOf(notice).subject,
@@ -622,6 +632,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             plans: this.plans,
             catalogs: this.catalogs,
             addOnsAhead: { of: (subscriptionId: string) => this.addOnsAhead(subscriptionId) },
+            standingNames: await standingNamesFrom(this.entitlements),
         };
         return replacementHeldWhole(asked, version, sources, unread);
     }
@@ -638,7 +649,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
      * plan the subscription is on then (`SC-BUN-044`).
      */
     async addOnsAhead(subscriptionId: string): Promise<AddOnAhead[]> {
-        return (await this.toldForSubscription(subscriptionId)).map((notice) => ({
+        return (await this.toldOnRecord(subscriptionId)).map((notice) => ({
             subscriptionBundleId: notice.subscriptionBundleId,
             retiredBundleVersionId: notice.retired.bundleVersionId,
             replacementBundleVersionId: notice.replacement.bundleVersionId,
@@ -646,8 +657,19 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         }));
     }
 
-    /** Every add-on retirement the subscription was told of, the most recent first. */
+    /**
+     * Every add-on retirement the subscription was told of, the most recent
+     * first, by the names features go by today (`noticeByTodaysNames`).
+     */
     async toldForSubscription(subscriptionId: string): Promise<BundleVersionRetiredNotice[]> {
+        const told = await this.toldOnRecord(subscriptionId);
+        if (told.length === 0) return [];
+        const standingNames = await standingNamesFrom(this.entitlements);
+        return told.map((notice) => noticeByTodaysNames(standingNames, notice));
+    }
+
+    /** The same, as each was recorded. */
+    private async toldOnRecord(subscriptionId: string): Promise<BundleVersionRetiredNotice[]> {
         return (await this.notices.listForSubscription(subscriptionId))
             .filter((record) => record.kind === KIND && reachedSomebody(record))
             .map((record) => record.content as BundleVersionRetiredNotice);
@@ -867,8 +889,9 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         }
         const retired = await this.versionOf(retiredId);
         const replacement = await this.versionOf(replacementId);
-        const retiredSide = bundleVersionSide(retired, null);
-        const replacementSide = bundleVersionSide(replacement, null);
+        const standingNames = await standingNamesFrom(this.entitlements);
+        const retiredSide = bundleVersionSide(standingNames, retired, null);
+        const replacementSide = bundleVersionSide(standingNames, replacement, null);
 
         const blockers: RetirementBlocker[] = [];
         // Off sale by the booking rule (`SC-BUN-035`, `SC-BUN-036`), so nobody
@@ -965,6 +988,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             },
             retired,
             replacement,
+            standingNames,
         };
     }
 
@@ -1129,7 +1153,13 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         ]);
         return {
             ...stored,
-            ...bundleRetirementSidesFor(stored, reach.plan.planKey, retired, replacement),
+            ...bundleRetirementSidesFor(
+                await standingNamesFrom(this.entitlements),
+                stored,
+                reach.plan.planKey,
+                retired,
+                replacement,
+            ),
             billingCycle: reach.billingCycle,
             effectiveAt: reach.effectiveAt.toISOString(),
             lastDayToCancel: reach.lastDayToCancel,
@@ -1138,13 +1168,14 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
 }
 
 function noticeOf(
+    standingNames: StandingNames,
     retirementId: string,
     retired: BundleVersionRow,
     replacement: BundleVersionRow,
     row: BundleRetirementReachedRow,
 ): BundleVersionRetiredNotice {
-    const retiredSide = bundleVersionSide(retired, row.planKey);
-    const replacementSide = bundleVersionSide(replacement, row.planKey);
+    const retiredSide = bundleVersionSide(standingNames, retired, row.planKey);
+    const replacementSide = bundleVersionSide(standingNames, replacement, row.planKey);
     return {
         kind: KIND,
         tenantId: row.tenantId,

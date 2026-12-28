@@ -327,6 +327,7 @@ function bookAt(startedAt) {
         subscriptionId: 'sub-1',
         bundleVersionId: ADD_ON.id,
         currentPlanKey: 'STANDARD',
+        planFeatures: [],
         startedAt: at(startedAt),
         parentEndsAt: null,
         planCycle: 'MONTHLY',
@@ -347,6 +348,7 @@ function previewAt(now) {
         {
             subscriptionId: 'sub-1',
             currentPlanKey: 'STANDARD',
+            planFeatures: [],
             billingCycle: 'MONTHLY',
             status: 'ACTIVE',
             startedAt: at('2025-12-29T01:30:00.000Z'),

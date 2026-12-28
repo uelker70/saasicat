@@ -14,7 +14,7 @@
 //   - Self-service policy: sales-only bundles (SelfServiceBlockedBundles)
 //
 // Cancel preview returns the effective date
-// (`max(currentPeriodEnd, minimumTermEndsAt)`, shared with the mutation via
+// (`max(end of the period that runs, minimumTermEndsAt)`, shared with the mutation via
 // `resolveBundleCancelEffectiveAt`) and the savings from the next period on.
 // Deliberately no prorated credit: cancellations take effect at the earliest
 // at period end, the booking stays active until then.
@@ -87,9 +87,15 @@ import { shareOfWholeCycle } from './bundle-period-share.js';
 import type { BillingCalendar } from './billing-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
+import {
+    endOfTheBookingsPeriodNow,
+    periodOfTheBookingEndedToday,
+    type PlanOfABooking,
+} from './period-running-now.js';
 import { computeProration, type ProrationDto } from './proration.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { refusalBesideTheContract } from './contract-ahead.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
@@ -262,12 +268,12 @@ export interface SubscriptionBundleCancelPreviewDto {
     subscriptionBundleId: string;
     bundle: BundlePreviewSnapshot;
     billingCycle: string;
-    /** Effective date = max(currentPeriodEnd, minimumTermEndsAt). */
+    /** Effective date = max(end of the period that runs, minimumTermEndsAt). */
     effectiveAt: Date;
     /**
      * What the first period no longer paid for would have cost, net: from the
      * effective date to the plan's next day, a whole one or its share
-     * (`SC-BUN-097`). Null where no price is maintained.
+     * (`SC-BUN-104`). Null where no price is maintained.
      */
     nextPeriodSavingsNet: number | null;
     blockers: SubscriptionBundlePreviewIssue[];
@@ -322,7 +328,7 @@ export class SubscriptionBundlePreviewService {
         // booking reads it; without it only those bring any.
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: GrantsOfTenants | null = null,
+        private readonly entitlements: (GrantsOfTenants & NamesOfFeatures) | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -376,13 +382,15 @@ export class SubscriptionBundlePreviewService {
         // What the plan and the other add-ons running already hold: all of it
         // is the booking's refusal, some of it a warning, and the hints name
         // what holds each feature either way.
-        const coverage = addOnCoverage(bundleVersion, plan, activeBundleVersions);
+        const standingNames = await standingNamesFrom(this.entitlements);
+        const coverage = addOnCoverage(standingNames, bundleVersion, plan, activeBundleVersions);
         if (coverage.covered) {
             const planName = await planNamed(this.catalogs, plan.planKey);
             blockers.push(coveredRefusal(bundleVersion.label, planName, coverage));
         }
         blockers.push(
             ...plansAheadRefusals(
+                standingNames,
                 bundleVersion,
                 billingCycle,
                 {
@@ -414,7 +422,7 @@ export class SubscriptionBundlePreviewService {
         // Said once, where the plan it runs beside now refuses it for the same reason.
         const beside =
             ctx.contractAhead &&
-            refusalBesideTheContract(ctx.contractAhead, bundleVersion, billingCycle);
+            refusalBesideTheContract(standingNames, ctx.contractAhead, bundleVersion, billingCycle);
         if (beside && !blockers.some((blocker) => blocker.code === beside.code)) {
             blockers.push(beside);
         }
@@ -532,7 +540,7 @@ export class SubscriptionBundlePreviewService {
         // not redundant, and the hint weighs the add-on against the others.
         const staying = await this.stayingBeside(ctx, activeBundleVersions, addOns, now);
         const redundantFeatures = redundantFeatureHints(
-            addOnCoverage(bundleVersion, plan, staying),
+            addOnCoverage(standingNames, bundleVersion, plan, staying),
             ctx.currentPlanKey,
         );
         if (redundantFeatures.length > 0 && !coverage.covered) {
@@ -589,6 +597,13 @@ export class SubscriptionBundlePreviewService {
         ctx: SubscriptionBundlePreviewContext,
         input: {
             subscriptionBundleId: string;
+            /**
+             * The subscription as its row stands, which the cancellation reads
+             * too (`CancelBundleFromSubscriptionInput`). The billing day of
+             * `ctx.planCalendar` is resolved where the row records none, and
+             * counted with it the day shown could be another than the one recorded.
+             */
+            plan: PlanOfABooking;
             /** As for the cancellation itself (`CancelBundleFromSubscriptionInput`). */
             minimumTermLapses?: boolean;
         },
@@ -622,12 +637,18 @@ export class SubscriptionBundlePreviewService {
         // written before bundles had one. Quoting the plan's boundary for a
         // monthly bundle beside a yearly plan named a date up to a year past
         // the one the cancellation would actually land on.
-        const bookingPeriodEnd = existing.currentPeriodEnd ?? ctx.currentPeriodEnd;
+        const bookingPeriodEnd = endOfTheBookingsPeriodNow(existing, input.plan, now);
         const minimumTermEndsAt = input.minimumTermLapses ? null : existing.minimumTermEndsAt;
         const effectiveAt = resolveBundleCancelEffectiveAt({
             parentEndsAt: ctx.parentEndsAt,
             canceledAt: now,
             currentPeriodEnd: bookingPeriodEnd,
+            endedToday: periodOfTheBookingEndedToday(
+                { ...existing, minimumTermEndsAt },
+                input.plan,
+                now,
+                installationZoneOf(this.settings),
+            ),
             minimumTermEndsAt,
         });
         const periodEnd = bookingPeriodEnd ?? now;

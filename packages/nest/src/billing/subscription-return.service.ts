@@ -84,6 +84,8 @@ import {
     type BillingCycle,
     type CalendarDay,
     type CreateSubscriptionContractData,
+    type OpenPeriodsView,
+    type OpenPeriodsWithDays,
     type PlanCatalogSettings,
     type PlanRepository,
     type QuotedTaxView,
@@ -96,6 +98,7 @@ import {
     type SubscriptionSpecialTerm,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
+    type TenantAccessErrorCode,
     type TenantAccessHold,
     type TenantAccessHoldPort,
     type TenantSubscriptionWritePort,
@@ -125,6 +128,7 @@ import {
 } from '../tenant-access/tenant-access.service.js';
 import { TENANT_ACCESS_HOLDS_TOKEN } from '../tenant-access/tenant-access.tokens.js';
 import { initialPeriodWindow } from './billing-period.js';
+import { openPeriodsWithDays } from './charges/open-periods.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { recordChargesBefore } from './charges/record-charges-before.js';
 import {
@@ -192,8 +196,9 @@ export interface SubscriptionReturnChoice {
     /**
      * What the page showed is due, the preview's `dueNet`, or null where it
      * showed none. The subscription is taken out only while its first invoice
-     * asks the same (`TENANT_RETURN_DUE_CHANGED`). Left out, nothing is
-     * compared.
+     * asks the same (`TENANT_RETURN_DUE_CHANGED`), and while no change of plan
+     * made first alters what the preview named in `openPeriods`
+     * (`TENANT_RETURN_PLAN_CHANGE_MADE`). Left out, nothing is compared.
      */
     readonly expectedDueNet?: number | null;
 }
@@ -243,11 +248,20 @@ export interface SubscriptionReturnTerms
      * What the return moves at the same moment on the contract that ended, net
      * and signed: what a feature withdrawal took off the days it no longer
      * reduces is owed again. It is on that contract's own invoice, beside the
-     * first one of the return, and not part of `dueNet`; the two together are
-     * everything the return asks. Null where nothing is moved there.
-     * `expectedDueNet` does not compare it.
+     * first one of the return, and not part of `dueNet`; the two together with
+     * `openPeriods` are everything the return asks. Null where nothing is moved
+     * there. `expectedDueNet` does not compare it.
      */
     readonly earlierContractNet: number | null;
+    /**
+     * What the return charges first: the periods of the subscription that
+     * ended which nobody has charged yet, on invoices of their own and in
+     * neither amount. Null where nothing is, and where `dueNet` names none.
+     * Until a change of plan that was due before the end is made, at the price
+     * before it; the return makes that change first, and is refused where it
+     * alters this. `expectedDueNet` does not compare it otherwise.
+     */
+    readonly openPeriods: OpenPeriodsView<Date> | null;
     /** The days of notice a cancellation of the new subscription is owed. */
     readonly cancellationNoticeDays: number;
     /** Whether a payment method has to be entered first (`TENANT_RETURN_PAYMENT_METHOD_REQUIRED`). */
@@ -306,9 +320,10 @@ export type ProrationWithDays = WithDays<ProrationDto, SubscriptionReturnMoment>
 /** What a tenant is shown before it comes back, with the days of each period named. */
 export type SubscriptionReturnTermsWithDays = Omit<
     WithDays<SubscriptionReturnTerms, SubscriptionReturnMoment>,
-    'proration'
+    'proration' | 'openPeriods'
 > & {
     readonly proration: ProrationWithDays | null;
+    readonly openPeriods: OpenPeriodsWithDays | null;
 };
 
 /** What a tenant is shown before it comes back, with its days; or why it cannot. */
@@ -325,6 +340,7 @@ export function previewWithDays(
     return {
         ...withDays(preview, SUBSCRIPTION_RETURN_MOMENTS, timeZone),
         proration: proration && withDays(proration, SUBSCRIPTION_RETURN_MOMENTS, timeZone),
+        openPeriods: openPeriodsWithDays(preview.openPeriods, timeZone),
     };
 }
 
@@ -589,8 +605,9 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             dueNet: due?.dueNet ?? null,
             proration: due?.proration ?? null,
             earlierContractNet: due?.earlierContractNet ?? null,
+            openPeriods: due?.openPeriods ?? null,
             // One invoice: an amount moved on an earlier contract is on that
-            // contract's own.
+            // contract's own, and what is charged first on its own as well.
             ...(tax &&
                 this.subscribers && {
                     dueGross: due ? this.subscribers.grossOfOneInvoice(tax, due.dueNet) : null,
@@ -612,7 +629,9 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * the rhythm is a lower or a shorter one
      * (`TENANT_RETURN_CHARGED_PERIOD_RUNS`), where the first invoice would ask
      * something else than the page showed (`TENANT_RETURN_DUE_CHANGED`), where
-     * something stands in the way of the plan as a
+     * the change due before the end, made here first, alters what is charged of
+     * the time before it (`TENANT_RETURN_PLAN_CHANGE_MADE`; the change stays
+     * made), where something stands in the way of the plan as a
      * plan change to it would be refused (`PLAN_CHANGE_BLOCKED`), where
      * `choice` does not name the version on sale its preview showed, as a plan
      * change is refused (`assertNamesTheVersionShown`), where a gateway takes
@@ -639,7 +658,16 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         // A change due before the end and not made yet comes first: the account
         // waits for it, and what waited is owed at the price it was shown for.
         // Where it cannot be made, the return goes on without it.
-        await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now);
+        // Whoever looked before it was made read that time at the price before.
+        const altered = await this.dueChangeAltersWhatIsOpen(tenantId, subscription, now);
+        if (altered && choice.expectedDueNet !== undefined) {
+            throw await this.dueChanged(
+                tenantId,
+                choice,
+                now,
+                TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_PLAN_CHANGE_MADE,
+            );
+        }
         const returned = await this.subscriptionChosen(choice, now);
         const waits = await this.chargedPeriodRefusalOf(tenantId, returned, now);
         if (waits) throw refusedBesideAChargedPeriod(waits);
@@ -777,71 +805,109 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     /**
      * Makes the change that fell due before the subscription of `tenantId`
      * ended and that nothing made yet, as `takeOut` does, for a path that
-     * concludes the new subscription itself. Answers whether one was due, made
-     * now or not: the account waited for it, and that path calls
-     * `recordWhatWaited` once nothing refuses it any more.
+     * concludes the new subscription itself. Answers whether that path calls
+     * `recordWhatWaited` once nothing refuses it any more: wherever the tenant
+     * has a subscription and the installation keeps an account. Its last
+     * periods can be uncharged without a change that was due as well, where the
+     * application's renewal had not opened them, and without an end, where only
+     * its contract ran out.
      *
-     * Only where the subscription is over at `now`: on one that runs, the
-     * contract the change writes would refuse the conclusion of another. Not
-     * within a transaction the caller has open, which may hold the row the
+     * The change is made only where the subscription is over at `now`: on one
+     * that runs, the contract it writes would refuse the conclusion of another.
+     * Not within a transaction the caller has open, which may hold the row the
      * change waits for.
      */
     async makeWhatWasDueBeforeTheEnd(tenantId: string, now: Date): Promise<boolean> {
-        const waiting = await this.accountWaitingAtTheEnd(tenantId, now);
-        if (!waiting) return false;
-        await this.dueChanges?.makeDueChangeOf(tenantId, waiting.subscription, now);
+        const subscription = await this.underAnAccount(tenantId);
+        if (!subscription) return false;
+        if (cancellationHasLanded(subscription, now)) {
+            await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now);
+        }
         return true;
     }
 
     /**
-     * Says as an error, where a path concludes a new subscription for
-     * `tenantId` on `tx`, a transaction the caller has open, that the account
-     * still waits for a change `makeWhatWasDueBeforeTheEnd` would have made:
-     * the new subscription takes the place of the window it waits with, and no
-     * run finds what is owed for it afterwards. Says nothing where nothing
-     * waits.
+     * What `recordWhatWaited` charges, on `tx`, a transaction the caller has
+     * open and concludes the new subscription on: the terms it concludes by set
+     * off the rest of a period, so that period is charged with them or not at
+     * all. Writes nothing for a tenant without a subscription.
+     *
+     * A change due before the end is not made here, as
+     * `makeWhatWasDueBeforeTheEnd` would have, since `tx` may hold the
+     * subscription it waits for. What waited for it is left uncharged rather
+     * than charged at a price the change replaced, and the server log says so as an error: the
+     * new subscription takes the place of its window, and no run finds it
+     * afterwards (`SC-CHG-042`).
      */
-    async reportWhatIsLeftUncharged(
-        tenantId: string,
-        now: Date,
-        tx: TransactionContext,
-    ): Promise<void> {
-        const waiting = await this.accountWaitingAtTheEnd(tenantId, now, tx);
-        if (!waiting) return;
+    async recordWhatWaitedOn(tenantId: string, now: Date, tx: TransactionContext): Promise<void> {
+        const subscription = await this.underAnAccount(tenantId, tx);
+        if (!subscription) return;
+        const since = this.changeDueOn(subscription, now);
+        await this.charges?.recordChargesBeforeOn(tenantId, since ?? now, tx);
+        if (!since || !cancellationHasLanded(subscription, now)) return;
         this.logger.error(
             `Tenant ${tenantId} concludes on the caller's transaction while their change of plan ` +
-                `scheduled for ${waiting.since.toISOString()} is not made. What the ended ` +
+                `scheduled for ${since.toISOString()} is not made. What the ended ` +
                 'subscription owes from then on is not charged at the price of that change, and ' +
                 'no run makes up for it. Conclude for a tenant whose subscription ended without ' +
                 '`tx`, and pass your own writes as `within`; correct the account of this one.',
         );
     }
 
-    /**
-     * The subscription of `tenantId` where it is over at `now` and a change
-     * due before its end is not made yet, which its account waits for since
-     * the date of that change; null where nothing waits.
-     */
-    private async accountWaitingAtTheEnd(
+    /** The subscription of `tenantId` where the installation keeps an account of it; null otherwise. */
+    private async underAnAccount(
         tenantId: string,
-        now: Date,
         tx?: TransactionContext,
-    ): Promise<{ readonly subscription: SubscriptionUsageRecord; readonly since: Date } | null> {
-        if (!this.dueChanges || !this.charges) return null;
-        const subscription = await this.subscriptions.findForTenant(tenantId, tx);
-        if (!subscription || !cancellationHasLanded(subscription, now)) return null;
-        const since = dueChangeOf(subscription, now, installationZoneOf(this.settings));
-        return since && { subscription, since };
+    ): Promise<SubscriptionUsageRecord | null> {
+        if (!this.charges) return null;
+        return this.subscriptions.findForTenant(tenantId, tx);
+    }
+
+    /** The date of the change scheduled on `subscription` that a run is due to make; null where none is. */
+    private changeDueOn(subscription: SubscriptionUsageRecord, now: Date): Date | null {
+        if (!this.dueChanges) return null;
+        return dueChangeOf(subscription, now, installationZoneOf(this.settings));
     }
 
     /**
-     * Charges what the ended subscription of `tenantId` owes for the periods
-     * begun before `now`, before a new one takes the place of its window: at
-     * the price of the change made (`makeWhatWasDueBeforeTheEnd`), or of the
-     * plan it was on where that change could not be made.
+     * Charges what the subscription of `tenantId` owes for the periods begun
+     * before `now`, before a new one takes the place of its window: one that
+     * ended at the price of the change made (`makeWhatWasDueBeforeTheEnd`), or
+     * of the plan it was on where that change could not be made. One that runs
+     * on without a contract is charged up to the date of a change that is due,
+     * which was not tried.
      */
-    recordWhatWaited(tenantId: string, now: Date): Promise<void> {
-        return recordChargesBefore(this.charges, tenantId, now);
+    async recordWhatWaited(tenantId: string, now: Date): Promise<void> {
+        const subscription = await this.underAnAccount(tenantId);
+        if (!subscription) return;
+        await recordChargesBefore(this.charges, tenantId, this.waitedUntil(subscription, now));
+    }
+
+    /**
+     * What `recordWhatWaited` would charge at `now` of the periods begun
+     * before, named beside what a conclusion costs; null where nothing is
+     * owed, and where the installation keeps no account.
+     */
+    async openPeriodsBeforeAConclusion(
+        tenantId: string,
+        now: Date,
+    ): Promise<OpenPeriodsWithDays | null> {
+        const subscription = await this.underAnAccount(tenantId);
+        if (!subscription) return null;
+        const account = await this.charges?.accountBeforeAPeriodOpenedAt(
+            tenantId,
+            this.waitedUntil(subscription, now),
+        );
+        return openPeriodsWithDays(account?.openPeriods ?? null, installationZoneOf(this.settings));
+    }
+
+    /**
+     * Until when `recordWhatWaited` charges: `now`, or on a subscription that
+     * runs on the date of a change that is due.
+     */
+    private waitedUntil(subscription: SubscriptionUsageRecord, now: Date): Date {
+        if (cancellationHasLanded(subscription, now)) return now;
+        return this.changeDueOn(subscription, now) ?? now;
     }
 
     /**
@@ -1197,15 +1263,34 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         return (due?.dueNet ?? null) === shown;
     }
 
-    /** The refusal of a return whose first invoice asks something else now, with its preview as it stands. */
+    /**
+     * Makes the change that fell due before `subscription` ended, where one is
+     * still to be made, and answers whether what is charged of the time before
+     * `now` is another amount since, or for other days.
+     */
+    private async dueChangeAltersWhatIsOpen(
+        tenantId: string,
+        subscription: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<boolean> {
+        if (!this.changeDueOn(subscription, now)) return false;
+        const open = async () =>
+            (await this.charges?.accountBeforeAPeriodOpenedAt(tenantId, now))?.openPeriods ?? null;
+        const before = await open();
+        if (!(await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now))) return false;
+        return !sameOpenPeriods(before, await open());
+    }
+
+    /** The refusal of a return that charges something else now, with its preview as it stands. */
     private async dueChanged(
         tenantId: string,
         choice: SubscriptionReturnChoice,
         now: Date,
+        code: TenantAccessErrorCode = TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DUE_CHANGED,
     ): Promise<ConflictException> {
         const preview = await this.preview(tenantId, choice, now);
         return new ConflictException({
-            ...codedError(TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DUE_CHANGED),
+            ...codedError(code),
             preview: previewWithDays(preview, installationZoneOf(this.settings)),
         });
     }
@@ -1280,6 +1365,19 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             );
         }
     }
+}
+
+/** Whether both name the same amount for the same days, or neither names any. */
+function sameOpenPeriods(
+    one: OpenPeriodsView<Date> | null,
+    other: OpenPeriodsView<Date> | null,
+): boolean {
+    if (!one || !other) return one === other;
+    return (
+        one.net === other.net &&
+        one.from.getTime() === other.from.getTime() &&
+        one.until.getTime() === other.until.getTime()
+    );
 }
 
 /** What the audit of a return says of the end it lifted. */

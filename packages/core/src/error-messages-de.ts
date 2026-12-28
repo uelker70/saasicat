@@ -120,6 +120,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         '„Gültig bis“ ({validUntil}) ist kein Datum in der Form JJJJ-MM-TT.',
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM:
         '„Gültig bis“ ({validUntil}) muss nach „Gültig ab“ ({validFrom}) liegen.',
+    FEATURE_REPLACES_CYCLE:
+        'In der Anwendung ersetzen Funktionen einander im Kreis: {cycle}. Versionen lassen sich nicht vergleichen, bis das im Code der Anwendung berichtigt ist.',
     STRICT_MODE_VIOLATIONS:
         'Die Prüfung hat in dieser Version etwas gefunden, das es in der Anwendung oder im Katalog nicht gibt oder das nicht freigegeben ist.',
     PLAN_NOT_FOUND: 'Der Plan „{planId}“ wurde nicht gefunden.',
@@ -173,7 +175,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Ab {from}, wenn Ihr Abonnement wechselt, sind alle Funktionen von {bundleName} in {coveredBy} enthalten. Mit der Buchung würden Sie sie doppelt bezahlen.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'Dieses Zusatzpaket ist bereits gekündigt.',
     SUBSCRIPTION_BUNDLE_VERSION_MOVED:
-        'Dieses Zusatzpaket läuft inzwischen auf einer anderen Version, oder sein Versionswechsel hat sich geändert. Es wurde deshalb nicht beendet.',
+        'Dieses Zusatzpaket läuft inzwischen auf einer anderen Version oder im nächsten Abrechnungszeitraum, oder sein Versionswechsel hat sich geändert. Es wurde deshalb nicht beendet.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         'Dieses Zusatzpaket ist nicht gekündigt (Buchung {subscriptionBundleId}).',
     SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE:
@@ -327,7 +329,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     CANCELLATION_LOCKS_THE_CYCLE:
         'Dieses Abonnement ist gekündigt, deshalb kann sein Abrechnungsrhythmus nicht mehr wechseln. Das Paket können Sie weiterhin wechseln, wenn Sie den aktuellen Rhythmus behalten.',
     ADD_ON_ENDS_WITH_CHANGE:
-        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
+        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen {creditNet} {currency} an.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket mit diesem Wechsel.',
     ADD_ON_ENDS_WITH_BOOKING:
@@ -693,6 +695,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Der zuletzt berechnete Zeitraum dieses Kontos läuft noch. Bis zu seinem Ende können Sie dasselbe oder ein höheres Paket abschließen, im gleichen oder einem längeren Abrechnungszeitraum. Ab dem {availableFrom} steht Ihnen wieder jedes Paket offen.',
     TENANT_RETURN_DUE_CHANGED:
         'Der fällige Betrag hat sich geändert, seit diese Seite ihn gezeigt hat. Bitte sehen Sie ihn sich noch einmal an, bevor Sie abonnieren.',
+    TENANT_RETURN_PLAN_CHANGE_MADE:
+        'Ein Paketwechsel, der vor dem Ende Ihres Abonnements fällig war, wurde gerade durchgeführt. Die Zeit von seinem Termin bis zu diesem Ende wird zu seinem Preis berechnet, den diese Seite noch nicht gezeigt hat. Bitte sehen Sie sich die Angaben noch einmal an, bevor Sie abonnieren.',
     // ── the operator's deletion of a tenant ──
     TENANT_DELETION_NO_END:
         'Für diesen Mandanten ist kein Ende seines Abonnements erfasst, also ist auch kein Löschtag angekündigt. Zuerst muss sein Abonnement enden; ein eingetretenes Ende wird innerhalb einer Viertelstunde erfasst.',

@@ -52,6 +52,11 @@ import {
     line as invoicedLine,
 } from './helpers/invoice-run.js';
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
+import {
+    NAMES_AS_WRITTEN,
+    namesUntilReplaced,
+    namesWhere,
+} from './helpers/features-of-the-code.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { version } from './helpers/version-offers.js';
 
@@ -83,6 +88,9 @@ const V2_FREE_DMS = standard('pv-2', 2, 49, 490, ['DMS']);
 const V2_WITH_ALL = standard('pv-2', 2, 99, 990, ['DMS', 'CALENDAR', 'AUDIT']);
 /** Version 2 of a yearly STANDARD at 490, which includes DMS (Example F). */
 const V2_YEARLY = standard('pv-2', 2, 52, 520, ['DMS']);
+/** Version 1 naming a feature by its old key, and version 2 by the new one, with X beside it: dearer by 3. */
+const V1_BEFORE = standard('pv-1', 1, 49, 490, ['OLD']);
+const V2_RENAMED_AND_MORE = standard('pv-2', 2, 52, 520, ['NEW', 'X']);
 /** Version 2 that takes EXPORT away: it waits for the end of the term. */
 const V2_TAKES_AWAY = { ...V2_WITH_DMS, features: ['DMS'] };
 
@@ -115,12 +123,15 @@ const DMS_YEARLY = { ...ADD_ONS.dms, yearlyNet: '180.00' };
  * `paidNet` is what its contract bills for the plan, where not its list price.
  * `subscribers` is the subscriber service the offer and the early switch state
  * the tax from; none without. `meanwhile(account)` is what the tenant does in
- * another tab while a switch is being decided (`decidedWhile`).
+ * another tab while a switch is being decided (`decidedWhile`). `bound` is
+ * version 1, and `names` what features go by today (`namesWhere`).
  */
 async function aTenant(
     t,
     {
+        bound = V1,
         offered = V2_WITH_DMS,
+        names = NAMES_AS_WRITTEN,
         addOns = [ADD_ONS.dms],
         subscription = {},
         periodStart = NOVEMBER,
@@ -138,7 +149,7 @@ async function aTenant(
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: periodStart.getTime() });
-    const versions = [V1, offered];
+    const versions = [bound, offered];
     const freezeOfJournal = {};
     const account = anAccount({
         subscription: {
@@ -188,6 +199,7 @@ async function aTenant(
         catalog: CATALOG,
         repository,
         boundVersionOf: (sub) => versions.find((row) => row.id === sub.planVersion?.id),
+        names,
     };
     const store = bookingStore(account, storeOptions);
     const entitlements = entitlementsOf(account, plans);
@@ -203,6 +215,8 @@ async function aTenant(
         addOnVersions,
         account.service,
         givenPlanCatalogSource(CATALOG),
+        null,
+        entitlements,
     );
     const transactions = transactionsOver(account);
     const endsAddOns = new CoveredAddOnEndService(transactions, store, account.notices);
@@ -222,6 +236,7 @@ async function aTenant(
         weighs,
         account.contracts,
         subscribers,
+        entitlements,
     );
     const decidedThrough = meanwhile ? decidedWhile(freeze, () => meanwhile(account)) : freeze;
     const switches = new VersionSwitchService(
@@ -263,7 +278,7 @@ async function aTenant(
         account,
         writes,
         offer: () => offers.offerFor('t1', new Date()),
-        take: (shown) => switches.take('t1', offered.id, new Date(), shown),
+        take: (shown, classShown) => switches.take('t1', offered.id, new Date(), shown, classShown),
         retirementTerms: async () =>
             retirements.termsFor('t1', await usage.findForTenant('t1'), new Date()),
         switchEarly: (shown) => retirements.switchNow('t1', offered.id, new Date(), shown),
@@ -330,6 +345,57 @@ async function assertUnchanged(account) {
     await account.charge(SWITCH);
     assert.deepEqual(credits(account), []);
 }
+
+// @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+describe('a newer version that renames a feature and brings another, dearer by 3.00', () => {
+    const RENAMED = { bound: V1_BEFORE, offered: V2_RENAMED_AND_MORE, addOns: [] };
+
+    test('is taken at once, for 1.50 of the fifteen days left', async (t) => {
+        const names = namesWhere({ NEW: 'OLD' });
+        const { account, offer, take } = await aTenant(t, { ...RENAMED, names });
+
+        const terms = await offer();
+        assert.deepEqual([terms.class, terms.dueNet], ['more-for-more', 1.5]);
+        assert.equal((await take()).immediate, true);
+
+        assert.equal(account.subscription.planVersion.id, 'pv-2');
+        await account.charge(SWITCH);
+        assert.deepEqual(account.entries(), [
+            ['2026-11-01', 'plan', 'activation', 49],
+            ['2026-11-16', 'plan', 'planChange', 1.5],
+        ]);
+    });
+
+    // @requirement SC-SUB-021 — A newer version is taken by naming it, the way its kind says
+    test('is refused where the page showed one that waits for the end of the term, and taken as what it is', async (t) => {
+        const names = namesUntilReplaced();
+        const { account, writes, offer, take } = await aTenant(t, { ...RENAMED, names });
+        const { class: shown } = await offer();
+        assert.equal(shown, 'takes-something-away', 'premise: the page announced the term’s end');
+        names.replace({ NEW: 'OLD' });
+
+        await assert.rejects(take([], shown), (error) => {
+            const { code, offer: standing } = error.getResponse();
+            assert.equal(code, 'VERSION_OFFER_CHANGED');
+            assert.deepEqual([standing.class, standing.dueNet], ['more-for-more', 1.5]);
+            return true;
+        });
+
+        await assertNothingWritten(account, writes);
+        assert.equal((await take([], 'more-for-more')).immediate, true);
+    });
+
+    test('takes the feature away where nothing was replaced, and waits for the end of the term', async (t) => {
+        const { offer } = await aTenant(t, RENAMED);
+
+        const terms = await offer();
+
+        assert.deepEqual(
+            [terms.class, terms.takesEffectAt],
+            ['takes-something-away', DECEMBER.toISOString()],
+        );
+    });
+});
 
 // @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('the offer of a newer version names the add-ons taking it ends, and what each credits', () => {
@@ -802,6 +868,29 @@ describe('switching to a retirement replacement early ends the add-ons it includ
             charges: [['credit', 'bundle', -7.5]],
             totalNet: -7.5,
         });
+    });
+
+    // The renewal is late: no row names December yet, and the early move opens
+    // no period, so nobody charges DMS for its days.
+    test('once its period is over, the switch ends DMS and credits nothing of days nobody charged', async (t) => {
+        const { retirementTerms, switchEarly, account } = await aTenant(t, {
+            retirement: true,
+            now: utc('2026-12-21'),
+        });
+        const before = account.entries();
+
+        const terms = await retirementTerms();
+        await switchEarly();
+
+        assert.deepEqual(addOnsIn(terms), {
+            ending: [['DMS', 'Standard', 0]],
+            overlapping: [],
+            creditCurrency: null,
+            dueNet: 0,
+            creditToAccountNet: 0,
+        });
+        assert.equal('openPeriods' in terms, false);
+        assert.deepEqual(account.entries(), before);
     });
 
     test('where the contract cannot be written, the retired version and DMS go back, and nothing is credited', async (t) => {

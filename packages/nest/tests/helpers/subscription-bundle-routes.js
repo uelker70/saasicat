@@ -2,6 +2,7 @@
 // the ports a test names, and the lock they book under.
 
 import { BookingLock, buildTenantSubscriptionBundlesController } from '../../dist/billing/index.js';
+import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 
 /** A transaction runner for a store with no connections: the work runs at once, on a context of its own. */
 const AT_ONCE = { run: (work) => work({}) };
@@ -9,8 +10,8 @@ const AT_ONCE = { run: (work) => work({}) };
 /** A booking store that holds no booking. */
 const NO_BOOKINGS = { listActiveBySubscription: async () => [] };
 
-/** Entitlements nobody caches: there is nothing to drop. */
-export const NOTHING_CACHED = { invalidateTenant() {} };
+/** Entitlements nobody caches, so there is nothing to drop, over code that replaced no feature. */
+export const NOTHING_CACHED = { invalidateTenant() {}, ...NAMES_AS_WRITTEN };
 
 /**
  * The lock over the subscription the routes read (`ports.subscriptionUsage`),

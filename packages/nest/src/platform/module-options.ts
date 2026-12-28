@@ -479,7 +479,8 @@ export const DB_CATALOG_MEMBERS = ['path', 'env'] as const;
  *
  * The same file the quickstart path loads, read by the platform. A `plans:` or
  * `features:` block in it is not read on this path — the sink is their source —
- * so a file kept as the seed for `saasicat catalog import` still loads.
+ * so a file that still carries one, as the source of a catalogue import
+ * (`PlanCatalogImporterModule`), still loads.
  */
 export type DbCatalogOptions = Pick<LoadPlanCatalogOptions, (typeof DB_CATALOG_MEMBERS)[number]>;
 
@@ -627,7 +628,12 @@ export interface SaaSiCatModuleOptions {
     app?: DiscoveryAppInfo;
     /**
      * Optional — snapshot path for the DiscoveryScanner. Default:
-     * `var/discovery-snapshot.json`. `null` to disable.
+     * `var/discovery-snapshot.json`. `null` to disable. The application writes
+     * it when it starts with HTTP, and so do the headless scan and `<app>
+     * discovery scan`; any other start without HTTP leaves the file as it is.
+     * Where a start with HTTP holds only part of the modules, set `null` there,
+     * or it replaces the application's file with its part;
+     * `catalog.autoSyncDiscoveryAtBoot: false` keeps the catalogue from it.
      */
     discoverySnapshotPath?: string | null;
     /**

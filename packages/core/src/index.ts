@@ -31,7 +31,7 @@ export * from './discovery.types.js';
 export * from './entitlement-snapshot.types.js';
 export * from './feature-ui-registry.types.js';
 export { readQuotaRecord, readQuotaValue } from './quota-value.js';
-export { classifyBundleVersionDiff, classifyPlanDiff } from './version-diff.js';
+export { classifyBundleVersionDiff, classifyPlanDiff, compareFeatures } from './version-diff.js';
 export {
     classifyVersionOffer,
     type VersionOffer,
@@ -48,6 +48,8 @@ export type {
     BundleVersionFields,
     ChangeDirection,
     DiffResult,
+    FeatureComparison,
+    FeatureRename,
     PlanVersionFields,
 } from './version-diff.js';
 export * from './onboarding.types.js';
@@ -149,8 +151,10 @@ export * from './decimal-string.js';
 export * from './promo-code-refusals.js';
 export * from './subscription-refusals.js';
 export { refusalBodyIn, type RefusalBody } from './refusal.js';
+export * from './feature-names.js';
 export * from './feature-requires.js';
 export * from './add-ons-a-change-ends.js';
+export * from './open-periods.js';
 export * from './upsell.types.js';
 export * from './payment-gateway.types.js';
 export * from './registration.types.js';

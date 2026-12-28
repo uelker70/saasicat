@@ -422,7 +422,7 @@ describe('a confirmation first invoiced for the booking’s next period states t
 
     // The booking is paid to 1 December, and the plan moved to the 16th since: its
     // next period is the short one to 16 December, over before the rate is cut.
-    // @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+    // @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
     for (const [recorded, billingAnchorDay] of [
         ['recorded', 16],
         ['read from its window', null],

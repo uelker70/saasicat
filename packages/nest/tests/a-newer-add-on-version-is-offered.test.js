@@ -87,6 +87,17 @@ describe('an offer beside a booking', () => {
         assert.equal(offer.takesEffectAt, PERIOD_END);
     });
 
+    // The renewal job of the application has not come yet.
+    test('that takes something away, asked for once the period is over, waits for the end of the one that runs', async () => {
+        const takesEffectAt = async (now) =>
+            (await offerOf(offering({ versions: [BOOKED, TAKES_AWAY] }), 't1', new Date(now)))
+                .takesEffectAt;
+
+        assert.equal(await takesEffectAt('2026-10-31T23:59:59.999Z'), PERIOD_END);
+        assert.equal(await takesEffectAt(PERIOD_END), '2026-12-01T00:00:00.000Z');
+        assert.equal(await takesEffectAt('2026-11-10T09:00:00.000Z'), '2026-12-01T00:00:00.000Z');
+    });
+
     // @requirement SC-UI-028 — Every day a tenant is shown is the installation's day, named by the server
     test('names the days around when it takes effect, in the installation’s zone', async () => {
         const takesAway = { versions: [BOOKED, TAKES_AWAY] };

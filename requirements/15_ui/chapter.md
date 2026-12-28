@@ -491,6 +491,10 @@ _Tested by:_
 - `packages/ui-vue/tests/component/a-pricing-field-is-saved-when-it-is-left.test.ts`
     - versions that cannot be read are said to be that, not to be missing
     - versions of one plan that cannot be read leave the other to be worked on
+- `packages/ui-vue/tests/component/a-rename-needs-no-confirmation.test.ts`
+    - features that the code says replace each other in a circle
+        - are named on the plan’s page, which compares the keys as written
+        - are named on the add-ons page, which asks to confirm
 - `packages/ui-vue/tests/component/an-add-on-refused-says-why.test.ts`
     - a finding of the check
         - of a save that went through stands below the editor, with names for the keys
@@ -1203,6 +1207,8 @@ _Tested by:_
 - `packages/ui-vue/tests/e2e/german-texts-fit.spec.ts`
     - the form of a promo code keeps its controls inside the dialog
     - the tiles of ${caseId} hold their labels
+    - the line of ${caseId} holds both keys, in ${locale}
+    - a reason of any length leaves the other columns in sight from 1440 on, in ${locale}
     - the rows of ${caseId} keep their parts apart, in ${locale}
     - ${caseId} stays inside the window, in ${locale}
     - words without a break stay in their row of ${caseId}
@@ -1210,6 +1216,8 @@ _Tested by:_
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`
     - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
     - a card offers every action that can be taken, each as large as a finger
+- `packages/ui-vue/tests/e2e/plan-versions.spec.ts`
+    - nothing leaves its cell or breaks apart, from 320 to 1920 (${locale})
 - `packages/ui-vue/tests/flex-direction-override.test.js`
     - a rule that changes flex-direction states its own main-axis alignment
         - the sweep found the stylesheets
@@ -1253,10 +1261,12 @@ _Tested by:_
         - trailing slash in apiPrefix is normalized (no //billing)
         - plan preview, bundles and cancel all go under the same prefix
     - the version offer is read under the same prefix and answered as the offer itself
+    - an add-on is cancelled naming the day the page showed, and none where it showed none
     - an offer is taken by posting the version shown, and the usage reloaded after
     - switchToReplacement posts the version shown to /billing/retirement/switch, then reloads
     - taking an offer or switching early sends the add-ons the page said end, also where it said
       none
+    - taking an offer sends the kind of offer the page showed
     - switchBundleToReplacement posts the version shown to the booking’s switch, then reloads
     - acceptBundleVersionOffer posts the version shown to the booking’s offer, then reloads
     - useTenantBillingCatalog URL construction
@@ -2471,6 +2481,7 @@ _Tested by:_
         - one that carries no moment it was captured at names none, and the read goes on
     - the days of a change and of a cancellation
         - a plan change’s preview names the days of when it would take effect
+        - what is still charged for the time before a change names the days it covers
         - a scheduled change names the days of when it lands
         - a cancellation declared names the days of when it was declared and when it lands
         - and a repeat names the days of the date it already had
@@ -3435,6 +3446,7 @@ _Tested by:_
         - speaks of a version before only where there is one
         - says how long the version before is sold: one %s
         - asks for a word on a price of zero only where a price is zero
+        - names the price the refusal names, where the draft was made dearer meanwhile
         - lists what a refused version takes away in the words of the reader
     - the review of a version
         - stores what was reviewed before it publishes

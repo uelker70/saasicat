@@ -318,7 +318,7 @@ describe('where the platform keeps the account, the run of its scheduled changes
             .materializeDuePlanChanges(ON_THE_DAY);
 
         assert.deepEqual(
-            asked.mock.calls.map((call) => call.arguments),
+            asked.mock.calls.map(({ arguments: [tenantId, movesAt] }) => [tenantId, movesAt]),
             [['t1', DECEMBER]],
         );
         await moduleRef.close();

@@ -13,6 +13,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { Logger } from '@nestjs/common';
+
 import { initialPeriodWindow } from '../dist/billing/index.js';
 import {
     HOUR,
@@ -24,6 +26,7 @@ import {
     bookedInAllAt,
     cancelledInPart,
     endedAtOnce,
+    leftWhileTheJobStoodStill,
     renewedByTheMonth,
     withdrawnAndTold,
 } from './helpers/a-return-over-its-account.js';
@@ -40,7 +43,15 @@ import {
 import { invoiceAt, line, planReductionLine } from './helpers/charge-journal.js';
 import { anInvoicedSubscriber } from './helpers/invoice-run.js';
 import { anOfferFor, concludedFor } from './helpers/offer-for-a-tenant-that-ended.js';
-import { SUBSCRIPTION, TENANT, contractsOf, endsOf } from './helpers/subscription-return.js';
+import {
+    STANDARD_MONTHLY,
+    SUBSCRIPTION,
+    TENANT,
+    contractsOf,
+    endsOf,
+    requestOf,
+    routeOf,
+} from './helpers/subscription-return.js';
 
 const BERLIN = 'Europe/Berlin';
 const ENDED_ON_THE_5TH = new Date('2026-10-05T08:00:00.000Z');
@@ -63,17 +74,22 @@ const PLANS = fakePlanRepo({
 });
 
 /**
- * The tenant of `world` ended on the 5th, or never charged and in its trial
- * with `inTrial`, the clock at `at`, and an open offer of `offered`; `meanwhile` is what
- * happens before it ends.
+ * The tenant of `world` ended on the 5th or as `ends` says, the clock at `at`,
+ * and an open offer of `offered`; `meanwhile` is what happens before it ends.
  */
 async function anOfferRead(
     t,
-    { world = {}, meanwhile = null, at = ON_THE_15TH, offered = {} } = {},
+    {
+        world = {},
+        meanwhile = null,
+        ends = (charged) => endedAtOnce(charged, ENDED_ON_THE_5TH),
+        at = ON_THE_15TH,
+        offered = {},
+    } = {},
 ) {
     const charged = await aChargedTenant(world);
     await meanwhile?.(charged);
-    await endedAtOnce(charged, ENDED_ON_THE_5TH);
+    await ends(charged);
     t.mock.timers.enable({ apis: ['Date'], now: at.getTime() });
     const { tenant } = charged;
     const { offers, offer, statusOf } = await anOfferFor(tenant, {
@@ -137,7 +153,7 @@ const bookedFrom = ({ charged }, from) =>
 
 const cycleOf = (offer) => (offer.billingCycle === 'yearly' ? 'YEARLY' : 'MONTHLY');
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 describe('an offer read by a tenant that ended inside a period charged', () => {
     for (const [what, options, due, rest] of [
         ['the same plan: 59 less the 17 days left of 49', {}, 32.13, 26.87],
@@ -241,6 +257,71 @@ describe('an offer read by a tenant that ended inside a period charged', () => {
     });
 });
 
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
+describe('an offer read by a tenant whose last month no renewal opened', () => {
+    const CANCELLED = new Date('2026-10-10T08:00:00.000Z');
+    const BOTH_MONTHS = [
+        [OCT_1, 49],
+        [NOV_1, 49],
+    ];
+    const AFTER_NOVEMBER = {
+        ends: new Date('2026-11-30T23:00:00.000Z'),
+        back: new Date('2026-12-05T08:00:00.000Z'),
+    };
+    const DURING_NOVEMBER = {
+        ends: new Date('2026-11-20T08:00:00.000Z'),
+        back: new Date('2026-11-22T08:00:00.000Z'),
+    };
+
+    for (const [what, { ends, back }, offered, due] of [
+        ['back after it', AFTER_NOVEMBER, {}, 59],
+        ['back after it, by the year', AFTER_NOVEMBER, { billingCycle: 'yearly' }, 590],
+        // 9 of 30 days of the 49 are left from 22 November.
+        ['back while it runs', DURING_NOVEMBER, {}, 44.3],
+    ]) {
+        for (const [on, conclude] of [
+            ['a transaction of its own', (offer) => offer.conclude()],
+            [
+                'one the application has open',
+                (offer) => offer.tenant.transactions.run((tx) => offer.conclude({ tx })),
+            ],
+        ]) {
+            // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+            test(`${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is charged`, async (t) => {
+                const errors = t.mock.method(Logger.prototype, 'error', () => {}).mock;
+                const offer = await anOfferRead(t, {
+                    ends: (world) =>
+                        leftWhileTheJobStoodStill(world, { declared: CANCELLED, ends }),
+                    at: back,
+                    offered,
+                });
+
+                const { dueNet, openPeriods } = await offer.read();
+                const itsOwnPage = await routeOf(offer.tenant).preview(
+                    requestOf(),
+                    STANDARD_MONTHLY,
+                );
+                const invoiced = await conclude(offer);
+
+                assert.deepEqual([dueNet, invoiced], [due, due]);
+                assert.deepEqual(
+                    [openPeriods.net, openPeriods.fromDays.from, openPeriods.untilDays.until],
+                    [49, '2026-11-01', '2026-11-30'],
+                );
+                assert.deepEqual(openPeriods, itsOwnPage.openPeriods, 'as a return names it');
+                assert.deepEqual(
+                    offer.charged.ledger.rows
+                        .filter(({ periodStart }) => periodStart < back)
+                        .map(({ periodStart, amountNet }) => [periodStart, amountNet]),
+                    BOTH_MONTHS,
+                );
+                assert.equal(errors.callCount(), 0);
+            });
+        }
+    }
+});
+
 // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
 describe('the gross of an offer read inside a period charged', () => {
     /** The offer read by a subscriber whose tax the test adapter decides, at 19 %. */
@@ -295,7 +376,7 @@ describe('the gross of an offer read inside a period charged', () => {
     });
 });
 
-// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
 test('a first conclusion, with no period charged before it, is due as the offer says', async (t) => {
     const offer = await anOfferRead(t, { world: { charged: false, lines: [STANDARD_AT_49()] } });
     offer.tenant.charges.chargedPeriodAt = async () => null;
@@ -304,6 +385,14 @@ test('a first conclusion, with no period charged before it, is due as the offer 
     const read = await offer.read();
 
     assert.deepEqual([read.dueNet, read.proration], [59, null]);
+});
+
+// @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
+test('an offer names nothing of the time before where all of it is charged', async (t) => {
+    for (const options of [{}, { at: IN_NOVEMBER }]) {
+        assert.equal((await (await anOfferRead(t, options)).read()).openPeriods, null);
+        t.mock.timers.reset();
+    }
 });
 
 // @requirement SC-PRIC-123 — A discount ends with the agreement it was made in

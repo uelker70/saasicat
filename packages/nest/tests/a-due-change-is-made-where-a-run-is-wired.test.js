@@ -259,3 +259,27 @@ describe('the account reached through the platform module', () => {
         assert.deepEqual(await chargedPeriods(t, {}), [DUE]);
     });
 });
+
+// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+test('started through the platform module, a cancellation on the day a period ended asks the account for the next', async (t) => {
+    const endedAtFive = new Date('2026-12-10T05:00:00.000Z');
+    t.mock.timers.enable({ apis: ['Date'], now: THE_TENTH.getTime() });
+    const { provided } = await started(t, NAMES_NONE, {
+        subscription: usageRecord({
+            id: 'sub-t1',
+            plan: 'BUSINESS',
+            currentPeriodStart: new Date('2026-11-10T05:00:00.000Z'),
+            currentPeriodEnd: endedAtFive,
+        }),
+    });
+    const asked = t.mock.method(provided(SubscriberChargeService), 'holdsAPeriodFrom', async () => {
+        throw new Error('far enough');
+    });
+
+    await assert.rejects(
+        provided(SubscriptionCancellationService).declare('t1', {}, null, THE_TENTH),
+        /far enough/,
+    );
+
+    assert.deepEqual(asked.mock.calls[0].arguments, ['t1', endedAtFive]);
+});

@@ -21,6 +21,7 @@ import {
     computeNextPeriod,
 } from '../../dist/billing/index.js';
 import { FakeSubscriptionContractRepository } from '../../dist/testing/index.js';
+import { openingPeriodsOf } from './opening-a-bookings-period.js';
 
 export const PARTIES = {
     subscriberId: 'subscriber-1',
@@ -63,9 +64,21 @@ export class ChargesWrittenAtTheirRun extends SubscriberChargeService {
         return writingAt.run(now, () => super.recordChargesBeforeErasing(tenantId, now));
     }
 
-    recordChargesBefore(tenantId, movesAt) {
+    recordChargesBefore(tenantId, movesAt, onMoved) {
         const now = new Date(movesAt.getTime() - 1);
-        return writingAt.run(now, () => super.recordChargesBefore(tenantId, movesAt));
+        return writingAt.run(now, () => super.recordChargesBefore(tenantId, movesAt, onMoved));
+    }
+
+    recordChargesOfAddOnsBefore(tenantId, ids, endsAt, onMoved) {
+        const now = new Date(endsAt.getTime() - 1);
+        return writingAt.run(now, () =>
+            super.recordChargesOfAddOnsBefore(tenantId, ids, endsAt, onMoved),
+        );
+    }
+
+    recordChargesBeforeOn(tenantId, movesAt, tx) {
+        const now = new Date(movesAt.getTime() - 1);
+        return writingAt.run(now, () => super.recordChargesBeforeOn(tenantId, movesAt, tx));
     }
 
     recordDueChargesOn(tenantId, now, tx) {
@@ -289,7 +302,7 @@ export function anAccount({
     const subscription = {
         id: 'sub-1',
         plan: 'STANDARD',
-        planVersion: { id: 'pv-standard', planId: 'STANDARD' },
+        planVersion: { id: 'pv-standard', planId: 'STANDARD', features: [] },
         billingCycle: 'MONTHLY',
         status: 'ACTIVE',
         isPilot: false,
@@ -317,7 +330,8 @@ export function anAccount({
         findByTenantId: async () => (deleted ? null : subscriber),
         findById: async (id) => (subscriber?.id === id ? subscriber : null),
     };
-    const subscriptions = { findForTenant: async () => (deleted ? null : subscription) };
+    // Read as a store answers them: a row changed later is another read.
+    const subscriptions = { findForTenant: async () => (deleted ? null : { ...subscription }) };
     // The notice store, as a change that ends a booking records into it.
     const notices = {
         listForSubscription: async () => told,
@@ -333,7 +347,10 @@ export function anAccount({
             contracts,
             subscribers,
             subscriptions,
-            { listBySubscription: async () => bookings },
+            {
+                listBySubscription: async () => bookings.map((booking) => ({ ...booking })),
+                ...openingPeriodsOf((id) => bookings.find((one) => one.id === id)),
+            },
             freeze,
             notices,
             { list: async () => withdrawals },
@@ -394,8 +411,12 @@ export function anAccount({
             const plan = given.lineItems.find(
                 (item) => item.kind === 'plan' && item.sourceVersionId,
             );
-            if (binds && plan) {
-                subscription.planVersion = { id: plan.sourceVersionId, planId: plan.sourceKey };
+            if (binds && plan && plan.sourceVersionId !== subscription.planVersion?.id) {
+                subscription.planVersion = {
+                    id: plan.sourceVersionId,
+                    planId: plan.sourceKey,
+                    features: plan.featuresSnapshot,
+                };
             }
             return contracts.create(contractData(given));
         },

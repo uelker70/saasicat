@@ -35,8 +35,8 @@ import { TERMS_PDF, aTermsArchive } from './helpers/terms.js';
 // and has a file of its own below together with `invoicing`, which needs it, so
 // that a block the chain dropped shows up as missing rather than never being
 // compared. `plans` is here on purpose: it
-// is what a database-path file keeps as the seed for `saasicat catalog
-// import`, and it must not become the catalogue.
+// is what a database-path file keeps as the source of a catalogue import, and
+// it must not become the catalogue.
 const LINES = [
     'schemaVersion: 1',
     'app: { name: FromFile, version: 1.2.3 }',

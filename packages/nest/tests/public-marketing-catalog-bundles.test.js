@@ -6,6 +6,7 @@ import {
     buildPublicMarketingCatalogController,
 } from '../dist/catalog/index.js';
 import { FakeBundleRepository, FakePlanRepository } from '../dist/testing/index.js';
+import { catalogueWhere, discoveryWhere } from './helpers/features-of-the-code.js';
 
 // PublicMarketingCatalogService — bundles path (P11.7.3 + P11.7.4).
 // The service returns one `PublicMarketingBundle` entry per live
@@ -1044,4 +1045,114 @@ describe('PublicMarketingCatalogService — priceTag (#47) + featureLabels (#48)
         const cat = await service.getCatalog('de', 'EUR', 19);
         assert.deepEqual(cat.bundles[0].featureLabels, {});
     });
+});
+
+// @requirement SC-MKT-040 — The public catalogue names a feature as it is granted today
+describe('what the marketing catalogue calls a feature that was replaced', () => {
+    /** The catalogue where NEW replaces OLD, unless `replacing` says otherwise. */
+    const catalogueOf = ({
+        needs = {},
+        planned = [],
+        replacing = { NEW: 'OLD' },
+        planCatalogs = null,
+    }) =>
+        new PublicMarketingCatalogService(
+            planRepo,
+            marketingRepo,
+            NOOP_PROMOTION_REPO,
+            {
+                ...catalogueWhere(needs, planned),
+                listFeatures: async () => [
+                    ...(await catalogueWhere(needs, planned).listFeatures()),
+                    { featureKey: 'NEWLY', label: 'The new one' },
+                ],
+            },
+            bundleRepo,
+            null,
+            null,
+            replacing && discoveryWhere(replacing),
+            planCatalogs,
+        ).getCatalog('de', 'EUR', 19);
+
+    async function sellPlan(features) {
+        await planRepo.create({ planKey: 'BASIC', label: 'Basic' });
+        planRepo.seedVersion({
+            id: 'pv-basic',
+            planId: 'BASIC',
+            version: 1,
+            publishedAt: '2026-01-01T00:00:00Z',
+            supersededAt: null,
+            validFrom: '2026-01-01',
+            validUntil: null,
+            features,
+            quotas: {},
+            monthlyNet: '49.00',
+            yearlyNet: '490.00',
+            marketed: true,
+        });
+        marketingRepo.set({ targetType: 'PLAN', targetVersionId: 'pv-basic', locale: 'de' });
+    }
+
+    test('a plan and its row of the comparison carry the new name and its label', async () => {
+        await sellPlan(['OLD']);
+        const { plans, comparison } = await catalogueOf({ replacing: { NEWLY: 'OLD' } });
+        assert.deepEqual(plans[0].features, ['NEWLY']);
+        assert.deepEqual(comparison.features, [{ key: 'NEWLY', label: 'The new one' }]);
+    });
+
+    for (const [what, features, names, setup = {}] of [
+        ['holding both names shows the new one once', ['OLD', 'NEW'], ['NEW']],
+        [
+            'holding one that was split shows both parts',
+            ['OLD'],
+            ['A', 'B'],
+            { replacing: { A: 'OLD', B: 'OLD' } },
+        ],
+        [
+            'keeps the old name while the new one has no code',
+            ['OLD'],
+            ['OLD'],
+            { planned: ['NEW'] },
+        ],
+        [
+            'keeps its names where nothing says what was replaced',
+            ['OLD'],
+            ['OLD'],
+            { replacing: null },
+        ],
+        [
+            'keeps its names while the plan catalogue cannot be read',
+            ['OLD'],
+            ['OLD'],
+            {
+                planCatalogs: {
+                    current: async () => {
+                        throw new Error('the database does not answer');
+                    },
+                },
+            },
+        ],
+    ]) {
+        test(`a plan ${what}`, async () => {
+            await sellPlan(features);
+            assert.deepEqual((await catalogueOf(setup)).plans[0].features, names);
+        });
+    }
+
+    for (const [what, features, requiresFeatures, needs] of [
+        [
+            'that holds what it needs under the old name needs nothing',
+            ['OLD', 'SIGN'],
+            [],
+            { SIGN: ['NEW'] },
+        ],
+        ['under the old name needs what the new feature needs', ['OLD'], ['X'], { NEW: ['X'] }],
+    ]) {
+        test(`an add-on ${what}`, async () => {
+            await createLiveBundle({ bundleKey: 'ADD_ON', features });
+            const [bundle] = (await catalogueOf({ needs })).bundles;
+            assert.deepEqual(bundle.requiresFeatures, requiresFeatures);
+            assert.equal(bundle.features[0], 'NEW');
+        });
+    }
 });

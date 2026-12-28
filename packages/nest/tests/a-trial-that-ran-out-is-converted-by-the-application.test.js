@@ -27,7 +27,7 @@ import {
     trialOn,
 } from './helpers/a-trial-to-convert.js';
 import { discountLine, line, utc } from './helpers/charge-journal.js';
-import { ADD_ONS, LATER_VERSIONS, addOn } from './helpers/covered-add-ons.js';
+import { ADD_ONS, LATER_VERSIONS, RENAMING, addOn } from './helpers/covered-add-ons.js';
 
 const { basic, standard, business, monthly } = PLANS;
 const { calendar, dms } = ADD_ONS;
@@ -1322,6 +1322,25 @@ describe('an add-on the plan paid for includes whole', () => {
         assert.deepEqual(charged(), [['BUSINESS', '2026-11-16', '2026-12-16', 89]]);
         // Nothing was paid for it, so nothing is recorded to give back.
         assert.deepEqual(account.told, []);
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('ends where the plan names its feature by the key it had before, and is charged where nothing was replaced', async (t) => {
+        const world = {
+            subscription: trialOn(standard, scheduled(business)),
+            bookings: [booked(RENAMING.new)],
+        };
+
+        const renamed = await converted(t, { ...world, replacing: { NEW: 'DMS' } });
+
+        assert.deepEqual(renamed.answer.addOnsEnded, [
+            { subscriptionBundleId: 'booking-bv-new', bundleName: 'DMS', coveredBy: 'Business' },
+        ]);
+        assert.deepEqual(nets(renamed.charged()), [89]);
+        t.mock.timers.reset();
+        const apart = await converted(t, world);
+        assert.deepEqual(apart.answer.addOnsEnded, []);
+        assert.deepEqual(nets(apart.charged()), [15, 89]);
     });
 
     test('its line leaves a contract that stays for the plan', async (t) => {

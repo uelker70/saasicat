@@ -6,10 +6,15 @@
 // @requirement SC-MKT-001 — A pricing page reads the published catalogue rather than computing prices
 // @requirement SC-MKT-012 — The public catalogue answers even when something behind it is unavailable
 
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PublicCatalogController, givenPlanCatalogSource } from '../dist/billing/index.js';
 import { FakeBundleRepository } from '../dist/testing/index.js';
+import {
+    catalogueWhere,
+    discoveryWhere,
+    planCatalogWhere,
+} from './helpers/features-of-the-code.js';
 import { publishingCatalogue } from './helpers/publishing-catalogue.js';
 
 const CATALOG = {
@@ -273,4 +278,96 @@ test('listBundles without a CatalogEntry repo: requiresFeatures stays empty (gra
 
     const bundles = await ctrl.listBundles();
     assert.deepEqual(bundles[0].requiresFeatures, []);
+});
+
+// @requirement SC-MKT-040 — The public catalogue names a feature as it is granted today
+describe('what /billing/plans and /billing/bundles call a feature that was replaced', () => {
+    /** The two routes, where NEW replaces OLD unless `discovery` says otherwise. */
+    function routes({
+        planned = [],
+        plans = [],
+        needs = {},
+        bundleRepo = null,
+        discovery = discoveryWhere({ NEW: 'OLD' }),
+        planCatalogs = givenPlanCatalogSource(planCatalogWhere(planned, plans)),
+    }) {
+        return new PublicCatalogController(
+            planCatalogs,
+            REGISTRY,
+            null,
+            bundleRepo,
+            catalogueWhere(needs, planned),
+            null,
+            null,
+            discovery,
+        );
+    }
+
+    /** The add-on holding `features`, as `/billing/bundles` lists it. */
+    async function listed(features, setup) {
+        const bundleRepo = new FakeBundleRepository();
+        await createLiveBundle(bundleRepo, { bundleKey: 'ADD_ON', features });
+        const [bundle] = await routes({ ...setup, bundleRepo }).listBundles();
+        return { features: bundle.features, requiresFeatures: bundle.requiresFeatures };
+    }
+
+    test('a plan names it by the new name, and keeps one planned only', async () => {
+        const [plan] = await routes({
+            planned: ['P'],
+            plans: [{ id: 'STARTER', features: ['OLD', 'P'], quotas: {} }],
+        }).listPlans();
+        assert.deepEqual(plan.features, ['NEW', 'P']);
+    });
+
+    test('a plan keeps the old name while the new feature is planned only', async () => {
+        const [plan] = await routes({
+            planned: ['NEW'],
+            plans: [{ id: 'STARTER', features: ['OLD'], quotas: {} }],
+        }).listPlans();
+        assert.deepEqual(plan.features, ['OLD']);
+    });
+
+    test('an add-on names it by the new name and needs what the new feature needs', async () => {
+        assert.deepEqual(await listed(['OLD'], { needs: { NEW: ['X'], OLD: ['Y'] } }), {
+            features: ['NEW'],
+            requiresFeatures: ['X'],
+        });
+    });
+
+    test('an add-on that holds what it needs under the old name needs nothing more', async () => {
+        assert.deepEqual(await listed(['OLD', 'SIGN'], { needs: { SIGN: ['NEW'] } }), {
+            features: ['NEW', 'SIGN'],
+            requiresFeatures: [],
+        });
+    });
+
+    test('an add-on that names one planned only still needs it', async () => {
+        const needs = { SIGN: ['P'] };
+        assert.deepEqual(await listed(['P', 'SIGN'], { needs, planned: ['P'] }), {
+            features: ['P', 'SIGN'],
+            requiresFeatures: ['P'],
+        });
+    });
+
+    for (const [what, unread] of [
+        ['nothing says what was replaced', { discovery: null }],
+        [
+            'the plan catalogue cannot be read',
+            {
+                planCatalogs: {
+                    origin: 'database',
+                    current: async () => {
+                        throw new Error('the database does not answer');
+                    },
+                },
+            },
+        ],
+    ]) {
+        test(`${what}: an add-on is listed by the names its version holds`, async () => {
+            assert.deepEqual(await listed(['OLD'], { needs: { OLD: ['Y'] }, ...unread }), {
+                features: ['OLD'],
+                requiresFeatures: ['Y'],
+            });
+        });
+    }
 });

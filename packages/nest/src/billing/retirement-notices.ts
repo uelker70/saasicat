@@ -5,8 +5,11 @@
 // from a notice that reached somebody (`SC-SUB-038`): one recorded and not yet
 // delivered sets no date, moves nothing and charges nothing differently.
 
+import { isDeepStrictEqual } from 'node:util';
+
 import {
     calendarMonthsAfterInZone,
+    classifyBundleVersionDiff,
     type BundleVersionRetiredNotice,
     type SubscriptionNoticeKind,
     type SubscriptionNoticeRecord,
@@ -15,6 +18,7 @@ import {
     type VersionRetiredNotice,
 } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import type { RetiredBundleVersion, RetiredPlanVersion } from './charges/charge-derivation.js';
 import { RETIREMENT_REPEAT_MONTHS, leavesTheVersionBy } from './retirement-reach.js';
@@ -24,6 +28,39 @@ const BUNDLE_KIND = 'bundle-version-retired';
 
 /** The audit log's key for a move that was due and could not be made, with why. */
 export const RETIREMENT_MOVE_FAILED = 'PLAN_VERSION_RETIREMENT_MOVE_FAILED';
+
+/**
+ * `notice` as it is handed out: the features of both versions by the names
+ * they go by today, and the changes between them (`SC-BUN-102`). A feature
+ * replaced since the notice was recorded is one the subscriber keeps, so
+ * neither a page nor a reminder says it is lost. Where no name changed, the
+ * notice says word for word what it was recorded with; the record keeps that
+ * either way.
+ */
+export function noticeByTodaysNames<
+    N extends Pick<
+        VersionRetiredNotice | BundleVersionRetiredNotice,
+        'retired' | 'replacement' | 'changes'
+    >,
+>(standingNames: StandingNames, notice: N): N {
+    const retired = standingNames(notice.retired.features);
+    const replacement = standingNames(notice.replacement.features);
+    if (
+        isDeepStrictEqual(retired, notice.retired.features) &&
+        isDeepStrictEqual(replacement, notice.replacement.features)
+    ) {
+        return notice;
+    }
+    return {
+        ...notice,
+        retired: { ...notice.retired, features: retired },
+        replacement: { ...notice.replacement, features: replacement },
+        changes: classifyBundleVersionDiff(
+            { ...notice.retired, features: retired },
+            { ...notice.replacement, features: replacement },
+        ).changes,
+    };
+}
 
 /** A retirement notice on record, and whether it reached the subscriber. */
 export interface RetirementNoticeOnRecord {

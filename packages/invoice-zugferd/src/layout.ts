@@ -32,6 +32,8 @@ import {
     letterhead,
     titleBaseline,
     writeFacts,
+    writeFollowingHeading,
+    writeTitle,
     writeUnderTitle,
     type Fonts,
     type UnderTitle,
@@ -58,8 +60,9 @@ export function layOut(pdf: PDFDocument, invoice: SubscriptionInvoiceRecord, fon
     };
 
     const foot = footOf(pen, invoice.footer, testNoticeOf(invoice));
+    const heading = `${bilingual(titleOf(invoice))} ${invoice.number}`;
     let page = newPage();
-    let y = firstPage(page, pen, invoice);
+    let y = firstPage(page, pen, invoice, heading);
     y = tableHeader(page, pen, invoice, y);
     for (const entry of invoice.lines) {
         const description = pen.wrap(entry.title, DESCRIPTION_WIDTH, 9);
@@ -70,7 +73,7 @@ export function layOut(pdf: PDFDocument, invoice: SubscriptionInvoiceRecord, fon
         const height = description.length * 11 + reference.length * REFERENCE_LEADING + 4;
         if (y - height < foot.top + 10 * MM) {
             page = newPage();
-            y = followingPage(page, pen, invoice);
+            y = writeFollowingHeading(page, pen, heading);
             y = tableHeader(page, pen, invoice, y);
         }
         pen.write(page, String(entry.position), COLUMNS.position, y, 9);
@@ -102,7 +105,7 @@ export function layOut(pdf: PDFDocument, invoice: SubscriptionInvoiceRecord, fon
     const closing = closingLines(pen, invoice);
     if (y - closing.height < foot.top + 5 * MM) {
         page = newPage();
-        y = followingPage(page, pen, invoice);
+        y = writeFollowingHeading(page, pen, heading);
     }
     closing.draw(page, y);
 
@@ -111,14 +114,16 @@ export function layOut(pdf: PDFDocument, invoice: SubscriptionInvoiceRecord, fon
 }
 
 /** The letterhead, the address field, the facts and the title; answers where the table begins. */
-function firstPage(page: PDFPage, pen: Pen, invoice: SubscriptionInvoiceRecord): number {
+function firstPage(
+    page: PDFPage,
+    pen: Pen,
+    invoice: SubscriptionInvoiceRecord,
+    heading: string,
+): number {
     const head = letterhead(page, pen, invoice.issuer, invoice.subscriber);
     const lastFact = writeFacts(page, pen, factsOf(invoice), head.side);
 
-    const title = titleBaseline(head, lastFact);
-    pen.write(page, `${bilingual(titleOf(invoice))} ${invoice.number}`, LEFT, title, 15, {
-        bold: true,
-    });
+    const title = writeTitle(page, pen, heading, titleBaseline(head, lastFact));
     // Under the title: what a test invoice is not, and which invoice a
     // correction corrects and why, in German and then English.
     const paragraphs: UnderTitle[] = [];
@@ -152,15 +157,6 @@ function factsOf(invoice: SubscriptionInvoiceRecord): Array<[Label, string]> {
     }
     if (!isCancellation(invoice)) facts.push([LABELS.dueDate, pageDay(invoice.dueDate)]);
     return facts;
-}
-
-/** A page the table runs on to: the invoice named at its head. */
-function followingPage(page: PDFPage, pen: Pen, invoice: SubscriptionInvoiceRecord): number {
-    const y = PAGE.height - 20 * MM;
-    pen.write(page, `${bilingual(titleOf(invoice))} ${invoice.number}`, LEFT, y, 10, {
-        bold: true,
-    });
-    return y - 12 * MM;
 }
 
 function tableHeader(

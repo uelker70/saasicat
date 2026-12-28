@@ -45,6 +45,7 @@ import { anAccount, utc } from './helpers/charge-journal.js';
 import { fakeSubscriberRepo } from './helpers/conclusion.js';
 import {
     ADD_ONS,
+    RENAMING,
     addOn,
     bookingStore,
     cancellationOf,
@@ -54,6 +55,7 @@ import {
     entitlementsOf,
     refusedWith,
 } from './helpers/covered-add-ons.js';
+import { discoveryWhere } from './helpers/features-of-the-code.js';
 import { aDeletion } from './helpers/installation-mark.js';
 import { ISSUER } from './helpers/invoice-run.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
@@ -90,11 +92,20 @@ const PLAN_WORLD = {
 
 /**
  * A tenant in its trial on STANDARD with `running` booked on 5 November, and an
- * offer service that concludes for it on 16 November.
+ * offer service that concludes for it on 16 November. `replacing` names, for
+ * each feature the code says replaced another, the one it replaced;
+ * `discovery` is that as the service reads it.
  */
 async function aTenantInItsTrial(
     t,
-    { running = [ADD_ONS.calendar], cancelled = {}, store: storeOptions = {}, ends = true } = {},
+    {
+        running = [ADD_ONS.calendar],
+        cancelled = {},
+        store: storeOptions = {},
+        ends = true,
+        replacing = {},
+        discovery = discoveryWhere(replacing),
+    } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: CONCLUDED.getTime() });
     const freezeOfJournal = {};
@@ -134,6 +145,7 @@ async function aTenantInItsTrial(
     const subscribers = new SubscriberService(fakeSubscriberRepo(['t1']), OFFER_CATALOG);
     const bundles = fakeBundleRepo([
         ...Object.values(ADD_ONS),
+        ...Object.values(RENAMING),
         BUSINESS_ONLY,
         CALENDAR_2,
         CALENDAR_WITH_DMS,
@@ -163,6 +175,7 @@ async function aTenantInItsTrial(
         repo: offers,
         plans: fakePlanRepo({ versions: [PLAN_VERSION], plans: [PLAN] }),
         bundles,
+        discovery,
         contracts: new SubscriptionContractService(account.contracts, subscribers),
         transactions,
         subscribers,
@@ -454,6 +467,28 @@ describe('concluding an offer that includes a running add-on whole', () => {
         assert.deepEqual(invalidated, ['t1']);
     });
 
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('ends it where the offer names its feature by the key it had before, and names it beside the offer where nothing was replaced', async (t) => {
+        const { archive1: archive, new: dms } = RENAMING;
+        const renamed = await aTenantInItsTrial(t, { running: [dms], replacing: { NEW: 'OLD' } });
+        const running = bookingOf(renamed.account, dms);
+
+        const concluded = await renamed.conclude([archive.id]);
+
+        assert.deepEqual(cancellationOf(running), [CONCLUDED, CONCLUDED]);
+        assert.deepEqual(includedBy(concluded), {
+            addOns: [[running.id, 'Archive']],
+            ended: { ended: [running.id], notEnded: [] },
+        });
+        assert.deepEqual(addOnLinesOf(concluded.contract), [[archive.id, 12]]);
+        t.mock.timers.reset();
+        const apart = await aTenantInItsTrial(t, { running: [dms] });
+        assert.deepEqual(addOnLinesOf((await apart.conclude([archive.id])).contract), [
+            [archive.id, 12],
+            [dms.id, 15],
+        ]);
+    });
+
     test('records no end of it, and neither credits nor charges it, as no contract charged it before', async (t) => {
         const { account, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
 
@@ -679,6 +714,30 @@ describe('concluding again, once the conclusion stands', () => {
         assert.deepEqual(includedBy(again), { addOns: [], ended: { ended: [], notEnded: [] } });
         assert.deepEqual(store.writes, []);
         assert.deepEqual(cancellationOf(dms), [null, null]);
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('leaves alone an add-on the contract names and charges, once its feature replaces one of the offer’s', async (t) => {
+        const { archive1: archive, new: dms } = RENAMING;
+        const discovery = discoveryWhere({});
+        const { account, store, service, anOffer } = await aTenantInItsTrial(t, {
+            running: [dms],
+            discovery,
+        });
+        const offer = await anOffer([archive.id]);
+        const options = { tenantId: 't1', effectiveFrom: CONCLUDED };
+        const { contract } = await service.conclude(offer.id, options);
+        assert.deepEqual(addOnLinesOf(contract), [
+            [archive.id, 12],
+            [dms.id, 15],
+        ]);
+        Object.assign(discovery, discoveryWhere({ NEW: 'OLD' }));
+
+        const again = await service.conclude(offer.id, options);
+
+        assert.deepEqual(includedBy(again), { addOns: [], ended: { ended: [], notEnded: [] } });
+        assert.deepEqual(store.writes, []);
+        assert.deepEqual(cancellationOf(bookingOf(account, dms)), [null, null]);
     });
 
     /** An hour after the conclusion: when a later contract takes the place of the offer's. */

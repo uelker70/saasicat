@@ -163,7 +163,7 @@ export type PeriodsOpen = Pick<DiscountsCounted, 'from' | 'calendar'>;
  * of what it is on, and whole at once where that is charged in another rhythm
  * than the discount (`SC-PRIC-132`). A short period of an add-on counts as a
  * whole one for what comes off it, as it does for its price
- * (`contractTotalsOf`, `SC-BUN-097`): an add-on that costs nothing is stated at
+ * (`contractTotalsOf`, `SC-BUN-104`): an add-on that costs nothing is stated at
  * nothing. A reduction counts for the days the feature is missing, as far as
  * they are known. The line keeps the amount agreed for a period of its own
  * rhythm, and records what comes off where that differs

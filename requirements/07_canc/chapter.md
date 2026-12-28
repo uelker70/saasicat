@@ -267,8 +267,8 @@ _Source:_ release 1.0.0-rc.6
 
 ### SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 
-🟢 Deferring to a period end that has already gone would report a date the reader has to reason about
-backwards.
+🔵 _(Superseded on 2026-12-27 by `SC-CANC-045`.)_ Deferring to a period end that has already gone
+would report a date the reader has to reason about backwards.
 
 Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed and a
 plan change is scheduled for the end of the term, a cancellation declared later on that same day
@@ -277,10 +277,36 @@ the plan the tenant is cancelling before it began.
 
 _Source:_ release 1.0.0-rc.6 · #339 (decided 2026-12-25)
 
+### SC-CANC-045 — Where nothing is left to run, the cancellation lands now, not on a day gone by
+
+🟢 💰 Deferring to a period end that has already gone would report a date the reader has to reason
+about backwards.
+
+Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed, a
+cancellation declared later on the day a period ended lands on that end, some hours back, as long
+as nothing has opened or charged the next period yet: neither the renewal, nor a plan change
+scheduled for that end, nor a change that charged that period and was then refused (`SC-PRIC-151`).
+With a month that ended at 14:00 on 1 December, one declared at 15:00 ends the subscription at
+14:00, and December is never charged; from 2 December on the next month runs (`SC-CANC-044`).
+Landing later, it would buy a whole period, a year where the plan is paid by the year, of a plan the
+tenant is cancelling on its last day. Where an add-on was booked since that end and no plan change
+was due on it, the cancellation lands now as well: the add-on is charged from its booking on, so the
+subscription is not over before it. The plan's next period is never charged then either.
+
+_Source:_ release 1.0.0-rc.6 · #339 (decided 2026-12-27)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - cancelled an hour after the date of a change asked for in between
+        - ${what}, ${when}: ends on that date, December paid once
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - when nothing is left to run
         - a term already past lands the cancellation now
@@ -289,6 +315,11 @@ _Tested by:_
     - a cancellation with nothing left to run
         - ends the subscription instead of leaving it active
         - and the date it lands on is the declaration itself
+- `packages/nest/tests/a-charge-before-a-change-meets-a-cancellation.test.js`
+    - a change that charges the next month while a cancellation is decided
+        - the tenant leaves at the end of the month charged
+        - a page that showed the earlier end is asked again
+        - an add-on booked since keeps the end that booking set, and is decided once
 - `packages/nest/tests/a-contract-ends-when-the-subscription-does.test.js`
     - a cancellation that lands at once
         - ends the contract now, status and all
@@ -301,10 +332,13 @@ _Tested by:_
         - cancels immediately, because nothing was ever committed
         - and one that did get a period keeps it
 - `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
     - the last day of a term a scheduled change was to follow
-        - is in time until midnight, and lands where the term ended
+        - is in time until midnight, and lands where the term ended; the next day the month that
+          runs counts
         - is not the last day to cancel where notice is owed
-        - counts for no change scheduled before the term ended, and for none in a trial
+        - is the term’s own for a change scheduled before its end or past it, and counts in no trial
 
 <!-- END proof -->
 
@@ -322,10 +356,17 @@ _Source:_ #212 · #217
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${plan}
+        - with an add-on beside it, ${name}: both pay the month that runs, once
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with no notice period, which is the default
         - a cancellation lands at the end of the term
         - the last day of the term is still in time
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
 
 <!-- END proof -->
 
@@ -647,6 +688,12 @@ _Tested by:_
         - ${what}
     - the moment the notice window closes
         - ${what}
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - on the last day to cancel, to its last moment, still in time
@@ -664,10 +711,13 @@ _Tested by:_
     - a missed day asks the same question of the next end
         - each end is served exactly when its own last day has not passed
         - after a change of rhythm scheduled for the term end, in the window it opens
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
     - the last day of a term a scheduled change was to follow
-        - is in time until midnight, and lands where the term ended
+        - is in time until midnight, and lands where the term ended; the next day the month that
+          runs counts
         - is not the last day to cancel where notice is owed
-        - counts for no change scheduled before the term ended, and for none in a trial
+        - is the term’s own for a change scheduled before its end or past it, and counts in no trial
     - the days are the installation’s
         - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
         - an installation that names no zone counts in UTC
@@ -2187,5 +2237,67 @@ _Tested by:_
         - is said by the plan section in place of the way back
         - is not said of any other refusal, which the reasons above already say
         - found while the dialog is open: the preview says it and the confirmation is locked
+
+<!-- END proof -->
+
+### SC-CANC-044 — A cancellation declared before a late renewal lands where it would after one on time
+
+🟢 💰 A period can be over while the application's renewal job has still to come. A tenant who cancels
+in between leaves at the end of the period that runs by then, not at once: with a month at 49 paid to
+1 December and no notice owed, a cancellation on 10 December takes effect on 1 January, and December
+is charged, whether the renewal comes before the cancellation, after it or only after the end. The
+notice is measured against the period that runs as well: where its last day to cancel has gone by,
+the cancellation takes effect one period later. An add-on cancelled on its own ends with its period
+that runs in the same way (`SC-BUN-103`).
+
+Where it stops: a trial, a subscription without a period and an end made at once are not moved by a
+renewal that is late, and the month such an end cuts short stays uncharged where no renewal had
+opened it (`SC-PRIC-151`). A commitment the application wrote past the period counts until a renewal
+writes its own, which ends with the period it opens (`SC-SUB-003`): before that renewal the tenant
+leaves at the end of the longer commitment, after it at the end of the period.
+
+The last day counts in full, where no notice is owed: on the day a period ended, at any hour, the
+tenant still leaves with that period, also where a plan change was scheduled for its end
+(`SC-CANC-045`), and pays nothing for the next. Every month up to that end is charged. Where an
+add-on was booked since that end, the subscription ends as the cancellation is declared, an end made
+at once (`SC-CANC-045`), and pays nothing for the next month either. This holds until something
+opens or charges the next period: where the renewal has come on that very day already, or a plan
+change that was due earlier is made first, the period it opened runs and counts, and so does one
+that a change charged before it was refused (`SC-PRIC-151`). An add-on is cancelled in the same way
+(`SC-BUN-103`).
+
+_Source:_ #339 (decided 2026-12-27)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${plan}
+        - with an add-on beside it, ${name}: both pay the month that runs, once
+    - cancelled an hour after the date of a change asked for in between
+        - ${what}, ${when}: ends on that date, December paid once
+    - an add-on cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${addOn}
+        - one that records no period of its own ends with the plan’s that runs
+        - and with the day the renewal counts from, where the row records no billing day
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
+    - an add-on cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}
+        - one without a period of its own, ${when}: with the plan’s, ${ends.toISOString().slice(0,
+          10)}
+        - whose next month a renewal opened that same afternoon ends with that one
+        - ${name}: neither pays for the month after
+    - what ends at once in between, as at any other time
+        - ${what}
+        - one the operator ends under a withdrawal: that moment, and December stays uncharged
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an end declared after the row’s window was over, before the job came
+        - ${what}: every month up to it, once
 
 <!-- END proof -->

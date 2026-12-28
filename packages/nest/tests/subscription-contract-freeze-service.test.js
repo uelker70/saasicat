@@ -25,6 +25,7 @@ import { publishingCatalogue } from './helpers/publishing-catalogue.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { versionOf } from './helpers/covered-add-ons.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const CATALOG = {
     schemaVersion: 1,
@@ -69,6 +70,7 @@ function makeService({
 } = {}) {
     const calls = { terminated: [], created: [], invalidated: 0, limitsFrom: [], options: [] };
     const entitlements = {
+        ...NAMES_AS_WRITTEN,
         invalidateTenant() {
             calls.invalidated += 1;
         },

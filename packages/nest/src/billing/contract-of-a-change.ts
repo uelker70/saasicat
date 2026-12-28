@@ -180,9 +180,9 @@ export async function writeWithItsContract<
         const { written } = await lock.writeAsDecided(
             tenantId,
             at,
-            async (moment): Promise<D | RefusedByItsContract> => {
+            async (moment, moved): Promise<D | RefusedByItsContract> => {
                 try {
-                    const decided = await decide(moment);
+                    const decided = await decide(moment, moved);
                     endsInAContract = decided.contract !== null;
                     return decided;
                 } catch (error) {

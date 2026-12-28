@@ -704,9 +704,15 @@ SaaSiCatModule.forRoot({
 The platform reads the settings — `app`, `currency`, `vatRate`,
 `tenantBilling`, `marketing`, `notifications` — from that file itself, and the
 plans and features from the read sink. A `plans:` block still in the file is
-not read on this path; it is the seed for `saasicat catalog import`. There is
-nothing in the option to type a setting into, which is the point: the file
-defines them by construction, not by everybody agreeing to forward them.
+not read on this path. `PlanCatalogImporterModule` (`@saasicat/nest/billing`),
+given the persistence's import sink and your guards, brings it into the
+database: `POST /admin/billing/plan-catalog/import` takes the file's text and
+creates what is not there yet: the features, and each plan with its first
+version, published. A plan without both a monthly and a yearly price gets no
+version, and the answer says so. A document with a `${NAME}` reference is
+refused. There is nothing in the option to type a setting into, which is the
+point: the file defines them by construction, not by everybody agreeing to
+forward them.
 
 A relative path is resolved against the directory the process was started in,
 not against the file the option is written in — so a service started from its
@@ -1473,16 +1479,22 @@ Renew a subscription whose scheduled plan change is due and not made yet like an
 included. `recordDueCharges` charges nothing from the date of such a change on until the change is
 made, and everything before that date, also a period you have not renewed yet. So it does not matter
 which of your two jobs comes first: see
-[A scheduled plan change comes due](#a-scheduled-plan-change-comes-due). One case is the exception:
-where your renewal is behind and the change is made before `recordDueCharges` ran while it was due,
-the periods you skipped of an add-on the change ends, or of a rhythm it leaves, are not charged
-(`SC-PRIC-149`).
+[A scheduled plan change comes due](#a-scheduled-plan-change-comes-due).
+
+A tenant can act while your renewal is behind. What opens a billing window of its own then — a plan
+change into another rhythm, an activation, a return — charges the periods you skipped before it
+does, so your job finds nothing left of them and charges none twice. An upgrade in the same rhythm,
+or a newer version of the plan, does so for an add-on it ends, and leaves the rest to your job. Either
+moves each booking it charges on to the last period charged, through `openNextPeriod` of the
+`SubscriptionBundleRepository`; read each tenant's rows as you renew them, or a row read earlier writes
+over that. What stays uncharged is named in `SC-PRIC-151`: a period cut short by an end made at once
+under a feature withdrawal, for example.
 
 The windows to write are what `computeNextPeriod` answers for the subscription and
 `computeNextBundlePeriod` for each booking, both from `@saasicat/nest/billing`: the one period that
 holds the moment your job runs, also where the job did not run for months. A subscription's is one
 cycle long. A booking's ends on the plan's next day, so it is one cycle too, except once after a
-change moved that day: then it is short, for its share of the price (`SC-BUN-097`). The account
+change moved that day: then it is short, for its share of the price (`SC-BUN-104`). The account
 charges the periods it skipped from where it left off, each at its own price. A window you work out
 yourself must be one such period too: the account charges a window once, however long it is.
 
@@ -1493,11 +1505,16 @@ on. Pass the subscription's `canceledAt`, `canceledEffectiveAt`, `pendingEffecti
 `pendingBillingCycle` to the first, and `canceledAt`, `pendingEffectiveAt`, `pendingBillingCycle`
 and `endsAt` in the plan's context to the second, beside the plan's window, `currentPeriodStart` and
 `currentPeriodEnd`, which every call needs. A row stays where it is, and the months are not charged,
-where one of the dates is missing and where the end was declared only after the row's window was
-over. It stays as well where a plan change was due before the end and is not made yet: the run that
-makes it writes the last period and charges the months itself (`SC-PRIC-149`). A change into the
-year that the end settles (`SC-CANC-043`) is never made, so the row moves on past it;
-`pendingBillingCycle` is what tells the two apart, and without it the row stays there too.
+where one of the dates is missing and where the end was made at once, on the moment it was declared.
+A cancellation declared after the row's window was over, before your job came, is no such end: it
+takes effect at the end of the period that runs by then, and that period is charged (`SC-CANC-044`).
+Declared later on the day a period ended, where no notice is owed, it takes effect at that end, or
+at once where an add-on was booked since; no further period is opened (`SC-CANC-045`). Where a plan
+change charged the next period and was then refused, it takes effect at the end of that one. A row stays
+as well where a plan change was due before the end and is not made yet: the run that makes it writes
+the last period and charges the months itself (`SC-PRIC-151`). A change into the year that the end
+settles (`SC-CANC-043`) is never made, so the row moves on past it; `pendingBillingCycle` is what
+tells the two apart, and without it the row stays there too.
 
 **Hand both functions the moment your job runs as `now`, not the start of the day.** An end that took
 effect between the two has not come yet at the start of the day. The subscription is then given a
@@ -1670,7 +1687,8 @@ offer sold at the catalogue's prices, and the plan route changes such a plan (`S
 
 With a charge journal, whatever of the platform opens a billing window charges around it as the
 renewal job above does: first what the subscription owes for the periods before it, at the price it
-had (`SC-PRIC-148`), then the new period. That holds for a scheduled change made by
+had and also where your renewal had not opened them yet (`SC-PRIC-148`, `SC-PRIC-151`), then the new
+period. That holds for a scheduled change made by
 `materializeDuePlanChanges`, whose invoice so follows then and not with the next renewal
 (`SC-PRIC-147`), for a plan change made at once into a longer rhythm, for an activation and for a
 return. Where the first charge cannot be written, the scheduled change stays due and the next call
@@ -1692,19 +1710,20 @@ anything is read or priced (`SC-PRIC-106`).
 
 An immediate upgrade is charged as its preview quoted it (`SC-PRIC-117`). In the same rhythm that is
 the difference for the rest of the period, beside the period's own charge. Into a longer rhythm it
-is the new period less the unused rest of the one it replaces, at what that period still costs: net
-of its discounts, of what the cancellation of its invoice took back and of what an end at once
-already credited of it. A return while a paid period still runs sets off its rest the same way, and
-either sets it off once: the periods after the new one are charged in full (`SC-PRIC-116`). The
-preview asks the journal for that rest, so it quotes what the account then records. A discount stays
-with the rhythm it was agreed in; at the first change of rhythm after it was agreed, what is left of
-one on the plan comes off the new period, once, and one on an add-on stays with the add-on, which
-goes on paying its own months less the promotion or, where its rhythm changes too, takes what is
-left off its own first charge (`SC-PRIC-132`). It ends with the agreement it was made in: a
-subscription started again after its end takes nothing of it (`SC-PRIC-123`). What a change into a
-longer rhythm moves on the contract it leaves — that discount, or a reduction owed again — is on
-that contract's own invoice, and the preview names it in `earlierContractNet`, positive where the
-tenant owes it (`SC-PRIC-124`).
+is the new period less the unused rest of the one it replaces, which is the period that runs at that
+moment, whether or not your renewal has opened it (`SC-CHG-047`), at what it still costs: net of its
+discounts, of what the cancellation of its invoice took back and of what an end at once already
+credited of it. A return while a paid period still runs sets off its rest the same way, and either
+sets it off once: the periods after the new one are charged in full (`SC-PRIC-116`). The preview
+asks the journal for that rest, so it quotes what the account then records. A discount stays with
+the rhythm it was agreed in; at the first change of rhythm after it was agreed, what is left of one
+on the plan comes off the new period, once, and one on an add-on stays with the add-on, which goes
+on paying its own months less the promotion or, where its rhythm changes too, takes what is left off
+its own first charge (`SC-PRIC-132`). It ends with the agreement it was made in: a subscription
+started again after its end takes nothing of it (`SC-PRIC-123`). What a change into a longer rhythm
+moves on the contract it leaves — that discount, or a reduction owed again — is on that contract's
+own invoice, and the preview names it in `earlierContractNet`, positive where the tenant owes it
+(`SC-PRIC-124`).
 
 With `adminResources` on as well, the operator reads an account in the subscriber's record. The
 platform serves `GET admin/subscribers/:id/charges` behind the same guards as the other routes of
@@ -1801,12 +1820,13 @@ What your code does for it:
     - Do not ask for a contract in force at the date of the change: an add-on booked since has
       replaced it, and it reads `superseded`.
 - **Renew a subscription that waits**, its add-ons included. Left out of your renewal, their windows
-  are over: an add-on cancelled meanwhile ends at once instead of at the end of its month, and where
-  the subscription ends before the change is made, the add-ons' last month is never charged.
+  stay behind: where the subscription ends before the change is made, the add-ons' last month is
+  never charged.
 - **Before a plan change or a billing window your own code writes**, call
   `SubscriberChargeService.recordChargesBefore(tenantId, movesAt)` with the moment the new window
-  opens. It charges what the tenant owes on the plan they leave and, unlike `recordDueCharges`,
-  waits for no scheduled change.
+  opens and before you write it. It charges what the tenant owes on the plan they leave, the periods
+  your renewal has not opened yet included, and, unlike `recordDueCharges`, waits for no scheduled
+  change. Once the window has moved, nothing finds those periods any more.
 - **In a `TenantSubscriptionWritePort` of your own**, `changePlanImmediate` reads the billing day and
   the version in effect from `periodsCountFrom`, not from `periodStart`, and writes
   `minimumTermUntil` where it is not `null`. No compiler finds a field it leaves unread; the
@@ -1816,7 +1836,8 @@ What your code does for it:
 a plan change, a cancellation, an end at once under a withdrawal and a return, the platform makes the
 due change itself. Where that moved what the page showed, nothing of the request is done, and the
 answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
-`409 CANCELLATION_TERMS_CHANGED`, and for a return `409 TENANT_RETURN_DUE_CHANGED`: load the page's
+`409 CANCELLATION_TERMS_CHANGED`, and for a return `409 TENANT_RETURN_PLAN_CHANGE_MADE` or
+`409 TENANT_RETURN_DUE_CHANGED`: load the page's
 data again and let the tenant confirm what now holds. A tenant on a retired plan or add-on version
 whose date has come is moved to its replacement first in the same way, before a plan change and
 before they take a version offered: `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or
@@ -1968,7 +1989,13 @@ catalogue, then any add-on that holds the rest), `endsAt` and `creditNet` —, `
 `addOnsKeptForTheirQuota`, the credit's currency in `creditCurrency`, what is left to pay in
 `dueNet` and what goes to the account in `creditToAccountNet`. A page of your own shows `dueNet` as
 what is due today, and beside a plan change `earlierContractNet`, where it is not `null`, as what is
-invoiced with it. They stand on:
+invoiced with it. A plan change and a newer version also state `openPeriods`: where it is not
+`null`, the tenant still owes something nobody has charged yet for the time before the change, and
+the change does so first, on invoices separate from its own (`SC-PRIC-148`). Other charges for the
+same days can be invoiced already, so call it what is still to come rather than all those days cost.
+It is in none of the other amounts, so show its `net` beside `dueNet`, with the days it is for,
+`fromDays.from` to `untilDays.until`, and the names in `addOns`, where it stands for those add-ons
+alone. They stand on:
 
 | step                   | where the tenant reads it                                                                    |
 | ---------------------- | -------------------------------------------------------------------------------------------- |
@@ -1994,6 +2021,12 @@ stand — `null` where the replacement is no longer the one shown —, or `409 S
 for a booking and an undoing, after which the page reads the preview or the list again. Without the
 field nothing is compared. A plan change reads its preview again as it is written. The shipped
 pages send the field and, on a refusal, show the step as it now stands and ask again.
+
+Taking an offer also takes the kind of offer the page showed, as `class` in the body (`SC-BUN-102`):
+the `class` of the offer. The kind says when the switch applies and what is charged at once, and a
+release that declares a replaced feature can change it while the page is open. Where the offer is of
+another kind by now, the answer is `409 VERSION_OFFER_CHANGED` with the offer as it stands, and
+nothing is written. Without the field the kind is not compared. The shipped pages send it.
 
 **What the operator sees.** The contract the step writes has no line for an add-on that ended, and a
 line of its own, priced at 0, that says why, in German and in English (`SC-LANG-015`): "DMS ist
@@ -2155,7 +2188,8 @@ The platform has no checkout page. Yours reads beforehand what the conclusion wi
 `addOnsOverlapping` as above, `addOnsRunningOn` — the lines the contract will name them with — and
 `dueNet`, the offer with those lines. For a tenant that comes back inside a period already charged,
 `dueNet` is less by the unused rest of it, which `proration` names, and `earlierContractNet`, `tax`
-and `dueGross` stand beside it
+and `dueGross` stand beside it. For every tenant that comes back, `openPeriods` names what the
+conclusion charges first of the time before, on an invoice of its own
 ([what the first invoice of a return asks](#what-the-first-invoice-of-a-return-asks)). It refuses an
 offer that is concluded or expired, or that such a tenant has to wait for, as concluding would. Pass
 the ids you showed as `addOnsEnding` to `conclude`: where it would end others by now, it is refused
@@ -2241,14 +2275,23 @@ depends on it:
 **What your booking store needs.** `cancel` ends an add-on that is not cancelled; for one another
 request cancelled or removed first, it throws `subscriptionBundleAlreadyCancelled` or
 `subscriptionBundleGone` from `@saasicat/core`: every path that ends a booking early reads those as
-a booking that moved, and reads any other error as a store that failed. `cancel` ends an add-on at
-once with a cancellation that takes effect the moment it was made, and a booking cancelled so no
-longer counts in `listActiveBySubscription`. `cancel` and `endNow` write, and read what they answer
-from, on the transaction they are given, and refuse without breaking it: the end stands or falls
-with the booking or the record written beside it. One cancelled for a later date needs `endNow` to
-end sooner; without it, the add-on runs to its day, nothing is credited for the days in between,
-and the preview names its last day in `addOnsOverlapping`, with the hint `ADD_ON_OVERLAPS_UNTIL`.
-Both shipped adapters implement `cancel`, `endNow` and `restoreCancellation`.
+a booking that moved, and reads any other error as a store that failed. Two conditions come with a
+`cancel` where its end depends on what was read: `whileOn`, the version and the switch, and
+`whilePeriod`, the end of the period, `null` for a booking without one. Put each into the `WHERE` of
+the write, and where the booking stands elsewhere by then, write nothing and throw
+`subscriptionBundleMovedMeanwhile`, after the two refusals above. A tenant who cancels an add-on
+while a plan change charges its next month is then refused with `409 SUBSCRIPTION_CHANGED` and asked
+again for the day it now ends on, instead of losing a month they paid. For a dialog that stood open
+while the period moved on, the request carries the day it showed, `expectedEffectiveAt`, and is
+refused with the same code where the add-on ends on another one (`SC-BUN-105`). `cancel` ends an
+add-on at once with a cancellation that takes effect the moment it was made, and a booking cancelled
+so no longer counts in `listActiveBySubscription`. `cancel` and `endNow` write, and read what they
+answer from, on the transaction they are given, and refuse without breaking it: the end stands or
+falls with the booking or the record written beside it. One cancelled for a later date needs
+`endNow` to end sooner; without it, the add-on runs to its day, nothing is credited for the days in
+between, and the preview names its last day in `addOnsOverlapping`, with the hint
+`ADD_ON_OVERLAPS_UNTIL`. Both shipped adapters implement `cancel`, `endNow` and
+`restoreCancellation`.
 
 **Where nothing is credited.** In a trial the add-on ends, nothing is recorded and nothing is
 credited, because nothing was charged; the previews say so with
@@ -3920,7 +3963,8 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   and `409 PLAN_CHANGE_QUOTE_CHANGED` with the preview as it stands where the version shown is no
   longer on sale. A lower plan or a shorter rhythm inside a period already charged is refused with
   `409 TENANT_RETURN_CHARGED_PERIOD_RUNS`, and an amount that moved since the page showed it with
-  `409 TENANT_RETURN_DUE_CHANGED`, the preview as it stands beside the code in `preview`
+  `409 TENANT_RETURN_DUE_CHANGED`, or with `409 TENANT_RETURN_PLAN_CHANGE_MADE` where a change due
+  before the end was made first, the preview as it stands beside the code in `preview`
   ([below](#what-the-first-invoice-of-a-return-asks)). Where `payments.newPaymentMethods` names an
   account and the subscriber has no payment method in use,
   `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter one while it can come
@@ -3956,8 +4000,13 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   Conclude for such a tenant without `tx`, and write the subscription in `within`. A plan change that
   was due before the end is then made first, and the last periods are charged at its price
   (`SC-CHG-042`). On a transaction of your own the change is not made, since that transaction may
-  hold the subscription it writes: what the account waited to charge is never charged, and the log
-  says so as an error naming the tenant.
+  hold the subscription it writes: what the subscription owes up to the date of that change is
+  charged on your transaction, what it owes from then on is never charged, and the log says so as an
+  error naming the tenant. Where no change was due, everything it owes is charged on your transaction.
+  Both hold for a subscription that runs on as well, once the contract it was sold under has run out.
+  With a charge journal the account of the tenant is held from then until you commit, so call
+  `recordDueCharges` for it after the commit: awaited inside your transaction, it waits for that
+  commit and neither ends.
 - **A way of your own to conclude** a subscription — a route that writes the subscription and its
   contract itself, without an offer — calls
   `SubscriptionReturnService.takeBackWithin(tenantId, at, by, tx)` from `@saasicat/nest/billing`
@@ -3966,9 +4015,11 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   as it did before —, and refuses as the route does where an end stands that the tenant cannot come
   back from. `assertMayBeTakenBack(tenantId, at)` asks the same before your transaction opens. After
   it, and before your transaction too, call `makeWhatWasDueBeforeTheEnd(tenantId, now)`: it makes a
-  plan change that was due before the end. Where it answers `true`, the account waited for that
-  change, so call `recordWhatWaited(tenantId, now)` once nothing refuses the conclusion any more; the
-  new subscription's window would otherwise leave the last periods uncharged (`SC-CHG-042`). `by`
+  plan change that was due before the end. Where it answers `true`, the tenant has a subscription
+  whose last periods may be uncharged, because the account waited for that change, your renewal had
+  not opened them, or the contract of a subscription that runs on had run out. So call
+  `recordWhatWaited(tenantId, now)` once nothing refuses the conclusion any more; the new contract
+  or window would otherwise leave them uncharged (`SC-CHG-042`, `SC-PRIC-151`). `by`
   is the actor as your audit log tags it, `web:<email>:<context>` for a person; the lifted reason
   keeps it, and reads as the tenant's administrator once the tenant is deleted. Write the
   subscription as running again, its cancellation dates emptied and a pilot's mark taken off, as
@@ -3990,18 +4041,23 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
 A tenant paid 49.00 for October, ended its subscription at once on the 14th and comes back on the
 15th on a plan at 59.00. The unused rest of October is set off against the new period
 (`SC-PRIC-116`), so its first invoice asks 32.13. The preview says that before it confirms
-(`SC-PRIC-120`):
+(`SC-PRIC-152`):
 
-| field                                                                 | what it holds                                                                                                                                                           | here               |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `price`                                                               | the new plan's price for one period, net                                                                                                                                | 59.00              |
-| `proration.remainderNet`                                              | the unused rest of the period charged before; `proration` is `null` where nothing is set off                                                                            | 26.87              |
-| `proration.periodEndDays`, `daysRemainingInPeriod` and `daysInPeriod` | the last day of **that** period, and how many of its days are left                                                                                                      | 31 October, 17, 31 |
-| `dueNet`                                                              | what the first invoice asks, net; `null` where the installation keeps no account or a blocker stands                                                                    | 32.13              |
-| `dueGross`                                                            | what that invoice totals; `null` as [everywhere](#what-a-tenant-is-told-before-it-confirms-an-amount), and where nothing is due                                         | 38.23              |
-| `earlierContractNet`                                                  | what the return books on the contract that ended, net, on an invoice of its own; positive where the tenant owes it, `null` where nothing is booked. No part of `dueNet` | `null`             |
+| field                                                                 | what it holds                                                                                                                                                            | here               |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| `price`                                                               | the new plan's price for one period, net                                                                                                                                 | 59.00              |
+| `proration.remainderNet`                                              | the unused rest of the period charged before; `proration` is `null` where nothing is set off                                                                             | 26.87              |
+| `proration.periodEndDays`, `daysRemainingInPeriod` and `daysInPeriod` | the last day of **that** period, and how many of its days are left                                                                                                       | 31 October, 17, 31 |
+| `dueNet`                                                              | what the first invoice asks, net; `null` where the installation keeps no account or a blocker stands                                                                     | 32.13              |
+| `dueGross`                                                            | what that invoice totals; `null` as [everywhere](#what-a-tenant-is-told-before-it-confirms-an-amount), and where nothing is due                                          | 38.23              |
+| `earlierContractNet`                                                  | what the return books on the contract that ended, net, on an invoice of its own; positive where the tenant owes it, `null` where nothing is booked. No part of `dueNet`  | `null`             |
+| `openPeriods`                                                         | what nobody charged yet of the time before the end: `net`, and its first and last day in `fromDays.from` and `untilDays.until`. Invoiced on its own, no part of `dueNet` | `null`             |
 
-Show all of them: where `dueNet` is 0 beside a `proration`, the first period costs nothing today,
+`openPeriods` is not `null` where your renewal job stood still before the end. With October charged,
+November opened by nobody and the end on 1 December, a tenant back on 5 December at 59.00 a month
+reads `dueNet` 59.00 and `openPeriods.net` 49.00 for 1 to 30 November: the return charges both.
+
+Show them all: where `dueNet` is 0 beside a `proration`, the first period costs nothing today,
 and where `proration.isFree` holds, the rest is higher than the price and `-proration.rawDeltaNet`
 of it lapses. Nothing is refunded or credited. The shipped dialog says each in a sentence of its
 own, and shows nothing more than the price where the answer names no amount.
@@ -4009,9 +4065,13 @@ own, and shows nothing more than the price where the answer names no amount.
 Send the `dueNet` you showed as `expectedDueNet`. Where the first invoice would ask anything else by
 then — midnight passed, or the old period's invoice was cancelled —, the return is refused with
 `409 TENANT_RETURN_DUE_CHANGED`, nothing is written, and `preview` beside the code is what applies
-now: show it and let the tenant confirm again. The return charges what it compared in its own
-transaction, holding the subscriber's row: a cancellation of the old period's invoice waits for it,
-and where the charge cannot be written the tenant has not come back, and may confirm again.
+now: show it and let the tenant confirm again. Where a plan change that was due before the end is
+made first and alters `openPeriods`, the answer is `409 TENANT_RETURN_PLAN_CHANGE_MADE`, with
+`preview` as well: until then that time is named at the price before the change. The change stays
+made, with what it charged, so say so and show `preview`. The return charges what it
+compared in its own transaction, holding the subscriber's row: a cancellation of the old period's
+invoice waits for it, and where the charge cannot be written the tenant has not come back, and may
+confirm again.
 
 **A lower plan or a shorter rhythm waits** for the period already charged to end, as a plan change
 to it would (`SC-PRIC-121`). Until then the same plan or a higher one, in the same rhythm or a longer
@@ -4022,12 +4082,14 @@ is left of that period to sit out, nor where the tenant cannot take its old plan
 because it is no longer sold: what the rest leaves over a lower price then lapses.
 
 **A checkout offer** is read for such a tenant with the same figures: `addOnsBesideFor` answers
-`dueNet` less the rest, with `proration` and `earlierContractNet`, and while a period charged before
-runs `tax` and `dueGross` too. Both it and `conclude` refuse a lower plan or a shorter rhythm with
-`TENANT_RETURN_CHARGED_PERIOD_RUNS`, so handle that code where your checkout page handles
-`CHECKOUT_OFFER_CHANGED`. `conclude` takes no amount to compare. The figures count the first period
-with `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract takes effect;
-have `within` write that same window, as
+`dueNet` less the rest, with `proration`, `earlierContractNet` and `openPeriods`, and while a period
+charged before runs `tax` and `dueGross` too. While a plan change due before the end is not made,
+`openPeriods` names the time from its date on at the price before it; `conclude` makes the change
+and charges its price. Both it and `conclude` refuse a lower plan or a
+shorter rhythm with `TENANT_RETURN_CHARGED_PERIOD_RUNS`, so handle that code where your checkout
+page handles `CHECKOUT_OFFER_CHANGED`. `conclude` takes no amount to compare. The figures count the
+first period with `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract
+takes effect; have `within` write that same window, as
 [the upgrade guide shows](upgrade-to-1.0.md#a-billing-window-is-counted-in-the-installations-calendar).
 An application that opens another window is charged for that one, and the page showed another
 amount.
@@ -4504,8 +4566,8 @@ the region (`de` for `de-AT`), and otherwise `en`.
   delete the tenant all the same and gives up what is owed. Where it can be read and only writing
   the charge fails, the run counts the tenant as `failed`, and the page still says that the next run
   deletes it. It writes nothing for a tenant without a contract, and no period your renewal would
-  not open any more either, such as those after a cancellation declared only once the row's window
-  was over. A deletion the operator begins with their own hand charges nothing first; its preview
+  not open any more either, such as those before an end made at once after the row's window was over.
+  A deletion the operator begins with their own hand charges nothing first; its preview
   [names what is lost](#deleting-a-tenant-with-the-operators-own-hand).
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).
@@ -5250,21 +5312,22 @@ date is not reached by it and is offered as any other; in a trial, the replaceme
 trial to end, as the early switch does.
 
 **Taking it.** `POST /billing/subscription-bundles/:id/version-offer/accept` with the version the
-page showed (`{ bundleVersionId }`), for the tenant's administrators, audited as
-`SWITCH_ADD_ON_VERSION` or `SCHEDULE_ADD_ON_VERSION_SWITCH` (`SC-BUN-058`). An improvement and more
-for more apply at once and keep the booking's period, terms, rhythm and minimum term; the contract
-the switch writes marks the booking's new line (`metadata.addOnSwitch`), and where the new version
-is dearer in the booking's rhythm the journal charges the prorated difference for the rest of the
+page showed and the kind of offer it was (`{ bundleVersionId, class }`), for the tenant's
+administrators, audited as `SWITCH_ADD_ON_VERSION` or `SCHEDULE_ADD_ON_VERSION_SWITCH`
+(`SC-BUN-058`). `class` may be left out; then the kind is not compared. An improvement and more for
+more apply at once and keep the booking's period, terms, rhythm and minimum term; the contract the
+switch writes marks the booking's new line (`metadata.addOnSwitch`), and where the new version is
+dearer in the booking's rhythm the journal charges the prorated difference for the rest of the
 booking's period, as an entry of origin `bundleChange`, and nothing where it is not. A switch whose
 contract cannot be written is put back and refused. In a trial the booking moves and nothing is
 charged; a contract concluded to begin later names the new version from its first day
 (`SC-BUN-094`). A version that takes something away is scheduled for the end of the booking's
 running term — the later of its period end and its minimum term, never after the subscription ends —
 and the booking carries it as `pendingBundleVersionId`, `pendingVersionEffectiveAt` and, in the
-list, `pendingVersion`. A version named that is no longer the one offered is refused with
-`BUNDLE_VERSION_OFFER_CHANGED` (409) and the offer as it stands — `offer: null` where none is left,
-such as for a version the plan and the add-ons came to hold whole since the page was shown; nothing
-moves and nothing is written.
+list, `pendingVersion`. A version named that is no longer the one offered, or a `class` that is no
+longer its kind, is refused with `BUNDLE_VERSION_OFFER_CHANGED` (409) and the offer as it stands —
+`offer: null` where none is left, such as for a version the plan and the add-ons came to hold whole
+since the page was shown; nothing moves and nothing is written.
 
 **A booking that ends meanwhile.** A switch, at once or for the end of the term, is written only
 while the booking's cancellation stands as the request read it (`SC-BUN-091`): the platform hands it

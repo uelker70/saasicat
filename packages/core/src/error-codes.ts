@@ -106,6 +106,14 @@ export const CATALOG_ERROR_CODES = {
     BUNDLE_VERSION_VALID_UNTIL_INVALID: 'BUNDLE_VERSION_VALID_UNTIL_INVALID',
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM: 'BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM',
 
+    /**
+     * The code says of features that they replace each other in a circle, so
+     * none of them has a name of today by which two versions could be compared.
+     * Carries the circle, `A → B → A`. It is corrected in the code: no
+     * confirmation of the operator's answers it.
+     */
+    FEATURE_REPLACES_CYCLE: 'FEATURE_REPLACES_CYCLE',
+
     /** Publish blocked by strict mode. Carries `warnings[]` with own codes. */
     STRICT_MODE_VIOLATIONS: 'STRICT_MODE_VIOLATIONS',
 
@@ -211,9 +219,10 @@ export const BILLING_ERROR_CODES = {
     BUNDLE_COVERED_ON_UPCOMING_PLAN: 'BUNDLE_COVERED_ON_UPCOMING_PLAN',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED',
     /**
-     * The booking to end was moved to another version, or had a switch
-     * scheduled or cleared, since it was read, and an end decided for where
-     * it stood is not written (`CancelSubscriptionBundleData.whileOn`).
+     * The booking to end was moved to another version or another period, or
+     * had a switch scheduled or cleared, since it was read, and an end decided
+     * for where it stood is not written (`CancelSubscriptionBundleData.whileOn`
+     * and `whilePeriod`).
      */
     SUBSCRIPTION_BUNDLE_VERSION_MOVED: 'SUBSCRIPTION_BUNDLE_VERSION_MOVED',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED: 'SUBSCRIPTION_BUNDLE_NOT_CANCELLED',
@@ -1639,6 +1648,14 @@ export const TENANT_ACCESS_ERROR_CODES = {
      * it stands now is beside the code, `preview`; confirm that.
      */
     TENANT_RETURN_DUE_CHANGED: 'TENANT_RETURN_DUE_CHANGED',
+    /**
+     * A plan change that was due before the end and that no run had made was
+     * made as the return was confirmed (`409`), and the time from its date on
+     * costs another amount than the page named beside the first invoice.
+     * Nothing of the return was written; the change and what it charged stay.
+     * The preview as it stands now is beside the code, `preview`; confirm that.
+     */
+    TENANT_RETURN_PLAN_CHANGE_MADE: 'TENANT_RETURN_PLAN_CHANGE_MADE',
 } as const;
 export type TenantAccessErrorCode =
     (typeof TENANT_ACCESS_ERROR_CODES)[keyof typeof TENANT_ACCESS_ERROR_CODES];

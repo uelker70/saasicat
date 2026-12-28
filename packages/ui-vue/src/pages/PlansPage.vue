@@ -92,6 +92,7 @@
             :title="msg.page.versionsUnreadable"
             :retry="readAgain"
         />
+        <AdminErrorBanner class="q-mb-md" :error="namesRefusal" />
 
         <AdminBody v-if="!viewOwnsHero" :loading="stillLoading" :loading-text="msg.page.loading">
             <!-- Default: list view (plan simulation) + Bundle overview -->
@@ -166,6 +167,7 @@
                     :available-quotas="availableQuotas"
                     :available-bundles="availableBundles"
                     :feature-registry="featureRegistry"
+                    :standing-names="standingNames"
                     :tenant-count="tenantCountsByPlanKey[selectedPlan.planKey] ?? 0"
                     :audit-rows="audit.entries.value"
                     :loading-audit="audit.loading.value"
@@ -267,7 +269,12 @@ import AdminSection from '../ui/page/AdminSection.vue';
 import AdminPage from '../ui/page/AdminPage.vue';
 import AdminStatistics from '../ui/data/AdminStatistics.vue';
 import AdminKpi from '../ui/data/AdminKpi.vue';
-import type { FeatureCatalogEntryRow, PlanRow, PlanVersionRow } from '@saasicat/core';
+import type {
+    DiscoveredFeature,
+    FeatureCatalogEntryRow,
+    PlanRow,
+    PlanVersionRow,
+} from '@saasicat/core';
 import {
     buildFeatureRegistry,
     CATALOG_DEFAULT_LOCALE,
@@ -283,6 +290,7 @@ import { storedDayOf } from '../client/installation-day.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useAdminErrorText, useSaMessages } from '../vue/use-super-admin-i18n.js';
 import { usePlanAudit } from '../vue/use-plan-audit.js';
+import { useStandingNames } from '../vue/use-standing-names.js';
 import { usePlanPublishDialog } from '../vue/use-plan-publish-dialog.js';
 import { usePlanVersionReadings } from '../vue/use-plan-version-readings.js';
 import { usePlanVersionWrites } from '../vue/use-plan-version-writes.js';
@@ -309,9 +317,7 @@ import type { PlanArchiveTarget, PlanDiscardTarget } from '../internal/plans-pag
 // split-view editor as a modal for draft editing. The plan master dialog
 // (create + edit) stays unchanged.
 
-interface DiscoveryFeature {
-    featureKey: string;
-}
+type DiscoveryFeature = Pick<DiscoveredFeature, 'featureKey' | 'replaces'>;
 interface DiscoveryQuota {
     quotaKey: string;
     label?: string | null;
@@ -717,14 +723,20 @@ const availableBundles = ref<BundleEntry[]>([]);
 // Curated feature labels (FeatureCatalogEntry incl. i18n) as the basis,
 // wrapper overrides win per key — same resolution as BundlesPage, so that
 // all consumer admin UIs label things identically.
-const featureCatalogEntries = ref<FeatureCatalogEntryRow[]>([]);
+// `null` while they are not known.
+const featureCatalogEntries = ref<FeatureCatalogEntryRow[] | null>(null);
 const featureRegistry = computed<Record<string, { label?: string; group?: string }>>(() => ({
     ...buildFeatureRegistry(
-        featureCatalogEntries.value,
+        featureCatalogEntries.value ?? [],
         props.displayLocale ?? CATALOG_DEFAULT_LOCALE,
     ),
     ...props.featureRegistry,
 }));
+
+const { names: standingNames, refusal: namesRefusal } = useStandingNames({
+    declared: () => availableFeatures.value,
+    catalogued: () => featureCatalogEntries.value,
+});
 
 async function loadEditorSources(): Promise<void> {
     const http = shellHttpClient;
@@ -735,9 +747,14 @@ async function loadEditorSources(): Promise<void> {
             http(`${apiBase}/catalog/features`, {}),
         ]);
         if (featureEntriesRes.status === 200) {
-            featureCatalogEntries.value = (await featureEntriesRes
-                .json()
-                .catch(() => [])) as FeatureCatalogEntryRow[];
+            // SAFETY: the platform's own route answers with these rows; a body
+            // that cannot be read is `null`, which says that they are not known.
+            featureCatalogEntries.value = (await featureEntriesRes.json().catch(() => null)) as
+                FeatureCatalogEntryRow[] | null;
+        } else if (featureEntriesRes.status === 404 && shellManifest) {
+            // This installation keeps no entries. The manifest carries the
+            // features as they are granted, and says which are planned only.
+            featureCatalogEntries.value = [];
         }
         if (discRes.status === 200 || discRes.status === 304) {
             const body = (await discRes.json().catch(() => null)) as {
@@ -1014,6 +1031,7 @@ providePlanArea({
     availableQuotas,
     availableBundles,
     featureRegistry,
+    standingNames,
     tenantCounts: tenantCountsByPlanKey,
     saving: writes.saving,
     publishing: writes.publishing,

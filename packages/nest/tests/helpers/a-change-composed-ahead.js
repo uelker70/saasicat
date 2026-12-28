@@ -68,7 +68,8 @@ const versionRow = (id, of, { version = 1, ...window } = {}) => ({
  * The versions of STANDARD and BUSINESS. Version 3 of STANDARD is on sale,
  * dearer than version 1 and with a feature and two users more; version 2 is
  * the cheaper one offered to those on version 1, and holds DMS. The fourth
- * ended before December. ECO is the plan below STANDARD.
+ * ended before December. The fifth costs what version 3 does and holds DMS.
+ * ECO is the plan below STANDARD.
  */
 const PLAN_VERSIONS = Object.fromEntries(
     [
@@ -82,6 +83,11 @@ const PLAN_VERSIONS = Object.fromEntries(
             'pv-standard-3',
             plan('STANDARD', 'Standard', 52, ['BASIC', 'EXPORT', 'NEW'], 7),
             { version: 3 },
+        ),
+        versionRow(
+            'pv-standard-5',
+            plan('STANDARD', 'Standard', 52, ['BASIC', 'EXPORT', 'DMS'], 7),
+            { version: 5 },
         ),
         versionRow('pv-standard-ended', plan('STANDARD', 'Standard', 44, ['BASIC'], 4), {
             version: 4,

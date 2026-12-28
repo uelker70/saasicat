@@ -28,6 +28,7 @@ import {
 } from './helpers/add-on-retirement-fixtures.js';
 import { contractOf, contractsUnderRetirement } from './helpers/contracts-under-retirement.js';
 import { sendingPort } from './helpers/version-notices.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const THE_DATE = new Date('2027-02-01T00:00:00.000Z');
@@ -65,7 +66,7 @@ function reminding(
         world.bookingRepository,
         world.usage,
         plans,
-        { invalidateTenant() {} },
+        { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
     );
     return new BundleRetirementReminderService(
         world.notices,
@@ -472,7 +473,7 @@ describe('the day of an add-on reminder', () => {
                     world.bookingRepository,
                     world.usage,
                     plans,
-                    { invalidateTenant() {} },
+                    { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
                 ),
                 null,
                 { timeZone: 'Europe/Berlin' },

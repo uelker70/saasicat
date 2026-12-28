@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { SubscriptionBundlesService } from '../dist/billing/index.js';
 import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
+import { usageRecord } from './helpers/subscription-fixtures.js';
 
 // SubscriptionBundlesService — service tests against the in-memory adapters
 // (FakeBundleRepository + FakeSubscriptionBundleRepository). Covers:
@@ -74,6 +75,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: new Date('2026-03-15T00:00:00Z'),
             parentEndsAt: null,
             planCycle: 'YEARLY',
@@ -96,6 +98,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: new Date('2026-03-15T00:00:00Z'),
             parentEndsAt: null,
             planCycle: 'YEARLY',
@@ -122,6 +125,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: new Date('2026-01-30T23:30:00Z'),
             parentEndsAt: null,
             planCycle: 'MONTHLY',
@@ -138,6 +142,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: new Date('2026-01-01T00:00:00Z'),
             minimumTermMonths: 0,
             parentEndsAt: null,
@@ -157,6 +162,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
                     subscriptionId: SUB_A,
                     bundleVersionId: bv.id,
                     currentPlanKey: STARTER,
+                    planFeatures: [],
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
                     planPeriodEnd: null,
@@ -177,6 +183,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: 'IRGENDWAS',
+            planFeatures: [],
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
@@ -192,6 +199,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
@@ -204,6 +212,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
                     subscriptionId: SUB_A,
                     bundleVersionId: bv.id,
                     currentPlanKey: STARTER,
+                    planFeatures: [],
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
                     planPeriodEnd: null,
@@ -235,6 +244,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
                     subscriptionId: SUB_A,
                     bundleVersionId: draft.id,
                     currentPlanKey: STARTER,
+                    planFeatures: [],
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
                     planPeriodEnd: null,
@@ -258,6 +268,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: new Date('2026-03-15T00:00:00Z'),
             parentEndsAt: null,
             planCycle: 'YEARLY',
@@ -269,7 +280,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
     });
 });
 
-// @requirement SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
+// @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
 // @requirement SC-BUN-010 — The period an add-on ends at is its own, not the plan's
 // @requirement SC-BUN-028 — A cancelled booking can be reinstated only before its cancellation takes effect
 describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
@@ -284,6 +295,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: new Date('2025-01-01T00:00:00Z'),
             minimumTermMonths: 6,
             parentEndsAt: null,
@@ -298,7 +310,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             subscriptionBundleId: row.id,
             canceledAt: new Date('2026-04-10T00:00:00Z'),
-            currentPeriodEnd: periodEnd,
+            plan: usageRecord({ currentPeriodEnd: periodEnd }),
             parentEndsAt: null,
         });
         assert.equal(canceled.canceledEffectiveAt?.toISOString(), periodEnd.toISOString());
@@ -310,6 +322,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: new Date('2026-01-01T00:00:00Z'),
             minimumTermMonths: 12, // → 2027-01-01
             parentEndsAt: null,
@@ -323,11 +336,60 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             subscriptionBundleId: row.id,
             canceledAt: new Date('2026-04-10T00:00:00Z'),
-            currentPeriodEnd: periodEnd,
+            plan: usageRecord({ currentPeriodEnd: periodEnd }),
             parentEndsAt: null,
         });
         assert.equal(canceled.canceledEffectiveAt?.toISOString(), '2027-01-01T00:00:00.000Z');
     });
+
+    const APRIL = new Date('2026-04-30T00:00:00Z');
+    const NOW = new Date('2026-04-10T00:00:00Z');
+    const besideTheShown = (shown, ms) => new Date(shown.getTime() + ms);
+    for (const [what, currentPeriodEnd, expectedEffectiveAt, cancelled] of [
+        ['the day it ends', APRIL, APRIL, true],
+        ['an earlier one', APRIL, besideTheShown(APRIL, -1), false],
+        ['a later one', APRIL, besideTheShown(APRIL, 1), false],
+        ['at once, a minute ago', null, besideTheShown(NOW, -60_000), true],
+        ['at once, this moment', null, NOW, true],
+        ['a day still to come, where it ends at once', null, besideTheShown(NOW, 1), false],
+    ]) {
+        // @requirement SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+        test(`the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}`, async () => {
+            const bv = await createPublishedBundle({ key: 'B1', planIds: [STARTER] });
+            const row = await service.addBundleToSubscription({
+                subscriptionId: SUB_A,
+                bundleVersionId: bv.id,
+                currentPlanKey: STARTER,
+                planFeatures: [],
+                startedAt: new Date('2026-04-01T00:00:00Z'),
+                minimumTermMonths: 0,
+                parentEndsAt: null,
+                planCycle: 'YEARLY',
+                planPeriodEnd: null,
+                planCalendar: { timeZone: 'UTC', anchorDay: null },
+                plansAhead: [],
+            });
+            const cancelling = service.cancelBundleFromSubscription({
+                subscriptionId: SUB_A,
+                subscriptionBundleId: row.id,
+                canceledAt: NOW,
+                plan: usageRecord({ currentPeriodEnd }),
+                parentEndsAt: null,
+                expectedEffectiveAt,
+            });
+            if (cancelled) {
+                assert.deepEqual((await cancelling).canceledEffectiveAt, currentPeriodEnd ?? NOW);
+                return;
+            }
+            await assert.rejects(cancelling, (error) => {
+                assert.deepEqual(
+                    [error.getStatus(), error.getResponse().code],
+                    [409, 'SUBSCRIPTION_CHANGED'],
+                );
+                return true;
+            });
+        });
+    }
 
     test('second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED', async () => {
         const bv = await createPublishedBundle({ key: 'B1', planIds: [STARTER] });
@@ -335,6 +397,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
@@ -345,7 +408,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             subscriptionBundleId: row.id,
             canceledAt: new Date(),
-            currentPeriodEnd: new Date('2099-01-01'),
+            plan: usageRecord({ currentPeriodEnd: new Date('2099-01-01') }),
             parentEndsAt: null,
         });
         await assert.rejects(
@@ -354,6 +417,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
                     subscriptionId: SUB_A,
                     subscriptionBundleId: row.id,
                     canceledAt: new Date(),
+                    plan: usageRecord(),
                     parentEndsAt: null,
                 }),
             (err) => {
@@ -371,6 +435,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
                     subscriptionId: SUB_A,
                     subscriptionBundleId: 'does-not-exist',
                     canceledAt: new Date(),
+                    plan: usageRecord(),
                     parentEndsAt: null,
                 }),
             (err) => {
@@ -397,6 +462,7 @@ describe('SubscriptionBundlesService — Self-Service-Policy (#37)', () => {
                     subscriptionId: SUB_A,
                     bundleVersionId: bv.id,
                     currentPlanKey: STARTER,
+                    planFeatures: [],
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
                     planPeriodEnd: null,
@@ -417,6 +483,7 @@ describe('SubscriptionBundlesService — Self-Service-Policy (#37)', () => {
             subscriptionId: SUB_A,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,

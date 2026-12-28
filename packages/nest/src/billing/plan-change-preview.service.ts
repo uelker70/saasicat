@@ -9,6 +9,7 @@ import {
 import type {
     BillingCycle,
     BundleRepository,
+    OpenPeriodsView,
     PlanCatalog,
     PlanCatalogSettings,
     PlanDef,
@@ -39,7 +40,7 @@ import {
     listPriceNet,
     planNotSoldInCycle,
 } from './plan-helpers.js';
-import { initialPeriodWindow, termEndOf } from './billing-period.js';
+import { initialPeriodWindow } from './billing-period.js';
 import {
     continuationMisfitRefusal,
     heldAddOnMisfits,
@@ -69,7 +70,12 @@ import {
     type CycleDirection,
     type PlanDirection,
 } from './plan-change-direction.js';
-import { awaitsItsRenewal, periodRunningNow, type PeriodOfARow } from './period-running-now.js';
+import {
+    awaitsItsRenewal,
+    endOfTheTermRunningNow,
+    periodRunningNow,
+    type PeriodOfARow,
+} from './period-running-now.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from './proration.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -228,49 +234,24 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
      * withdrawal took off the days it no longer reduces is owed again. It is
      * on that contract's own invoice and in neither `dueNet` nor
      * `creditToAccountNet`, which hold what the add-ons that end give back;
-     * the three together are everything the change asks. Null where nothing is
-     * moved there, for a change not made now, and where one stands refused.
+     * the three together with `openPeriods` are everything the change asks.
+     * Null where nothing is moved there, for a change not made now, and where
+     * one stands refused.
      */
     earlierContractNet: number | null;
-}
-
-export interface PlanChangeContext {
-    /** Current period start time from the subscription, if present. */
-    currentPeriodStart: Date | null;
-    /** Current period end from the subscription, if present. */
-    currentPeriodEnd: Date | null;
     /**
-     * End of what was committed to, which can outlast the period.
-     *
-     * They coincide until a notice period pushes one past the other. A change
-     * scheduled to the period end alone would then materialise inside the
-     * commitment this rule exists to protect — the customer keeps the plan they
-     * are bound to for eleven months and loses it in the twelfth.
+     * What the change charges first for the time before it, since nobody has
+     * yet and no later run finds those periods again (`SC-PRIC-148`): on
+     * invoices of its own and in none of the three amounts above. For a change
+     * that opens a period of its own that is whatever the subscription owes;
+     * in the same rhythm, the periods of the add-ons it ends that no renewal
+     * has opened, which `addOns` names. One a renewal has opened and nobody
+     * has charged is not among them: the next run charges it, like the plan's.
+     * Null where the change charges nothing first or no journal keeps the
+     * account, where the change stands refused, and for an activation
+     * (`appliedAt`), whose preview decides and is shown to nobody.
      */
-    minimumTermUntil: Date | null;
-    /** TRIAL end, if status === 'TRIAL'. */
-    trialEndsAt: Date | null;
-    /**
-     * The cancellation, because it decides what a change may still do.
-     *
-     * A cancellation was measured against the term of the cycle it was declared
-     * under, so that cycle cannot move while it is outstanding. The route
-     * refuses such a change; without the same answer here, a reader is walked
-     * through the whole wizard — the acknowledgement included — and meets the
-     * refusal only when they press confirm.
-     */
-    canceledAt: Date | null;
-    canceledEffectiveAt: Date | null;
-    /** Subscription status (TRIAL/ACTIVE/...). */
-    status: string;
-    /** Current cycle of the subscription (for cycle-change classification). */
-    currentBillingCycle: string;
-    /** Current plan of the subscription. */
-    currentPlan: string;
-    /** Subscription start, if present (for the periodEndAfter fallback). */
-    startedAt: Date | null;
-    /** The zone the window counts its periods in, or null for UTC (`billingCalendarOf`). */
-    billingTimeZone: string | null;
+    openPeriods: OpenPeriodsView<Date> | null;
 }
 
 /**
@@ -387,20 +368,6 @@ export class PlanChangePreviewService {
         const targetPlanDef = findPlan(catalog, targetPlan);
         if (!targetPlanDef) throw planNotInCatalog(targetPlan);
 
-        const ctx: PlanChangeContext = {
-            currentPeriodStart: sub.currentPeriodStart,
-            currentPeriodEnd: sub.currentPeriodEnd,
-            minimumTermUntil: sub.minimumTermUntil ?? null,
-            trialEndsAt: sub.trialEndsAt,
-            canceledAt: sub.canceledAt ?? null,
-            canceledEffectiveAt: sub.canceledEffectiveAt ?? null,
-            status: sub.status,
-            currentBillingCycle: sub.billingCycle,
-            currentPlan: sub.plan,
-            startedAt: sub.startedAt,
-            billingTimeZone: sub.billingTimeZone,
-        };
-
         // The tenant's current entitlements come from the entitlement cache, up
         // to a minute old (`SC-PLAN-026`), rather than from the reading above.
         // Handing that reading on would bypass the cache and cost the
@@ -497,9 +464,11 @@ export class PlanChangePreviewService {
         // any other subscription.
         const planDirection = planDirectionOf(catalog, sub.plan, targetPlan);
         const cycleDirection = cycleDirectionOf(sub.billingCycle, targetCycle);
-        const commits = ctx.status !== 'TRIAL';
+        const commits = sub.status !== 'TRIAL';
         const isImmediate = planDirection === 'UP' && (!commits || cycleDirection !== 'SHORTER');
-        const effectiveAt = isImmediate ? null : termEndOf(ctx, now);
+        const effectiveAt = isImmediate
+            ? null
+            : endOfTheTermRunningNow({ ...sub, billingCycle: sub.billingCycle }, now);
 
         // When the change lands: today where the caller applies it itself
         // (`appliedAt`). Everything asked of the add-ons beside it is asked
@@ -510,11 +479,13 @@ export class PlanChangePreviewService {
         const keepsVersion = targetPlan === sub.plan;
         // Where the bookings are read; null without the bundle module, which
         // is a consumer that has no bookings at all.
+        const standingNames = await this.entitlements.standingNames(catalog);
         const addOnStores = this.subscriptionBundles && {
             bookings: this.subscriptionBundles,
             bundles: this.bundles,
             charges: this.charges,
             addOnsAhead: this.addOnsAhead,
+            standingNames,
         };
         const subscription = sub.id
             ? { id: sub.id, plan: sub.plan, billingCycle: sub.billingCycle }
@@ -547,31 +518,43 @@ export class PlanChangePreviewService {
             catalog,
         );
         const limitsCheck = limitsCheckOf(usage, currentLimits.quotas, limitsThen.quotas);
-        const currentFeatureSet = currentLimits.features;
-        const featuresLost = Array.from(currentFeatureSet)
-            .filter((f) => !limitsThen.features.has(f))
+        // By today's names on every side: what the tenant holds names a
+        // replaced feature by its old key and its new one, and a plan version
+        // by the one it was written with. A change between the two neither
+        // takes the feature nor brings it.
+        const held = new Set(standingNames([...currentLimits.features]));
+        const heldThen = new Set(standingNames([...limitsThen.features]));
+        const featuresLost = [...held].filter((feature) => !heldThen.has(feature)).sort();
+        const featuresGained = standingNames(targetSnap.features)
+            .filter((feature) => !held.has(feature))
             .sort();
-        const featuresGained = targetSnap.features.filter((f) => !currentFeatureSet.has(f));
 
         const billed = { ...sub, billingCycle: sub.billingCycle };
-        const proration =
-            isImmediate && ctx.status !== 'TRIAL'
-                ? this.computeProration(billed, now, cycleDirection, {
-                      currentPriceNet:
-                          (await planPricePaid(
-                              this.contracts,
-                              tenantId,
-                              sub.plan,
-                              sub.billingCycle,
-                              now,
-                          )) ??
-                          priceForCycle(currentSnap, sub.billingCycle) ??
-                          0,
-                      targetPriceNet: priceForCycle(targetSnap, targetCycle) ?? 0,
-                      remainderNet:
-                          cycleDirection === 'SAME' ? null : await this.restSetOffBy(tenantId, now),
-                  })
+        const isCharged = isImmediate && sub.status !== 'TRIAL';
+        // Only a period of its own sets anything off and is preceded by what
+        // is still owed: in the same rhythm the period that runs goes on.
+        const accountBefore =
+            isCharged && cycleDirection !== 'SAME'
+                ? await this.charges?.accountBeforeAPeriodOpenedAt(tenantId, now)
                 : null;
+        const proration = isCharged
+            ? this.computeProration(billed, now, cycleDirection, {
+                  currentPriceNet:
+                      (await planPricePaid(
+                          this.contracts,
+                          tenantId,
+                          sub.plan,
+                          sub.billingCycle,
+                          now,
+                      )) ??
+                      priceForCycle(currentSnap, sub.billingCycle) ??
+                      0,
+                  targetPriceNet: priceForCycle(targetSnap, targetCycle) ?? 0,
+                  // At what the period still costs, after its discounts
+                  // and what was taken back or credited of it.
+                  remainderNet: accountBefore?.restNet ?? null,
+              })
+            : null;
 
         const blockers: PlanChangePreviewIssue[] = [];
         const warnings: PlanChangePreviewIssue[] = [];
@@ -584,7 +567,7 @@ export class PlanChangePreviewService {
         // that has ENDED refuses every plan change, not only a cycle change —
         // so a same-cycle upgrade was previewed as an ordinary immediate change
         // and rejected on submit.
-        const landsAt = ctx.canceledEffectiveAt ?? ctx.canceledAt;
+        const landsAt = cancellationLandsAt(sub);
         if (landsAt !== null && landsAt <= now) {
             blockers.push(codedError(BILLING_ERROR_CODES.SUBSCRIPTION_ENDED));
         } else if (landsAt !== null && cycleDirection !== 'SAME') {
@@ -730,7 +713,7 @@ export class PlanChangePreviewService {
                 zone,
             }),
         );
-        const endsInAContract = !(madeNow && ctx.status === 'TRIAL');
+        const endsInAContract = !(madeNow && sub.status === 'TRIAL');
         const refusal = tax && endsInAContract ? this.subscribers!.refusalOfQuoted(tax) : null;
         if (refusal) blockers.push(refusal);
 
@@ -751,6 +734,13 @@ export class PlanChangePreviewService {
                       target: { name: targetSnap.name, features: target.features },
                       keepsVersion,
                       at: changeLandsAt,
+                      // A change that opens a window charges all that came
+                      // before it, as an activation does; one in the same
+                      // rhythm what the add-ons it ends owe.
+                      chargesFirst:
+                          options.appliedAt !== undefined || proration?.basis === 'newPeriod'
+                              ? 'everything'
+                              : 'whatEnds',
                       running,
                       chargeNet,
                       zone,
@@ -773,6 +763,11 @@ export class PlanChangePreviewService {
                       },
                       now,
                   )
+                : null;
+
+        const openPeriods =
+            blockers.length === 0 && options.appliedAt === undefined
+                ? (accountBefore?.openPeriods ?? addOns.openPeriods)
                 : null;
 
         // Trial projection (app-specific) — only relevant during an active trial.
@@ -808,6 +803,7 @@ export class PlanChangePreviewService {
             dueNet: addOns.dueNet,
             creditToAccountNet: addOns.creditToAccountNet,
             earlierContractNet,
+            openPeriods,
             ...(tax && {
                 tax,
                 // One invoice: the change's own charge, with no credit beside
@@ -916,10 +912,7 @@ export class PlanChangePreviewService {
      * are being ignored.
      */
     private async bookingsTheTargetCannotCarry(
-        sub: Pick<
-            SubscriptionUsageRecord,
-            'id' | 'currentPeriodEnd' | 'canceledAt' | 'canceledEffectiveAt'
-        >,
+        sub: SubscriptionUsageRecord,
         target: PlanBeside,
         landsAt: Date,
         now: Date,
@@ -1026,16 +1019,6 @@ export class PlanChangePreviewService {
     }
 
     /**
-     * What a period of its own opened now sets off of the one the tenant is
-     * in, as the journal writes it — at what that period still costs, after
-     * its discounts and what was taken back or credited of it (`SC-PRIC-116`);
-     * null where no journal keeps the account.
-     */
-    private async restSetOffBy(tenantId: string, now: Date): Promise<number | null> {
-        return (await this.charges?.restSetOffAt(tenantId, now)) ?? null;
-    }
-
-    /**
      * What the account books at `now` on the contracts before it once `target`
      * opens a period of its own then, worked out by the derivation that writes
      * it (`SubscriberChargeService.chargesOfOpening`). The contract is not
@@ -1068,8 +1051,11 @@ export class PlanChangePreviewService {
     /**
      * What the change costs today: the difference over what is left of the
      * period that runs now in the same rhythm (`periodRunningNow`), or a period
-     * of its own less the rest of the one the row names — `remainderNet` where
-     * the journal says it, else at `currentPriceNet`.
+     * of its own less the rest of the one it opens inside. Where the journal
+     * names that rest (`remainderNet`), it is of the period that ran just before
+     * `now`, which the change charges first where no renewal has opened it.
+     * Where nobody keeps an account, nobody charges that period, and the rest is
+     * of the one the row names, at `currentPriceNet`.
      */
     private computeProration(
         sub: PeriodOfARow,
@@ -1105,11 +1091,19 @@ export class PlanChangePreviewService {
                 periodEnd: running.end,
             });
         }
+        if (remainderNet === null) {
+            return computeNewPeriodCharge({
+                ...prices,
+                periodStart: sub.currentPeriodStart ?? sub.startedAt ?? now,
+                periodEnd: sub.currentPeriodEnd,
+            });
+        }
+        const replaced = periodRunningNow(sub, new Date(now.getTime() - 1)) ?? running;
         return computeNewPeriodCharge({
             ...prices,
-            periodStart: sub.currentPeriodStart ?? sub.startedAt ?? now,
-            periodEnd: sub.currentPeriodEnd,
-            ...(remainderNet !== null && { remainderNet }),
+            periodStart: replaced.start,
+            periodEnd: replaced.end,
+            remainderNet,
         });
     }
 }

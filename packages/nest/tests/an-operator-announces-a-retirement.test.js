@@ -20,6 +20,11 @@ import {
 import { NOW, version } from './helpers/version-offers.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
 import { contractOf, contractsUnderRetirement } from './helpers/contracts-under-retirement.js';
+import {
+    NAMES_AS_WRITTEN,
+    namesUntilReplaced,
+    namesWhere,
+} from './helpers/features-of-the-code.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -107,7 +112,7 @@ function recordingBypass() {
     };
 }
 
-/** The service over `bound`, with every part kept in memory. */
+/** The service over `bound`, with every part kept in memory; `names` is what features go by today. */
 function retiring({
     bound = [boundTo('t1'), boundTo('t2')],
     rows = [RETIRED, REPLACEMENT],
@@ -121,6 +126,7 @@ function retiring({
     beside = null,
     underContract = null,
     timeZone,
+    names = NAMES_AS_WRITTEN,
 } = {}) {
     const retirements = retirementStore();
     const audited = [];
@@ -163,6 +169,7 @@ function retiring({
         addOnsAhead,
         beside,
         underContract,
+        names,
     );
     return { service, notices, port, retirements, audited, tx, reads, rolledBack };
 }
@@ -283,6 +290,27 @@ describe('the preview of a retirement', () => {
             ],
         );
         assert.deepEqual(preview.blockers, []);
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('of a version whose replacement renames a feature names the price alone, to the operator and to the subscriber', async () => {
+        const retired = { ...RETIRED, features: ['DASHBOARD', 'OLD'] };
+        const replacement = { ...REPLACEMENT, features: ['DASHBOARD', 'NEW'] };
+        const { service, port } = retiring({
+            bound: [boundTo('t1')],
+            rows: [retired, replacement],
+            names: namesWhere({ NEW: 'OLD' }),
+        });
+
+        const preview = await service.preview(retired.id, replacement.id, NOW);
+        await service.announce(retired.id, replacement.id, ['sub-t1'], ACTOR, NOW);
+
+        const [notice] = port.sent;
+        for (const said of [preview, notice]) {
+            assert.deepEqual(said.changes, PRICE_CHANGES);
+            assert.deepEqual(said.retired.features, ['DASHBOARD', 'NEW']);
+            assert.deepEqual(said.replacement.features, ['DASHBOARD', 'NEW']);
+        }
     });
 
     // @requirement SC-SUB-025 — A version is retired only off sale, and only where the operator's terms allow it
@@ -1958,5 +1986,50 @@ describe('an installation that cannot find whom a retirement reaches', () => {
 
     test('starts while they do not, since it never retires', () => {
         assert.doesNotThrow(() => blindWith(false).onModuleInit());
+    });
+});
+
+// @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+describe('a retirement announced before one of its features was replaced', () => {
+    const OF_BEFORE = { ...RETIRED, features: ['OLD'] };
+    const RENAMING = { ...REPLACEMENT, features: ['NEW'] };
+    /** What `notice` names as changing, and the features of both versions. */
+    const readOf = ({ changes, retired, replacement }) => [
+        changes.map(({ field }) => field),
+        retired.features,
+        replacement.features,
+    ];
+    const THE_PRICE_ALONE = [['monthlyNet'], ['NEW'], ['NEW']];
+
+    test('reads on the tenant’s page as changing the price alone, and stays on record as told', async () => {
+        const names = namesUntilReplaced();
+        const { service, notices, port } = retiring({ rows: [OF_BEFORE, RENAMING], names });
+        await service.announce(RETIRED.id, REPLACEMENT.id, ['sub-t1', 'sub-t2'], ACTOR, NOW);
+        const [told] = port.sent;
+        assert.deepEqual(readOf(told)[1], ['OLD'], 'premise: told by the key of then');
+        const { subscription } = boundTo('t1');
+        assert.deepEqual(await service.pendingFor(subscription, NOW), told);
+        names.replace({ NEW: 'OLD' });
+
+        const pending = await service.pendingFor(subscription, NOW);
+
+        assert.deepEqual(readOf(pending), THE_PRICE_ALONE);
+        const [record] = await notices.listForSubscription('sub-t1');
+        assert.deepEqual(record.content, told);
+    });
+
+    test('goes out late by the names of the day it is sent', async () => {
+        const names = namesUntilReplaced();
+        let recipients = [];
+        const port = sendingPort(() => ({ recipients, channel: 'email' }));
+        const { service } = retiring({ rows: [OF_BEFORE, RENAMING], names, port });
+        await service.announce(RETIRED.id, REPLACEMENT.id, ['sub-t1', 'sub-t2'], ACTOR, NOW);
+        names.replace({ NEW: 'OLD' });
+        recipients = ['admin@example.com'];
+        port.sent.length = 0;
+
+        await service.sendUndelivered(new Date(NOW.getTime() + 60_000));
+
+        assert.deepEqual(port.sent.map(readOf), [THE_PRICE_ALONE, THE_PRICE_ALONE]);
     });
 });

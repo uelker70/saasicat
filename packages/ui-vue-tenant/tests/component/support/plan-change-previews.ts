@@ -1,6 +1,7 @@
 // The preview a plan change is answered with, as the server answers it: with
 // the days of the moment it takes effect (`answered`).
 
+import type { OpenPeriodsWithDays } from '@saasicat/core';
 import type {
     AddOnEndingShape,
     PlanChangePreviewIssueShape,
@@ -85,6 +86,20 @@ export const IMMEDIATE_UPGRADE: PlanChangePreviewShape = {
     creditToAccountNet: 0,
 };
 
+/**
+ * `net` nobody has charged yet for December, a month from midnight to midnight
+ * in the installation's zone, `addOns` naming whose it is where it is not the
+ * whole subscription's.
+ */
+export const openForDecember = (
+    net: number,
+    addOns: readonly string[] | null = null,
+): OpenPeriodsWithDays =>
+    answered({ net, from: '2026-11-30T23:00:00.000Z', until: '2026-12-31T23:00:00.000Z', addOns }, [
+        'from',
+        'until',
+    ]);
+
 /** An add-on the change ends, as the preview names it. */
 export function addOnEnding(bundleName: string, creditNet: number): AddOnEndingShape {
     return {
@@ -100,7 +115,7 @@ export function addOnEnding(bundleName: string, creditNet: number): AddOnEndingS
 export function endsWithChange(bundleName: string, creditNet: string): PlanChangePreviewIssueShape {
     return {
         code: 'ADD_ON_ENDS_WITH_CHANGE',
-        message: `${bundleName} is included in Business. Your add-on ends with this change, and we credit you ${creditNet} EUR of what you paid for it.`,
+        message: `${bundleName} is included in Business. Your add-on ends with this change, and we credit you ${creditNet} EUR for the time after that.`,
         params: { bundleName, coveredBy: 'Business', creditNet, currency: 'EUR' },
     };
 }

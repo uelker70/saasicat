@@ -108,6 +108,7 @@ import { formatDay, formatMessage } from '../../client/i18n/format.js';
 import { formatStoredDay, lastDayBefore, storedDayOf } from '../../client/installation-day.js';
 import { isZeroPrice } from '../../client/price-input.js';
 import type { HintLabels, KeyLabels } from '../../client/strict-mode-hints.js';
+import { versionChangesIn } from '../../client/version-changes.js';
 import KvBlock from '../../ui/data/KvBlock.vue';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
@@ -176,6 +177,14 @@ const forceRegressive = ref(false);
 const allowZeroPrice = ref(false);
 const submitting = ref(false);
 const refusal = ref<unknown>(null);
+/**
+ * What the server found the version to change, where it asks for a confirmation
+ * the page did not. The page compares what it read before: the draft may have
+ * been changed since, or a new key been marked as not built yet. Kept until the
+ * dialog is opened again, so that what is confirmed stays on screen while it is
+ * sent.
+ */
+const foundByServer = ref<VersionChange[] | null>(null);
 
 watch(
     () => [props.modelValue, props.draft.id],
@@ -183,14 +192,16 @@ watch(
         forceRegressive.value = false;
         allowZeroPrice.value = false;
         refusal.value = null;
+        foundByServer.value = null;
     },
 );
 
-const diff = computed(() =>
-    props.previous
+const diff = computed(() => {
+    if (foundByServer.value) return { changes: foundByServer.value, nonRegressive: false };
+    return props.previous
         ? props.classifyDiff(props.previous, props.draft)
-        : { changes: [], nonRegressive: true },
-);
+        : { changes: [], nonRegressive: true };
+});
 
 /** The server asks for a word on an explicit zero; no price at all is another matter. */
 const namesZeroPrice = computed(
@@ -360,6 +371,8 @@ async function onSubmit(): Promise<void> {
         open.value = false;
     } catch (err) {
         refusal.value = err;
+        const found = versionChangesIn(err);
+        if (found.some(({ direction }) => direction === 'REGRESSION')) foundByServer.value = found;
     } finally {
         submitting.value = false;
     }

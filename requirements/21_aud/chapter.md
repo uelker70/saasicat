@@ -530,6 +530,15 @@ _Tested by:_
         - renders into the same bytes every time, and dated when the contract was written
         - runs on over as many pages as its lines need, each numbered
         - is refused for a contract that names no issuer
+    - where a contract’s confirmation sets its text
+        - keeps ${what} between the margins, every run clear of every other, and every line whole
+        - goes on in the next line with a rhythm and a following page’s heading that an
+          application’s wider typeface takes past their place
+        - sets an id that fits its column on one line
+        - breaks an id wider than its column behind the last hyphen that fits
+        - breaks a number wider than its column with ${what} after the last character that fits
+        - is read by a check that reports a run past the margin and runs that overlap, not runs that
+          touch
 - `packages/nest/tests/a-contract-is-confirmed.test.js`
     - a contract written is confirmed
         - rendered from the contract with the footer the file names and the zone it is told in,

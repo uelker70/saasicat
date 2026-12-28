@@ -11,6 +11,7 @@ import 'reflect-metadata';
 
 import { bookingOf, subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const BERLIN = { timeZone: 'Europe/Berlin' };
 /** Midnight before 1 December in Berlin: 30 November in UTC. */
@@ -26,6 +27,7 @@ function routeIn(settings, booking = {}) {
     });
     const service = {
         listForSubscription: async () => [{ ...record, bundleKey: 'REPORTS', label: 'Reports' }],
+        ...NAMES_AS_WRITTEN,
         featureNeedsOf: async () => null,
         addBundleToSubscription: async () => record,
         cancelBundleFromSubscription: async () => record,

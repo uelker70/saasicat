@@ -6,6 +6,7 @@ import {
     IsArray,
     IsIn,
     IsInt,
+    IsISO8601,
     IsNotEmpty,
     IsOptional,
     IsString,
@@ -16,6 +17,8 @@ import {
 } from 'class-validator';
 
 import { BUNDLE_PRICE_LOOKUP_LIMIT } from '@saasicat/core';
+
+import { OFFERED_CLASSES, type OfferedClass } from '../offer-class-shown.js';
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(T.*)?$/;
 
@@ -111,6 +114,19 @@ export class SwitchSubscriptionBundleDto {
     bundleVersionId!: string;
 }
 
+/** Taking a newer version of an add-on: the version the page showed, and the kind of offer it was. */
+export class AcceptBundleVersionOfferDto extends SwitchSubscriptionBundleDto {
+    /**
+     * The kind of offer the page showed (`class` of the offer). Optional, and
+     * checked rather than trusted: an offer that is of another kind by now
+     * applies at another time and may charge at once, so the switch is refused
+     * with `BUNDLE_VERSION_OFFER_CHANGED` and the offer as it stands.
+     */
+    @IsOptional()
+    @IsIn(OFFERED_CLASSES)
+    class?: OfferedClass;
+}
+
 export class CancelSubscriptionBundleDto {
     /**
      * Optional — default = `new Date()` server-side. Format: ISO-8601
@@ -122,6 +138,16 @@ export class CancelSubscriptionBundleDto {
         message: 'canceledAt must be an ISO date (YYYY-MM-DD)',
     })
     canceledAt?: string;
+
+    /**
+     * The date the page said the add-on ends on (`effectiveAt` of the cancel
+     * preview it showed). Optional, and checked rather than trusted: where the
+     * cancellation takes effect on another date by now, it is refused with
+     * `SUBSCRIPTION_CHANGED` and nothing is written.
+     */
+    @IsOptional()
+    @IsISO8601()
+    expectedEffectiveAt?: string;
 }
 
 export class ReactivateSubscriptionBundleDto {

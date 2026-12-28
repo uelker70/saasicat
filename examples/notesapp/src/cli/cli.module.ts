@@ -35,11 +35,11 @@ import { NotesOperators } from './notes-operators';
  * `docs/guides/extend-your-cli.md` lists every command the platform ships; an
  * application registers the ones its options switch on.
  *
- * It starts the platform from the application's own options. Every start
- * mirrors the code's capabilities and features into the catalogue, and a start
- * that left out the notes app's modules would find fewer of them than the
- * application and mark the rest obsolete; the admin module adds the manifest
- * contribution the doctor reads. So the CLI imports both. It does not import
+ * It starts the platform from the application's own options. The doctor
+ * compares the features of every contract in force with those the loaded
+ * modules declare, and would take a feature of a module left out for one the
+ * application no longer has; the admin module adds the manifest contribution
+ * the doctor reads. So the CLI imports both. It does not import
  * `ScheduleModule`: the platform's runs belong to the application, not to a
  * command waiting for a second factor.
  */

@@ -17,11 +17,14 @@ import {
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 import { planNamed } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import { featuresKeptPast } from './add-on-version-at.js';
 import { isMovedBy } from './contract-ahead.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { versionTheChangeBinds } from './features-the-change-binds.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
@@ -78,6 +81,10 @@ export class TrialConversionReadingService {
         @Optional()
         @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
         private readonly notices: SubscriptionNoticeRepository | null = null,
+        // The names the plan and the add-ons are weighed by. Provided wherever
+        // this module is; null only in a service constructed directly.
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: NamesOfFeatures | null = null,
     ) {}
 
     /** Whether the installation reads bookings; without them the decision reads none beside any trial. */
@@ -94,13 +101,15 @@ export class TrialConversionReadingService {
     async read(tenantId: string): Promise<TrialToConvert> {
         const subscription = await this.subscriptions.findForTenant(tenantId);
         const isTrial = subscription?.status === 'TRIAL';
+        const standingNames = await standingNamesFrom(this.entitlements);
         return {
             tenantId,
             subscription,
             planName: subscription ? await planNamed(this.catalogs, subscription.plan) : '',
             changeBinds: isTrial ? await this.changeOf(subscription) : null,
             contracts: (await this.contracts?.list({ tenantId })) ?? null,
-            bookings: isTrial ? await this.bookingsOf(subscription) : [],
+            bookings: isTrial ? await this.bookingsOf(subscription, standingNames) : [],
+            standingNames,
             bindsPlanVersion: this.writes.bindsPlanVersion !== false,
             timeZone: installationZoneOf(this.settings),
         };
@@ -128,10 +137,10 @@ export class TrialConversionReadingService {
      * the bookings by the booking that ended. None where the port names no
      * subscription id: without one the conversion is refused.
      */
-    private async bookingsOf({
-        id,
-        trialEndsAt,
-    }: SubscriptionUsageRecord): Promise<BookingToConvert[]> {
+    private async bookingsOf(
+        { id, trialEndsAt }: SubscriptionUsageRecord,
+        standingNames: StandingNames,
+    ): Promise<BookingToConvert[]> {
         if (!this.bookings || !trialEndsAt || !id) return [];
         const bookings = await this.bookings.listBySubscription(id);
         if (bookings.length === 0) return [];
@@ -160,6 +169,7 @@ export class TrialConversionReadingService {
                         at: trialEndsAt,
                         told: ahead,
                         features: version.features,
+                        standingNames,
                     }),
                     movedBy: moves.find((move) => isMovedBy(move, booking))?.retirementId,
                 };

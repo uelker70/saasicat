@@ -7,6 +7,7 @@ import {
     type TransactionContext,
 } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import type { AddOnAhead } from './add-on-fits-plan.js';
 import { featuresKeptPast, versionIdAt } from './add-on-version-at.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
@@ -89,6 +90,7 @@ export async function stayingBundleVersions(
     bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
     bundles: Pick<BundleRepository, 'findVersionById'>,
     subscriptionId: string,
+    standingNames: StandingNames,
     asOf: Date = new Date(),
     told: readonly AddOnAhead[] = [],
 ): Promise<StayingVersion[]> {
@@ -101,6 +103,7 @@ export async function stayingBundleVersions(
             at: asOf,
             told,
             features: version.features,
+            standingNames,
         });
         staying.push({ ...version, keeps });
     }

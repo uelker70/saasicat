@@ -53,7 +53,6 @@ import type {
     PaymentEventClaim,
     RecordSubscriberPaymentMethodData,
     ScheduledPlanChangeInput,
-    SubscriberPaymentMethodRecord,
     SubscriberPaymentMethodReference,
     SubscriptionContractParties,
     SubscriptionContractRecord,
@@ -142,7 +141,19 @@ import type {
     PersistenceContractHarness,
 } from './harness.types.js';
 
+/** How long a scenario holds a write another meets on a store that declares no locks. */
 const LOCK_HOLD_MS = 150;
+
+/**
+ * How long a scenario gives a call to show that it waits, or that it does not.
+ * Far above a call that does not wait, on a busy machine too, and below
+ * Prisma's default transaction timeout of five seconds, which would answer
+ * first otherwise.
+ */
+const LOCK_LIMIT_MS = 2_000;
+
+/** How often a scenario asks the harness whether a call waits by now. */
+const LOCK_POLL_MS = 10;
 
 /** A tenant's user changing its billing details, tagged as the audit log tags them. */
 const TENANT_USER = 'web:owner@tenant.example:tenant-self-service';
@@ -857,6 +868,143 @@ function signal(): { reached: Promise<void>; reach: () => void } {
         reach = resolve;
     });
     return { reached, reach };
+}
+
+/**
+ * Answers `call`, or refuses once it has not landed within `LOCK_LIMIT_MS`,
+ * saying with `otherwise` what it waits for then. The transaction this is
+ * called on gives up with the refusal, which is what lets the call land.
+ */
+async function beforeTheLimit<T>(call: Promise<T>, otherwise: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+            () =>
+                reject(new Error(`the call did not land within ${LOCK_LIMIT_MS} ms: ${otherwise}`)),
+            LOCK_LIMIT_MS,
+        );
+    });
+    try {
+        return await Promise.race([call, waited]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * Holds the transaction it is called on until each of `calls` has shown that it
+ * waits for a lock of it, and refuses as soon as one of them ends instead.
+ *
+ * A call shows it by not having ended within `LOCK_LIMIT_MS`: a store that
+ * locks passes however slow it is, and one that does not is refused as soon as
+ * the call lands within that time. A call that lands later is not judged: to
+ * refuse it would fail a store that locks and is slow.
+ *
+ * A harness that says how many sessions wait for a lock ends the hold as soon
+ * as that many do. It shortens the hold and never prolongs it: a count that
+ * needs a connection the scenario itself holds is not answered before the hold
+ * ends.
+ */
+async function assertWaits(
+    harness: PersistenceContractHarness,
+    calls: ReadonlyArray<Promise<unknown>>,
+    what: string,
+): Promise<void> {
+    let decided = false;
+    const ended = Promise.race(
+        calls.map((call) =>
+            call.then(
+                () => assert.fail(`${what} did not wait: it ended while the lock was held`),
+                (error: unknown) => {
+                    throw new Error(`${what} failed instead of waiting: ${String(error)}`, {
+                        cause: error,
+                    });
+                },
+            ),
+        ),
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, LOCK_LIMIT_MS);
+    });
+    const seenWaiting = async () => {
+        if (!harness.sessionsWaitingForALock) return limit;
+        while (!decided) {
+            if ((await harness.sessionsWaitingForALock()) >= calls.length) return;
+            await sleep(LOCK_POLL_MS);
+        }
+    };
+    try {
+        await Promise.race([ended, limit, seenWaiting()]);
+    } finally {
+        decided = true;
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * Holds the transaction it is called on while `call`, which `what` names,
+ * meets a write of it: until the call is seen waiting where the store locks,
+ * and for a moment where it declares that it does not, because only what the
+ * two leave behind can be judged there.
+ */
+async function holdAgainst(
+    harness: PersistenceContractHarness,
+    call: Promise<unknown>,
+    what: string,
+): Promise<void> {
+    if (harness.adapter.capabilities.pessimisticLocking) await assertWaits(harness, [call], what);
+    else await sleep(LOCK_HOLD_MS);
+}
+
+/**
+ * Runs `first`, which starts `second` itself, at the moment it holds what the
+ * two meet at: however slow the store is, the second is asked for while the
+ * first is under way. Answers what both answered, and ends only once both have
+ * — a call left running would write into the next scenario's store.
+ */
+async function meeting<F, S>(
+    first: (start: () => Promise<S>) => Promise<F>,
+    second: () => Promise<S>,
+): Promise<{ first: F; second: S }> {
+    const started: Promise<S>[] = [];
+    try {
+        const answered = await first(() => {
+            const call = second();
+            // A call that fails while the first still holds is thrown below;
+            // unhandled until then, it would end the process.
+            call.catch(() => {});
+            started.push(call);
+            return call;
+        });
+        const [beside] = started;
+        assert.ok(beside, 'the first ended without starting the second');
+        return { first: answered, second: await beside };
+    } finally {
+        await Promise.allSettled(started);
+    }
+}
+
+/**
+ * Runs `act` on a transaction and, while that one is still open, on a second,
+ * which `what` names and which has to wait for it. `act` is told which of the
+ * two it runs as. Answers what each answered.
+ */
+function inTurn<T>(
+    harness: PersistenceContractHarness,
+    act: (tx: TransactionContext, turn: 'first' | 'second') => Promise<T>,
+    what: string,
+): Promise<{ first: T; second: T }> {
+    const runner = harness.adapter.transactionRunner;
+    return meeting(
+        (start) =>
+            runner.run(async (tx) => {
+                const answered = await act(tx, 'first');
+                await assertWaits(harness, [start()], what);
+                return answered;
+            }),
+        () => runner.run((tx) => act(tx, 'second')),
+    );
 }
 
 /** Runs a write and answers what it answered, and the window of time it ran in. */
@@ -3746,28 +3894,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 planVersionId,
             });
 
-            const sections: Array<{ enter: number; exit: number }> = [];
-            const critical = (tx: TransactionContext) =>
-                adapter.subscriptionRepository
-                    .findByTenantIdLocked('tenant-a', tx)
-                    .then(async () => {
-                        const enter = Date.now();
-                        await sleep(LOCK_HOLD_MS);
-                        sections.push({ enter, exit: Date.now() });
-                    });
-
-            await Promise.all([
-                adapter.transactionRunner.run(critical),
-                adapter.transactionRunner.run(critical),
-            ]);
-
-            assert.equal(sections.length, 2);
-            sections.sort((a, b) => a.enter - b.enter);
-            assert.ok(
-                sections[1].enter >= sections[0].exit,
-                `critical sections overlap: [${sections[0].enter}, ${sections[0].exit}] vs ` +
-                    `[${sections[1].enter}, ${sections[1].exit}] — row lock not effective`,
+            const { first, second } = await inTurn(
+                harness,
+                (tx) => adapter.subscriptionRepository.findByTenantIdLocked('tenant-a', tx),
+                'the second lock',
             );
+
+            assert.deepEqual([first?.tenantId, second?.tenantId], ['tenant-a', 'tenant-a']);
         });
 
         // -------------------------------------------------------------
@@ -4381,18 +4514,21 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { transactionRunner } = harness.adapter;
             await holds.take({ promoCodeId, checkoutOfferId: 'offer-1', expiresAt: inDays(30) });
 
-            let released: Promise<boolean> | undefined;
-            const converted = await transactionRunner.run(async (tx) => {
-                await holds.handOver('offer-1', new Date(), tx);
-                // Started while the hand-over holds the row, so it waits for the
-                // conversion to commit and then finds nothing left to release.
-                released = holds.release('offer-1');
-                await sleep(LOCK_HOLD_MS);
-                return holds.convertHandedOver(promoCodeId, tx);
-            });
+            const { first: converted, second: released } = await meeting(
+                (start) =>
+                    transactionRunner.run(async (tx) => {
+                        await holds.handOver('offer-1', new Date(), tx);
+                        // It meets the row the hand-over holds, so it waits for
+                        // the conversion to commit and then finds nothing left
+                        // to release.
+                        await assertWaits(harness, [start()], 'the release');
+                        return holds.convertHandedOver(promoCodeId, tx);
+                    }),
+                async () => holds.release('offer-1'),
+            );
 
             assert.equal(converted, true);
-            assert.equal(await released, false);
+            assert.equal(released, false);
             assert.deepEqual(await counts(), { held: 0, redeemed: 1 });
         });
 
@@ -6358,26 +6494,24 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 subscriberFor('tenant-corrected-twice', 'Original GmbH'),
             );
             assert.ok(created);
-            // Each correction holds its transaction open a moment after writing,
-            // so the other one arrives while it is uncommitted. Without a lock the
-            // second reads 'Original GmbH' and records that as what it replaced.
-            const correctTo = (legalName: string) =>
-                adapter.transactionRunner.run(async (tx) => {
-                    await subscribers.correctIdentity(
+            // The second correction is asked for while the first is written and
+            // not committed. Without a lock it reads 'Original GmbH' and records
+            // that as what it replaced.
+            const names = { first: 'Erste Korrektur GmbH', second: 'Zweite Korrektur GmbH' };
+            await inTurn(
+                harness,
+                (tx, turn) =>
+                    subscribers.correctIdentity(
                         created.id,
                         {
-                            corrected: { legalName },
-                            reason: `to ${legalName}`,
+                            corrected: { legalName: names[turn] },
+                            reason: `to ${names[turn]}`,
                             correctedBy: 'operator:anna',
                         },
                         tx,
-                    );
-                    await sleep(LOCK_HOLD_MS);
-                });
-            await Promise.all([
-                correctTo('Erste Korrektur GmbH'),
-                correctTo('Zweite Korrektur GmbH'),
-            ]);
+                    ),
+                'the second correction',
+            );
 
             const listed = await subscribers.listCorrections(created.id);
             assert.equal(listed.length, 2, JSON.stringify(listed));
@@ -6803,28 +6937,28 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 vatId: 'ATU12345678',
             });
             assert.ok(created);
-            // The later-dated check starts first and holds its transaction open,
-            // so the earlier-dated one is written after it. Without the lock both
-            // read "no check counts" and the one written last would count.
-            const recordAt = (day: string, valid: boolean) =>
-                adapter.transactionRunner.run(async (tx) => {
-                    await subscribers.recordVatIdCheck(
+            // The earlier-dated check is asked for while the later-dated one is
+            // written and not committed. Without the lock both read "no check
+            // counts" and the one written last would count.
+            const checks = {
+                first: { checkedAt: new Date('2026-11-01T08:30:00.000Z'), valid: false },
+                second: { checkedAt: new Date('2026-10-01T08:30:00.000Z'), valid: true },
+            };
+            await inTurn(
+                harness,
+                (tx, turn) =>
+                    subscribers.recordVatIdCheck(
                         created.id,
                         {
                             vatId: 'ATU12345678',
-                            checkedAt: new Date(`${day}T08:30:00.000Z`),
-                            valid,
+                            ...checks[turn],
                             service: 'VIES',
                             confirmation: {},
                         },
                         tx,
-                    );
-                    await sleep(LOCK_HOLD_MS);
-                });
-            await Promise.all([
-                recordAt('2026-11-01', false),
-                sleep(LOCK_HOLD_MS / 3).then(() => recordAt('2026-10-01', true)),
-            ]);
+                    ),
+                'the earlier-dated check',
+            );
 
             const counting = await subscribers.findCurrentVatIdCheck(created.id);
             assert.equal(counting?.checkedAt.toISOString(), '2026-11-01T08:30:00.000Z');
@@ -6847,15 +6981,21 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 country: 'DE',
             });
             assert.ok(created);
-            // As with two corrections: each holds its transaction open after
-            // writing, so the other arrives while it is uncommitted. Without a
-            // lock both read 'DE' and record it as what they replaced.
-            const moveTo = (country: string) =>
-                adapter.transactionRunner.run(async (tx) => {
-                    await subscribers.updateContact(created.id, { country }, TENANT_USER, tx);
-                    await sleep(LOCK_HOLD_MS);
-                });
-            await Promise.all([moveTo('AT'), moveTo('CH')]);
+            // As with two corrections: the second is asked for while the first is
+            // written and not committed. Without a lock both read 'DE' and record
+            // it as what they replaced.
+            const countries = { first: 'AT', second: 'CH' };
+            await inTurn(
+                harness,
+                (tx, turn) =>
+                    subscribers.updateContact(
+                        created.id,
+                        { country: countries[turn] },
+                        TENANT_USER,
+                        tx,
+                    ),
+                'the second change',
+            );
 
             const listed = await subscribers.listTaxOriginChanges(created.id);
             assert.equal(listed.length, 2, JSON.stringify(listed));
@@ -7583,36 +7723,32 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
                 return;
             }
+            const claim = (event: string, tx: TransactionContext) =>
+                log.claim(eventAt('stripe-main', event), tx);
+
             // Committed: the second delivery is the duplicate.
-            const [committed, afterCommit] = await Promise.all([
-                adapter.transactionRunner.run(async (tx) => {
-                    const claimed = await log.claim(eventAt('stripe-main', 'evt_race'), tx);
-                    await sleep(LOCK_HOLD_MS);
-                    return claimed;
-                }),
-                sleep(LOCK_HOLD_MS / 3).then(() =>
-                    adapter.transactionRunner.run((tx) =>
-                        log.claim(eventAt('stripe-main', 'evt_race'), tx),
-                    ),
-                ),
-            ]);
+            const { first: committed, second: afterCommit } = await inTurn(
+                harness,
+                (tx) => claim('evt_race', tx),
+                'the second delivery',
+            );
             assert.deepEqual([committed, afterCommit], [true, false]);
 
             // Rolled back: the second delivery is the one that handles it.
-            const [rolledBack, afterRollback] = await Promise.allSettled([
-                adapter.transactionRunner.run(async (tx) => {
-                    await log.claim(eventAt('stripe-main', 'evt_race_back'), tx);
-                    await sleep(LOCK_HOLD_MS);
-                    throw new Error('the first delivery failed');
-                }),
-                sleep(LOCK_HOLD_MS / 3).then(() =>
-                    adapter.transactionRunner.run((tx) =>
-                        log.claim(eventAt('stripe-main', 'evt_race_back'), tx),
+            const failed = new Error('the first delivery failed');
+            const { second: afterRollback } = await meeting(
+                (start) =>
+                    assert.rejects(
+                        adapter.transactionRunner.run(async (tx) => {
+                            await claim('evt_race_back', tx);
+                            await assertWaits(harness, [start()], 'the second delivery');
+                            throw failed;
+                        }),
+                        (error) => error === failed,
                     ),
-                ),
-            ]);
-            assert.equal(rolledBack.status, 'rejected');
-            assert.deepEqual(afterRollback, { status: 'fulfilled', value: true });
+                () => adapter.transactionRunner.run((tx) => claim('evt_race_back', tx)),
+            );
+            assert.equal(afterRollback, true);
         });
 
         test('an event that changed nothing gives its session back, and stays claimed itself', async (t) => {
@@ -7663,24 +7799,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             // session's own index both would be claimed, and each would set the
             // session's payment method up — a second tenant for one sign-up.
             const session = 'cs_at_once';
-            const [first, second] = await Promise.all([
-                adapter.transactionRunner.run(async (tx) => {
-                    const claimed = await log.claim(
-                        eventAt('stripe-main', 'evt_at_once_a', { sessionId: session }),
-                        tx,
-                    );
-                    await sleep(LOCK_HOLD_MS);
-                    return claimed;
-                }),
-                sleep(LOCK_HOLD_MS / 3).then(() =>
-                    adapter.transactionRunner.run((tx) =>
-                        log.claim(
-                            eventAt('stripe-main', 'evt_at_once_b', { sessionId: session }),
-                            tx,
-                        ),
-                    ),
-                ),
-            ]);
+            const events = { first: 'evt_at_once_a', second: 'evt_at_once_b' };
+            const { first, second } = await inTurn(
+                harness,
+                (tx, turn) =>
+                    log.claim(eventAt('stripe-main', events[turn], { sessionId: session }), tx),
+                'the second event',
+            );
             assert.deepEqual([first, second], [true, false]);
         });
 
@@ -7873,21 +7998,22 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ),
             );
 
-            const [held, refused] = await Promise.allSettled([
-                adapter.transactionRunner.run(async (tx) => {
-                    const result = await methods.recordConfirmed(
-                        paymentMethodFor(
-                            holder.subscriberId,
-                            'pm_at_once_shared',
-                            '2026-09-01T10:00:00.000Z',
-                        ),
-                        tx,
-                    );
-                    await sleep(LOCK_HOLD_MS);
-                    return result;
-                }),
-                sleep(LOCK_HOLD_MS / 3).then(() =>
-                    adapter.transactionRunner.run(async (tx) => {
+            const run = adapter.transactionRunner.run.bind(adapter.transactionRunner);
+            const { second: keptByTheStranger } = await meeting(
+                (start) =>
+                    run(async (tx) => {
+                        await methods.recordConfirmed(
+                            paymentMethodFor(
+                                holder.subscriberId,
+                                'pm_at_once_shared',
+                                '2026-09-01T10:00:00.000Z',
+                            ),
+                            tx,
+                        );
+                        await holdAgainst(harness, start(), "the stranger's confirmation");
+                    }),
+                () =>
+                    run(async (tx) => {
                         // The read cannot see the other transaction's row, so
                         // this refusal is the reference's own key answering.
                         await assert.rejects(
@@ -7906,19 +8032,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         // nothing to undo and nothing that stops it being used.
                         return methods.findActive(stranger.subscriberId, tx);
                     }),
-                ),
-            ]);
-
-            assert.equal(held.status, 'fulfilled');
-            assert.equal(
-                refused.status,
-                'fulfilled',
-                String((refused as { reason?: unknown }).reason),
             );
+
             assert.equal(
-                refused.status === 'fulfilled'
-                    ? (refused.value as SubscriberPaymentMethodRecord | null)?.paymentMethodRef
-                    : null,
+                keptByTheStranger?.paymentMethodRef,
                 'pm_of_the_stranger',
                 'the refused confirmation left the stranger the payment method it had',
             );
@@ -8423,18 +8540,26 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             // Each writes a charge of its own period, so no key makes one wait
             // for the other: only the turn does.
-            const read: number[] = [];
-            const inItsTurn = (month: string) =>
+            const inItsTurn = (month: string, beforeItWrites: () => Promise<void>) =>
                 adapter.transactionRunner.run(async (tx) => {
                     await ledger.holdAccount(subscriberId, tx);
-                    read.push((await ledger.listBySubscription(subscriptionId, tx)).length);
-                    await sleep(LOCK_HOLD_MS);
+                    const read = await ledger.listBySubscription(subscriptionId, tx);
+                    await beforeItWrites();
                     const periodStart = new Date(`2026-${month}-01T00:00:00.000Z`);
                     await ledger.recordCharges([charge({ periodStart })], tx);
+                    return read.length;
                 });
-            await Promise.all([inItsTurn('04'), inItsTurn('05')]);
+            const { first, second } = await meeting(
+                (start) =>
+                    inItsTurn('04', () => assertWaits(harness, [start()], 'the second turn')),
+                () => inItsTurn('05', async () => {}),
+            );
 
-            assert.deepEqual(read, [0, 1], 'the second read before the first had written');
+            assert.deepEqual(
+                [first, second],
+                [0, 1],
+                'the second read before the first had written',
+            );
         });
 
         // @requirement SC-PRIC-136
@@ -8451,18 +8576,21 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             // What refers to the subscriber does not change it, so it does not
             // wait: an invoice run or a payment goes on beside a cancellation.
-            const beside = await adapter.transactionRunner.run(async (tx) => {
-                await ledger.holdAccount(subscriberId, tx);
-                const written = Promise.all([
-                    ledger.recordCharges([charge()]),
-                    adapter.transactionRunner.run((other) =>
-                        another.ledger.holdAccount(another.subscriberId, other),
-                    ),
-                ]).then(() => 'went on');
-                return Promise.race([written, sleep(10 * LOCK_HOLD_MS).then(() => 'waited')]);
-            });
+            const run = adapter.transactionRunner.run.bind(adapter.transactionRunner);
+            const { second } = await meeting(
+                (start) =>
+                    run(async (tx) => {
+                        await ledger.holdAccount(subscriberId, tx);
+                        await beforeTheLimit(start(), 'it waits for an account it does not change');
+                    }),
+                () =>
+                    Promise.all([
+                        ledger.recordCharges([charge()]),
+                        run((other) => another.ledger.holdAccount(another.subscriberId, other)),
+                    ]),
+            );
 
-            assert.equal(beside, 'went on');
+            assert.equal(second[0].length, 1, 'the charge was not written');
         });
 
         test('the turn of a subscriber that is not there is no error', async (t) => {
@@ -10177,28 +10305,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { collections, ids } = account;
             const [invoiceId] = ids;
 
-            const sections: Array<{ enter: number; exit: number; started: boolean }> = [];
-            const critical = (tx: TransactionContext) =>
-                collections.startAttempt(attemptOf(invoiceId!), tx).then(async (started) => {
-                    const enter = Date.now();
-                    await sleep(LOCK_HOLD_MS);
-                    sections.push({ enter, exit: Date.now(), started: started !== null });
-                });
-
-            await Promise.all([
-                adapter.transactionRunner.run(critical),
-                adapter.transactionRunner.run(critical),
-            ]);
-
-            sections.sort((a, b) => a.enter - b.enter);
-            assert.deepEqual(
-                sections.map((each) => each.started),
-                [true, false],
+            const { first, second } = await inTurn(
+                harness,
+                (tx) => collections.startAttempt(attemptOf(invoiceId!), tx),
+                'the second attempt',
             );
-            assert.ok(
-                sections[1]!.enter >= sections[0]!.exit,
-                'the second attempt was decided before the first transaction ended',
-            );
+
+            assert.deepEqual([first !== null, second !== null], [true, false]);
         });
 
         test('an attempt started on a transaction that rolls back is gone, and the invoice is due again', async (t) => {
@@ -10523,28 +10636,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { collections, ids } = account;
             const planned = await collections.plan(planOf(ids[0]!));
 
-            const sections: Array<{ enter: number; exit: number; taken: boolean }> = [];
-            const critical = (tx: TransactionContext) =>
-                collections.submitPlanned(planned!.id, STARTED_AT, tx).then(async (taken) => {
-                    const enter = Date.now();
-                    await sleep(LOCK_HOLD_MS);
-                    sections.push({ enter, exit: Date.now(), taken: taken !== null });
-                });
-
-            await Promise.all([
-                adapter.transactionRunner.run(critical),
-                adapter.transactionRunner.run(critical),
-            ]);
-
-            sections.sort((a, b) => a.enter - b.enter);
-            assert.deepEqual(
-                sections.map((each) => each.taken),
-                [true, false],
+            const { first, second } = await inTurn(
+                harness,
+                (tx) => collections.submitPlanned(planned!.id, STARTED_AT, tx),
+                'the second submission',
             );
-            assert.ok(
-                sections[1]!.enter >= sections[0]!.exit,
-                'the second was decided before the first transaction ended',
-            );
+
+            assert.deepEqual([first !== null, second !== null], [true, false]);
         });
 
         // @requirement SC-PRIC-101
@@ -11711,35 +11809,27 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             if (!account) return;
             const { collections, attempts } = account;
             const [attempt] = attempts;
-            let release = () => {};
-            const holding = new Promise<void>((resolve) => {
-                release = resolve;
-            });
-            let signalWritten = () => {};
-            const written = new Promise<void>((resolve) => {
-                signalWritten = resolve;
-            });
-            const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
             // The gateway's failure is recorded — outside the invoice's turn,
             // as every answer but a success is — and its transaction kept
             // open, the attempt written and locked, while the run decides.
-            const reported = harness.adapter.transactionRunner.run(async (tx) => {
-                const settled = await collections.recordOutcome(attempt!.id, FAILURE, PAID_AT, tx);
-                signalWritten();
-                await holding;
-                return settled;
-            });
-            // A failing recording rejects here rather than leave the wait open.
-            await Promise.race([written, reported]);
-            const decided = collections.abandonPaid(attempt!.id, PAID_AT);
-            // Time for the decision to reach its write and wait on the lock;
-            // whenever it gets there, it finds the failure.
-            await pause(200);
-            release();
+            const { first: reported, second: decided } = await meeting(
+                (start) =>
+                    harness.adapter.transactionRunner.run(async (tx) => {
+                        const settled = await collections.recordOutcome(
+                            attempt!.id,
+                            FAILURE,
+                            PAID_AT,
+                            tx,
+                        );
+                        await holdAgainst(harness, start(), 'the decision about the request');
+                        return settled;
+                    }),
+                async () => collections.abandonPaid(attempt!.id, PAID_AT),
+            );
 
-            assert.equal(await reported, true);
-            assert.equal(await decided, 'settled', 'a request the gateway answered was sent again');
+            assert.equal(reported, true);
+            assert.equal(decided, 'settled', 'a request the gateway answered was sent again');
             assert.equal((await collections.findById(attempt!.id))?.status, 'FAILED');
         });
 
@@ -12093,24 +12183,21 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const account = await withTwoCredits(t, 'tenant-refund-waits');
             if (!account) return;
             const { payments, subscriberId } = account;
-            let release = () => {};
-            const holding = new Promise<void>((resolve) => {
-                release = resolve;
-            });
-            const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
             // The first refund is recorded and its transaction kept open, with
             // whatever it holds, while the second is reported.
-            const first = harness.adapter.transactionRunner.run(async (tx) => {
-                const recorded = await payments.recordRefund(refundOf('re_a', 'pi_over', 45), tx);
-                await holding;
-                return recorded;
-            });
-            await pause(100);
-            const second = payments.recordRefund(refundOf('re_b', 'pi_over', 45));
-            await pause(200);
-            release();
-            const [a, b] = await Promise.all([first, second]);
+            const { first: a, second: b } = await meeting(
+                (start) =>
+                    harness.adapter.transactionRunner.run(async (tx) => {
+                        const recorded = await payments.recordRefund(
+                            refundOf('re_a', 'pi_over', 45),
+                            tx,
+                        );
+                        await holdAgainst(harness, start(), 'the second refund');
+                        return recorded;
+                    }),
+                async () => payments.recordRefund(refundOf('re_b', 'pi_over', 45)),
+            );
 
             assert.ok(a.outcome === 'recorded' && b.outcome === 'recorded');
             assert.equal(a.unmatched, 0);
@@ -13707,19 +13794,22 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             if (!account) return;
             const { links, run, pageOf, ids } = account;
 
-            const opened = await Promise.all(
-                Array.from({ length: 4 }, () =>
-                    run(async (tx) => {
-                        const page = await links.openPage(pageOf(), tx);
-                        await sleep(LOCK_HOLD_MS);
-                        // The transaction of one that was refused is usable.
-                        assert.equal((await links.listPages([ids[0]!], tx)).length, 1);
-                        return page;
-                    }),
-                ),
+            const open = (whileOpen?: () => Promise<void>) =>
+                run(async (tx) => {
+                    const page = await links.openPage(pageOf(), tx);
+                    await whileOpen?.();
+                    // The transaction of one that was refused is usable.
+                    assert.equal((await links.listPages([ids[0]!], tx)).length, 1);
+                    return page;
+                });
+
+            const { first, second: others } = await meeting(
+                (start) => open(() => holdAgainst(harness, start(), 'the opening of the others')),
+                () => Promise.all([open(), open(), open()]),
             );
 
-            assert.equal(opened.filter(Boolean).length, 1, 'not exactly one page was opened');
+            assert.ok(first, 'the first page was not opened');
+            assert.deepEqual(others, [null, null, null], 'more than one page was opened');
             assert.equal((await links.listPages([ids[0]!])).length, 1);
         });
 
@@ -14119,26 +14209,32 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 if (!account) return;
                 const { links, invoices, payments, run, opening, paymentOn, ids } = account;
                 const page = await opening();
-                let answering: Promise<boolean> = Promise.resolve(false);
-                const answer = async () => {
-                    answering = Promise.resolve(links.recordOpened(page.id, addressOf('cs_1')));
-                    await Promise.race([answering, sleep(LOCK_HOLD_MS)]);
-                };
 
-                const paid = await run(async (tx) => {
-                    await invoices.holdChain(ids[0]!, tx);
-                    if (answerFirst) await answer();
-                    const recorded = await payments.recordPayment(paymentOn(page.id, 'pi_1'), tx);
-                    if (!answerFirst) await answer();
-                    const resolution = { status: 'PAID', ...PAID_BY_CARD } as const;
-                    return (
-                        recorded !== null &&
-                        (await links.resolvePage(page.id, resolution, PAID_AT, tx))
-                    );
-                });
+                const { first: paid, second: answered } = await meeting(
+                    (start) =>
+                        run(async (tx) => {
+                            await invoices.holdChain(ids[0]!, tx);
+                            if (answerFirst) {
+                                await beforeTheLimit(start(), "it waits for the payment's turn");
+                            }
+                            const recorded = await payments.recordPayment(
+                                paymentOn(page.id, 'pi_1'),
+                                tx,
+                            );
+                            if (!answerFirst) {
+                                await assertWaits(harness, [start()], "the gateway's answer");
+                            }
+                            const resolution = { status: 'PAID', ...PAID_BY_CARD } as const;
+                            return (
+                                recorded !== null &&
+                                (await links.resolvePage(page.id, resolution, PAID_AT, tx))
+                            );
+                        }),
+                    async () => links.recordOpened(page.id, addressOf('cs_1')),
+                );
 
                 assert.equal(paid, true);
-                assert.equal(await answering, answerFirst);
+                assert.equal(answered, answerFirst);
                 assert.deepEqual(await links.findPageByKey(page.attemptKey), {
                     ...page,
                     ...(answerFirst ? addressOf('cs_1') : NO_ADDRESS),
@@ -14178,7 +14274,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
          * onto the replacement, or into credits. `owed` names the lines not owed,
          * or not in full: their counter-entries are written on the same turn and
          * stand on the replacement, where any is still owed (`SC-PRIC-020`).
-         * `pause` holds the turn after the shares are read; `fail` throws once
+         * `inItsTurn` runs once the shares are read; `fail` throws once
          * everything is written, so that the transaction rolls back.
          */
         async function cancelInvoice(
@@ -14187,13 +14283,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 replace = true,
                 owed,
                 treatment = INVOICE_TREATMENT,
-                pause = 0,
+                inItsTurn,
                 fail = false,
             }: {
                 replace?: boolean;
                 owed?: { position: number; owed: number }[];
                 treatment?: TaxTreatment;
-                pause?: number;
+                inItsTurn?: () => Promise<void>;
                 fail?: boolean;
             } = {},
         ) {
@@ -14205,7 +14301,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 const cancelled = chain?.invoices.find((each) => each.id === invoiceId);
                 assert.ok(cancelled, `invoice ${invoiceId} was not found in its chain`);
                 const shares = await payments.sharesOf(invoiceId, tx);
-                if (pause > 0) await sleep(pause);
+                await inItsTurn?.();
                 const issue = {
                     ...CORRECTION_ISSUE,
                     subscriber: cancelled.subscriber,
@@ -15157,10 +15253,14 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             // The cancellation of the replacement holds the chain's turn — its
             // first invoice's, another row than the replacement's own — while
             // the payment the replacement was collected for arrives.
-            const cancelling = cancelInvoice(first.replacement.id, { pause: LOCK_HOLD_MS });
-            await sleep(LOCK_HOLD_MS / 3);
-            const paying = payments.recordPayment(paymentOf(collecting, 'pi_race', grosses[0]!));
-            const [second] = await Promise.all([cancelling, paying]);
+            const replaced = first.replacement.id;
+            const { first: second } = await meeting(
+                (start) =>
+                    cancelInvoice(replaced, {
+                        inItsTurn: () => assertWaits(harness, [start()], 'the payment'),
+                    }),
+                async () => payments.recordPayment(paymentOf(collecting, 'pi_race', grosses[0]!)),
+            );
 
             assert.ok(second.replacement);
             assert.deepEqual(
@@ -15186,16 +15286,19 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             if (!account) return;
             const { invoices, ids, subscriberId } = account;
 
-            const outcomes = await Promise.allSettled([
-                cancelInvoice(ids[0]!, { pause: LOCK_HOLD_MS }),
-                cancelInvoice(ids[0]!, { pause: LOCK_HOLD_MS }),
-            ]);
-
-            assert.deepEqual(outcomes.map((each) => each.status).sort(), ['fulfilled', 'rejected']);
-            const refused = outcomes.find((each) => each.status === 'rejected');
-            refusedAs(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_ALREADY_CANCELLED)(
-                refused?.status === 'rejected' ? refused.reason : null,
+            const { second: refused } = await meeting(
+                (start) =>
+                    cancelInvoice(ids[0]!, {
+                        inItsTurn: () => assertWaits(harness, [start()], 'the second cancellation'),
+                    }),
+                () =>
+                    cancelInvoice(ids[0]!).then(
+                        () => null,
+                        (error: unknown) => error,
+                    ),
             );
+
+            refusedAs(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_ALREADY_CANCELLED)(refused);
             assert.equal((await invoices.listBySubscriber(subscriberId)).length, 3);
         });
 
@@ -17306,27 +17409,33 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.ok(ended);
             await Promise.all([1, 2].map(() => port.listOpen('tenant-held')));
 
-            const lifting = harness.adapter.transactionRunner.run(async (tx) => {
-                assert.ok(await port.lockOpen(ended.id, tx), 'the lift found the reason lifted');
-                await sleep(LOCK_HOLD_MS);
-                return port.lift(ended.id, LIFTED_AT, HOLDING_OPERATOR, tx);
-            });
-            await sleep(LOCK_HOLD_MS / 3);
-            const beginning = harness.adapter.transactionRunner.run(async (tx) => {
-                const held = await port.lockOpen(ended.id, tx);
-                if (!held) return null;
-                return port.record(
-                    holdOf({
-                        kind: 'deleting',
-                        reference: 'sub-1',
-                        note: null,
-                        recordedBy: 'job:run',
+            const runner = harness.adapter.transactionRunner;
+            const run = runner.run.bind(runner);
+            const { first: lift, second: begun } = await meeting(
+                (start) =>
+                    run(async (tx) => {
+                        assert.ok(
+                            await port.lockOpen(ended.id, tx),
+                            'the lift found the reason lifted',
+                        );
+                        await assertWaits(harness, [start()], 'the beginning');
+                        return port.lift(ended.id, LIFTED_AT, HOLDING_OPERATOR, tx);
                     }),
-                    tx,
-                );
-            });
-
-            const [lift, begun] = await Promise.all([lifting, beginning]);
+                () =>
+                    run(async (tx) => {
+                        const held = await port.lockOpen(ended.id, tx);
+                        if (!held) return null;
+                        return port.record(
+                            holdOf({
+                                kind: 'deleting',
+                                reference: 'sub-1',
+                                note: null,
+                                recordedBy: 'job:run',
+                            }),
+                            tx,
+                        );
+                    }),
+            );
             assert.ok(lift, 'the lift did not land');
             assert.equal(begun, null, 'a deletion began on a reason that was lifted');
             assert.deepEqual(await port.listOpen('tenant-held'), []);
@@ -17417,16 +17526,16 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.ok(suspension);
             await Promise.all([1, 2].map(() => port.listOpen('tenant-held')));
 
-            const closing = harness.adapter.transactionRunner.run(async (tx) => {
-                const [read] = await port.lockAllOf('tenant-held', tx);
-                assert.equal(read?.liftedAt, null, 'the close found the suspension lifted');
-                await sleep(LOCK_HOLD_MS);
-                return port.lift(suspension.id, LIFTED_AT, closingRun, tx);
-            });
-            await sleep(LOCK_HOLD_MS / 3);
-            const operator = port.lift(suspension.id, LIFTED_AT, HOLDING_OPERATOR);
-
-            const [closed, lifted] = await Promise.all([closing, operator]);
+            const { first: closed, second: lifted } = await meeting(
+                (start) =>
+                    harness.adapter.transactionRunner.run(async (tx) => {
+                        const [read] = await port.lockAllOf('tenant-held', tx);
+                        assert.equal(read?.liftedAt, null, 'the close found the suspension lifted');
+                        await assertWaits(harness, [start()], "the operator's lift");
+                        return port.lift(suspension.id, LIFTED_AT, closingRun, tx);
+                    }),
+                async () => port.lift(suspension.id, LIFTED_AT, HOLDING_OPERATOR),
+            );
             assert.ok(closed, "the close's lift did not land");
             assert.equal(lifted, null, 'the operator lifted a reason the close had read open');
             assert.deepEqual(
@@ -22189,6 +22298,27 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             ),
                     },
                     {
+                        what: 'a cancellation of a booking in another period than it was read in',
+                        ...RUNNING,
+                        refuse: (repository, tx, booking) =>
+                            assert.rejects(
+                                repository.cancel(
+                                    booking.id,
+                                    {
+                                        ...ENDING,
+                                        // Read in a period it does not have.
+                                        whilePeriod: {
+                                            currentPeriodEnd: new Date('2026-09-01T00:00:00.000Z'),
+                                        },
+                                    },
+                                    tx,
+                                ),
+                                refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, {
+                                    subscriptionBundleId: booking.id,
+                                }),
+                            ),
+                    },
+                    {
                         what: 'a cancellation of a booking that is not there',
                         ...RUNNING,
                         refuse: (repository, tx) =>
@@ -22254,7 +22384,11 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     );
                     if (!booking) return;
                     const { repository, id } = booking;
-                    const cancellation = { ...ENDING, whileOn: booking.before };
+                    const cancellation = {
+                        ...ENDING,
+                        whileOn: booking.before,
+                        whilePeriod: booking.before,
+                    };
 
                     await booking.run(async (tx) => {
                         await repository.cancel(id, cancellation, tx);
@@ -22270,7 +22404,48 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             });
 
-            describe('the first period of a booking made without one', () => {
+            /** The end of the period a booking was in before, which its next one follows. */
+            const PERIOD_OVER = new Date('2026-11-16T00:00:00.000Z');
+
+            /** The two writes that open a period of a booking, and how the booking stands before each. */
+            interface PeriodOpening {
+                what: string;
+                key: string;
+                /** What a repository without it declares; null where every repository has it. */
+                gap: ContractGap | null;
+                /** The period the booking is written with. */
+                standsIn: Partial<CreateSubscriptionBundleData>;
+                /** What the repository opens it with, undefined where it has no such write. */
+                writeOf: (
+                    repository: SubscriptionBundleRepository,
+                ) => SubscriptionBundleRepository['openFirstPeriod'];
+            }
+            const PERIOD_OPENINGS: readonly PeriodOpening[] = [
+                {
+                    what: 'the first period of a booking made without one',
+                    key: 'first-period',
+                    gap: 'bookingsFirstPeriodOpened',
+                    standsIn: {},
+                    writeOf: (repository) => repository.openFirstPeriod?.bind(repository),
+                },
+                {
+                    what: 'the next period of a booking whose period is over',
+                    key: 'next-period',
+                    gap: null,
+                    standsIn: {
+                        currentPeriodStart: new Date('2026-10-20T00:00:00.000Z'),
+                        currentPeriodEnd: PERIOD_OVER,
+                    },
+                    writeOf: (repository) => (id, input, tx) =>
+                        repository.openNextPeriod(
+                            id,
+                            { ...input, expectedPeriodEnd: PERIOD_OVER },
+                            tx,
+                        ),
+                },
+            ];
+
+            function openingAPeriod({ key: opening, gap, standsIn, writeOf }: PeriodOpening): void {
                 const PERIOD = {
                     periodStart: new Date('2026-11-16T00:00:00.000Z'),
                     periodEnd: new Date('2026-12-16T00:00:00.000Z'),
@@ -22281,17 +22456,18 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 };
 
                 /**
-                 * A booking of `tenantId` committed with `written` and no
-                 * period unless that names one, then cancelled as `cancelled`
-                 * says; how a caller reads it, and what opens its first period
-                 * from that read. Undefined where the store cannot run it.
+                 * A booking of `tenantId` committed with `written`, in the
+                 * period this write starts from unless that names one, then
+                 * cancelled as `cancelled` says; how a caller reads it, and
+                 * what opens its period from that read. Undefined where the
+                 * store cannot run it.
                  */
                 async function booked(
                     t: TestContext,
                     tenantId: string,
                     {
                         locking = false,
-                        written = {},
+                        written,
                         cancelled = null,
                     }: {
                         locking?: boolean;
@@ -22302,16 +22478,17 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     const scenario = await bookable(t, { locking });
                     if (!scenario) return undefined;
                     const { repository, subscribe, bookingOn } = scenario;
-                    const openFirstPeriod = repository.openFirstPeriod?.bind(repository);
-                    if (!openFirstPeriod) {
-                        missing(t, 'bookingsFirstPeriodOpened');
+                    const openPeriod = writeOf(repository);
+                    if (!openPeriod) {
+                        assert.ok(gap, 'a write every repository has');
+                        missing(t, gap);
                         return undefined;
                     }
                     const subscriptionId = await subscribe(tenantId);
                     const { id } = await repository.add({
                         ...bookingOn(subscriptionId),
                         billingCycle: 'MONTHLY',
-                        ...written,
+                        ...(written ?? standsIn),
                     });
                     if (cancelled) await repository.cancel(id, cancelled);
                     const read = async () => {
@@ -22327,12 +22504,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         read,
                         before,
                         open: (tx?: TransactionContext, period = PERIOD) =>
-                            openFirstPeriod(
+                            openPeriod(
                                 id,
                                 { subscriptionId, whileCancellation: before, ...period },
                                 tx,
                             ),
-                        openFirstPeriod,
+                        openPeriod,
                     };
                 }
 
@@ -22356,7 +22533,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ];
                 for (const { what, key, cancelled } of READ) {
                     test(`is opened and answered for a booking read as ${what} and still so, and nothing else of it changes`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-read-${key}`, {
+                        const booking = await booked(t, `tenant-${opening}-read-${key}`, {
                             cancelled,
                         });
                         if (!booking) return;
@@ -22435,7 +22612,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ];
                 for (const { what, key, cancelled, write } of SINCE) {
                     test(`is not opened where another request ${what} since it was read, and the booking stays as it is`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-since-${key}`, {
+                        const booking = await booked(t, `tenant-${opening}-since-${key}`, {
                             cancelled,
                         });
                         if (!booking) return;
@@ -22455,7 +22632,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     written: Partial<CreateSubscriptionBundleData>;
                 }> = [
                     {
-                        what: 'has a period',
+                        what: 'is in another period',
                         key: 'billed',
                         written: { currentPeriodStart: EARLIER, currentPeriodEnd: LATER },
                     },
@@ -22472,7 +22649,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ];
                 for (const { what, key, written } of LEFT) {
                     test(`is not opened for a booking that ${what}, which stays as it is`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-${key}`, { written });
+                        const booking = await booked(t, `tenant-${opening}-${key}`, { written });
                         if (!booking) return;
 
                         assert.equal(await booking.open(), null);
@@ -22481,12 +22658,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
 
                 test('is not opened for a booking of another tenant, nor for one that is not there', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-untouched');
+                    const booking = await booked(t, `tenant-${opening}-untouched`);
                     if (!booking) return;
-                    const another = await booking.subscribe('tenant-first-period-asking');
+                    const another = await booking.subscribe(`tenant-${opening}-asking`);
 
                     assert.equal(
-                        await booking.openFirstPeriod(booking.id, {
+                        await booking.openPeriod(booking.id, {
                             subscriptionId: another,
                             whileCancellation: booking.before,
                             ...PERIOD,
@@ -22495,7 +22672,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     );
                     assert.deepEqual(await booking.read(), booking.before);
                     assert.equal(
-                        await booking.openFirstPeriod(NO_SUCH_BOOKING, {
+                        await booking.openPeriod(NO_SUCH_BOOKING, {
                             subscriptionId: booking.subscriptionId,
                             whileCancellation: booking.before,
                             ...PERIOD,
@@ -22505,7 +22682,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
 
                 test('is opened once, however many open it at once', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-raced');
+                    const booking = await booked(t, `tenant-${opening}-raced`);
                     if (!booking) return;
                     const ends = ['2026-12-16', '2027-01-16', '2027-02-16'];
 
@@ -22525,7 +22702,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
 
                 test('written on a transaction that rolls back is not written', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-rolled-back');
+                    const booking = await booked(t, `tenant-${opening}-rolled-back`);
                     if (!booking) return;
                     const givenUp = new Error('the caller gives up after opening the period');
 
@@ -22541,7 +22718,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
 
                 test('written on a transaction is answered and seen on it, and elsewhere only once it commits', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-on-its-transaction');
+                    const booking = await booked(t, `tenant-${opening}-on-its-transaction`);
                     if (!booking) return;
                     const { repository, id } = booking;
 
@@ -22563,7 +22740,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
 
                 test('not opened on a transaction leaves it to write on and commit', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-refused', {
+                    const booking = await booked(t, `tenant-${opening}-refused`, {
                         written: { currentPeriodStart: EARLIER, currentPeriodEnd: LATER },
                     });
                     if (!booking) return;
@@ -22591,69 +22768,74 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
                 /**
                  * Opens the period while a transaction that ran `write` is
-                 * still open, and lets that one end as `end` does.
+                 * still open, and lets that one commit, or roll back with
+                 * `givenUp`. Answers what the period's opening answered, and
+                 * the booking as the first left it, `null` where it rolled back.
                  */
                 async function besideAWrite(
                     booking: Booked,
                     write: (typeof HELD)[number]['write'],
-                    end: () => void,
+                    givenUp: Error | null,
                 ) {
-                    const written = signal();
-                    let exit = 0;
-                    const first = booking.run(async (tx) => {
-                        await write(booking, tx);
-                        written.reach();
-                        await sleep(LOCK_HOLD_MS);
-                        const standing = await booking.repository.findById(booking.id, tx);
-                        exit = Date.now();
-                        end();
-                        return standing;
-                    });
-                    // A failing first transaction rejects here rather than leave the wait open.
-                    await Promise.race([written.reached, first]);
-                    const asked = Date.now();
-                    const [beside, ended] = await Promise.allSettled([booking.open(), first]);
-                    assert.ok(asked < exit, 'premise: it was asked for while the first was open');
-                    if (beside.status === 'rejected') throw beside.reason;
-                    return { beside: beside.value, ended };
+                    const { first: standing, second: beside } = await meeting(
+                        (start) =>
+                            booking
+                                .run(async (tx) => {
+                                    await write(booking, tx);
+                                    await assertWaits(harness, [start()], 'the opening beside it');
+                                    const written = await booking.repository.findById(
+                                        booking.id,
+                                        tx,
+                                    );
+                                    if (givenUp) throw givenUp;
+                                    return written;
+                                })
+                                .catch((error: unknown) => {
+                                    if (givenUp && error === givenUp) return null;
+                                    throw error;
+                                }),
+                        () => booking.open(),
+                    );
+                    return { standing, beside };
                 }
 
                 for (const { what, key, cancelled, write } of HELD) {
                     test(`is not opened beside a transaction that ${what} and commits first`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-beside-${key}`, {
+                        const booking = await booked(t, `tenant-${opening}-beside-${key}`, {
                             locking: true,
                             cancelled,
                         });
                         if (!booking) return;
 
-                        const { beside, ended } = await besideAWrite(booking, write, () => {});
+                        const { standing, beside } = await besideAWrite(booking, write, null);
 
                         assert.equal(beside, null);
-                        assert.ok(ended.status === 'fulfilled', 'premise: the first commits');
-                        assert.deepEqual(await booking.read(), ended.value);
+                        assert.ok(standing, 'premise: the first commits');
+                        assert.deepEqual(await booking.read(), standing);
                     });
 
                     test(`is opened beside a transaction that ${what} and rolls back`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-despite-${key}`, {
+                        const booking = await booked(t, `tenant-${opening}-despite-${key}`, {
                             locking: true,
                             cancelled,
                         });
                         if (!booking) return;
-                        const givenUp = new Error('the first gives up what it wrote');
 
-                        const { beside, ended } = await besideAWrite(booking, write, () => {
-                            throw givenUp;
-                        });
-
-                        assert.ok(
-                            ended.status === 'rejected' && ended.reason === givenUp,
-                            'premise: the first rolls back',
+                        const { standing, beside } = await besideAWrite(
+                            booking,
+                            write,
+                            new Error('the first gives up what it wrote'),
                         );
+
+                        assert.equal(standing, null, 'premise: the first rolls back');
                         assert.deepEqual(periodOf(beside), [PERIOD.periodStart, PERIOD.periodEnd]);
                         assert.deepEqual(await booking.read(), beside);
                     });
                 }
-            });
+            }
+            for (const opening of PERIOD_OPENINGS) {
+                describe(opening.what, () => openingAPeriod(opening));
+            }
 
             // @requirement SC-BUN-098
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
@@ -22665,42 +22847,34 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
                 // Twice: the second round finds the first round's booking beside its own.
                 for (const round of [1, 2]) {
-                    const written = signal();
-                    const first = run(async (tx) => {
-                        await lock(tenantId, tx);
-                        const booked = await repository.add(bookingOn(subscriptionId), tx);
-                        written.reach();
-                        await sleep(LOCK_HOLD_MS);
-                        return { booked, exit: Date.now() };
-                    });
-                    // A failing first transaction rejects here rather than leave the wait open.
-                    await Promise.race([written.reached, first]);
-                    const second = await run(async (tx) => {
-                        const asked = Date.now();
-                        await lock(tenantId, tx);
-                        const enter = Date.now();
-                        const read = await repository.listActiveBySubscription(
-                            subscriptionId,
-                            undefined,
-                            tx,
-                        );
-                        return { asked, enter, read };
-                    });
-                    const { booked, exit } = await first;
+                    const { first: booked, second: read } = await meeting(
+                        (start) =>
+                            run(async (tx) => {
+                                await lock(tenantId, tx);
+                                const written = await repository.add(bookingOn(subscriptionId), tx);
+                                await assertWaits(
+                                    harness,
+                                    [start()],
+                                    `round ${round}: the second lock`,
+                                );
+                                return written;
+                            }),
+                        () =>
+                            run(async (tx) => {
+                                await lock(tenantId, tx);
+                                return repository.listActiveBySubscription(
+                                    subscriptionId,
+                                    undefined,
+                                    tx,
+                                );
+                            }),
+                    );
 
                     assert.ok(
-                        second.asked < exit,
-                        'premise: the second asked for the lock while the first held it',
-                    );
-                    assert.ok(
-                        second.enter >= exit,
-                        `round ${round}: the second entered at ${second.enter}, before the first let go at ${exit}`,
-                    );
-                    assert.ok(
-                        second.read.some(({ id }) => id === booked.id),
+                        read.some(({ id }) => id === booked.id),
                         `round ${round}: the second did not read the booking the first wrote`,
                     );
-                    assert.equal(second.read.length, round);
+                    assert.equal(read.length, round);
                 }
             });
 
@@ -22712,52 +22886,35 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 const tenantId = 'tenant-conclusion-then-booking';
                 const subscriptionId = await subscribe(tenantId);
 
-                const holding = signal();
-                const first = run(async (tx) => {
-                    await lock(tenantId, tx);
-                    const decidedFrom = await repository.listActiveBySubscription(
-                        subscriptionId,
-                        undefined,
-                        tx,
-                    );
-                    holding.reach();
-                    await sleep(LOCK_HOLD_MS);
-                    // A new statement in READ COMMITTED sees whatever was committed
-                    // meanwhile: what the first would write its decision beside.
-                    const beforeCommit = await repository.listActiveBySubscription(
-                        subscriptionId,
-                        undefined,
-                        tx,
-                    );
-                    return { decidedFrom, beforeCommit, exit: Date.now() };
-                });
-                await Promise.race([holding.reached, first]);
-                const second = run(async (tx) => {
-                    const asked = Date.now();
-                    await lock(tenantId, tx);
-                    const enter = Date.now();
-                    const booked = await repository.add(bookingOn(subscriptionId), tx);
-                    return { asked, enter, booked };
-                });
-                const [held, booking] = await Promise.all([first, second]);
-
-                assert.ok(
-                    booking.asked < held.exit,
-                    'premise: the booking asked for the lock while the first held it',
+                const { first: held, second: booked } = await meeting(
+                    (start) =>
+                        run(async (tx) => {
+                            await lock(tenantId, tx);
+                            const read = () =>
+                                repository.listActiveBySubscription(subscriptionId, undefined, tx);
+                            const decidedFrom = await read();
+                            await assertWaits(harness, [start()], 'the booking');
+                            // A new statement in READ COMMITTED sees whatever was
+                            // committed meanwhile: what the first would write its
+                            // decision beside.
+                            return { decidedFrom, beforeCommit: await read() };
+                        }),
+                    () =>
+                        run(async (tx) => {
+                            await lock(tenantId, tx);
+                            return repository.add(bookingOn(subscriptionId), tx);
+                        }),
                 );
+
                 assert.deepEqual(held.decidedFrom, []);
                 assert.deepEqual(
                     held.beforeCommit,
                     [],
                     'a booking landed while the first held the lock',
                 );
-                assert.ok(
-                    booking.enter >= held.exit,
-                    `the booking entered at ${booking.enter}, before the first let go at ${held.exit}`,
-                );
                 assert.deepEqual(
                     (await repository.listActiveBySubscription(subscriptionId)).map(({ id }) => id),
-                    [booking.booked.id],
+                    [booked.id],
                 );
             });
 
@@ -22769,56 +22926,45 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 await subscribe('tenant-lock-a');
                 const otherSubscriptionId = await subscribe('tenant-lock-b');
 
-                const holding = signal();
-                const first = run(async (tx) => {
-                    await lock('tenant-lock-a', tx);
-                    holding.reach();
-                    await sleep(LOCK_HOLD_MS);
-                    return Date.now();
-                });
-                await Promise.race([holding.reached, first]);
-                const other = await run(async (tx) => {
-                    const asked = Date.now();
-                    const locked = await lock('tenant-lock-b', tx);
-                    const enter = Date.now();
-                    await repository.add(bookingOn(otherSubscriptionId), tx);
-                    return { asked, enter, locked };
-                });
-                const exit = await first;
+                const { second: locked } = await meeting(
+                    (start) =>
+                        run(async (tx) => {
+                            await lock('tenant-lock-a', tx);
+                            await beforeTheLimit(start(), "it waits for another tenant's lock");
+                        }),
+                    () =>
+                        run(async (tx) => {
+                            const found = await lock('tenant-lock-b', tx);
+                            await repository.add(bookingOn(otherSubscriptionId), tx);
+                            return found;
+                        }),
+                );
 
-                assert.ok(
-                    other.asked < exit,
-                    "premise: the other tenant asked for its lock while the first held the first tenant's",
-                );
-                assert.equal(other.locked?.tenantId, 'tenant-lock-b');
-                assert.ok(
-                    other.enter < exit,
-                    `the other tenant entered at ${other.enter}, only once the first let go at ${exit}`,
-                );
+                assert.equal(locked?.tenantId, 'tenant-lock-b');
             });
 
             /**
              * Runs `write` on another connection while a transaction holds the
-             * lock on the tenant's subscription: when it was asked for, when
-             * it landed, and when the lock was let go.
+             * lock on the tenant's subscription, which it keeps until the write
+             * has landed.
              */
             async function besideTheLock<T>(
                 scenario: NonNullable<Awaited<ReturnType<typeof bookable>>>,
                 tenantId: string,
                 write: () => Promise<T>,
             ) {
-                const holding = signal();
-                const first = scenario.run(async (tx) => {
-                    await scenario.lock(tenantId, tx);
-                    holding.reach();
-                    await sleep(LOCK_HOLD_MS);
-                    return Date.now();
-                });
-                await Promise.race([holding.reached, first]);
-                const asked = Date.now();
-                const written = await write();
-                const landed = Date.now();
-                return { asked, landed, exit: await first, written };
+                const { second } = await meeting(
+                    (start) =>
+                        scenario.run(async (tx) => {
+                            await scenario.lock(tenantId, tx);
+                            await beforeTheLimit(
+                                start(),
+                                'it waits for the lock on a subscription it only names',
+                            );
+                        }),
+                    write,
+                );
+                return second;
             }
 
             // @requirement SC-COMP-022
@@ -22829,23 +22975,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 const tenantId = 'tenant-locked-beside-a-booking';
                 const subscriptionId = await subscribe(tenantId);
 
-                const {
-                    asked,
-                    landed,
-                    exit,
-                    written: booked,
-                } = await besideTheLock(scenario, tenantId, () =>
+                const booked = await besideTheLock(scenario, tenantId, () =>
                     repository.add(bookingOn(subscriptionId)),
                 );
 
-                assert.ok(
-                    asked < exit,
-                    'premise: the booking was asked for while the lock was held',
-                );
-                assert.ok(
-                    landed < exit,
-                    `the booking landed at ${landed}, only once the lock was let go at ${exit}`,
-                );
                 assert.deepEqual(
                     (await repository.listActiveBySubscription(subscriptionId)).map(({ id }) => id),
                     [booked.id],
@@ -22869,7 +23002,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     maxRedemptions: null,
                 });
 
-                const { asked, landed, exit } = await besideTheLock(scenario, tenantId, () =>
+                const redeemed = await besideTheLock(scenario, tenantId, () =>
                     redemptions.create({
                         promoCodeId,
                         subscriptionId,
@@ -22883,14 +23016,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     }),
                 );
 
-                assert.ok(
-                    asked < exit,
-                    'premise: the redemption was asked for while the lock was held',
-                );
-                assert.ok(
-                    landed < exit,
-                    `the redemption landed at ${landed}, only once the lock was let go at ${exit}`,
-                );
+                assert.equal(redeemed.subscriptionId, subscriptionId);
             });
 
             // @requirement SC-COMP-022
@@ -22906,43 +23032,33 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 const tenantId = 'tenant-locked-against-a-write';
                 await subscribe(tenantId);
 
-                const holding = signal();
-                const first = run(async (tx) => {
-                    await lock(tenantId, tx);
-                    holding.reach();
-                    await sleep(LOCK_HOLD_MS);
-                    return Date.now();
-                });
-                await Promise.race([holding.reached, first]);
-                const asked = Date.now();
-                await writer.cancelSubscription(tenantId, {
-                    canceledAt: new Date('2026-02-01T00:00:00.000Z'),
-                    effectiveAt: new Date('2099-01-01T00:00:00.000Z'),
-                    terminateNow: false,
-                });
-                const written = Date.now();
-                const exit = await first;
+                const { second: cancelled } = await meeting(
+                    (start) =>
+                        run(async (tx) => {
+                            await lock(tenantId, tx);
+                            await assertWaits(harness, [start()], 'the write');
+                        }),
+                    () =>
+                        writer.cancelSubscription(tenantId, {
+                            canceledAt: new Date('2026-02-01T00:00:00.000Z'),
+                            effectiveAt: new Date('2099-01-01T00:00:00.000Z'),
+                            terminateNow: false,
+                        }),
+                );
 
-                assert.ok(asked < exit, 'premise: the write was asked for while the lock was held');
-                assert.ok(
-                    written >= exit,
-                    `the write landed at ${written}, before the lock was let go at ${exit}`,
+                assert.equal(
+                    cancelled.alreadyCanceled,
+                    false,
+                    'the write did not land once let go',
                 );
             });
         });
 
         // @requirement SC-BUN-098
         describe("a change of the subscription written on the caller's transaction", () => {
-            /**
-             * How long a write on the transaction that holds the subscription's
-             * lock may take before it counts as waiting for that lock. A write
-             * that waits for its own caller lands only once the caller's
-             * transaction ends, so the scenario gives up and rolls back rather
-             * than hang. Far above a write that does not wait, and below
-             * Prisma's default transaction timeout of five seconds, which would
-             * answer first otherwise.
-             */
-            const OWN_LOCK_LIMIT_MS = 2_000;
+            /** What a write that does not land on its caller's transaction waits for. */
+            const WAITS_FOR_ITS_CALLER =
+                'it waits for the lock its own caller holds on the transaction it was given';
             const PERIOD_START = new Date('2026-03-01T00:00:00.000Z');
             const PERIOD_END = new Date('2026-04-01T00:00:00.000Z');
             const CHANGE_DUE_AT = new Date('2026-04-01T00:00:00.000Z');
@@ -23096,33 +23212,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             }
 
             /**
-             * Answers `write`, or refuses naming the wait where it has not
-             * landed within `OWN_LOCK_LIMIT_MS`.
-             */
-            async function beforeTheLimit<T>(write: Promise<T>): Promise<T> {
-                let timer: ReturnType<typeof setTimeout> | undefined;
-                const waited = new Promise<never>((_, reject) => {
-                    timer = setTimeout(
-                        () =>
-                            reject(
-                                new Error(
-                                    `the write did not land within ${OWN_LOCK_LIMIT_MS} ms: it ` +
-                                        'waits for the lock its own caller holds on the transaction it was given',
-                                ),
-                            ),
-                        OWN_LOCK_LIMIT_MS,
-                    );
-                });
-                try {
-                    return await Promise.race([write, waited]);
-                } finally {
-                    clearTimeout(timer);
-                }
-            }
-
-            /**
              * Locks the subscription on a transaction and runs `write` on it,
-             * within `OWN_LOCK_LIMIT_MS`. A write that waits for that lock
+             * within `LOCK_LIMIT_MS`. A write that waits for that lock
              * lands once the transaction gives up and rolls back; it settles
              * here, before the next scenario resets the store. Every scenario
              * whose transaction holds the row before it writes again goes
@@ -23139,7 +23230,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         await given.lock(tx);
                         const written = write(tx);
                         asked.push(written);
-                        return beforeTheLimit(written);
+                        return beforeTheLimit(written, WAITS_FOR_ITS_CALLER);
                     });
                 } finally {
                     await Promise.allSettled(asked);
@@ -23150,7 +23241,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
              * Writes `change` on a transaction that holds the subscription's
              * lock, and keeps holding it while `beside` runs on another
              * connection — until `beside` has landed, or for
-             * `OWN_LOCK_LIMIT_MS`, so a `beside` that waits for the lock
+             * `LOCK_LIMIT_MS`, so a `beside` that waits for the lock
              * lands only once the holder lets go. Answers when `beside` was
              * asked for, when it landed and when the holder let go, as steps
              * counted in the order they happened: a busy machine stretches
@@ -23166,13 +23257,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 const besideLanded = signal();
                 const first = given.run(async (tx) => {
                     await given.lock(tx);
-                    await beforeTheLimit(change(tx));
+                    await beforeTheLimit(change(tx), WAITS_FOR_ITS_CALLER);
                     holding.reach();
                     let timer: ReturnType<typeof setTimeout> | undefined;
                     await Promise.race([
                         besideLanded.reached,
                         new Promise<void>((resolve) => {
-                            timer = setTimeout(resolve, OWN_LOCK_LIMIT_MS);
+                            timer = setTimeout(resolve, LOCK_LIMIT_MS);
                         }),
                     ]);
                     clearTimeout(timer);
@@ -23685,12 +23776,22 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
+        /** The period a booking is written with; without one, it has none. */
+        type PeriodWritten = Pick<
+            CreateSubscriptionBundleData,
+            'currentPeriodStart' | 'currentPeriodEnd'
+        >;
+
         /**
-         * A running booking on one add-on version, and the writes that make
-         * it stand elsewhere; undefined where the store cannot move it or
-         * schedule a switch.
+         * A running booking on one add-on version, in `period` where one is
+         * given, and the writes that make it stand elsewhere; undefined where
+         * the store cannot move it or schedule a switch.
          */
-        async function switchableBooking(t: TestContext, tenantId: string) {
+        async function switchableBooking(
+            t: TestContext,
+            tenantId: string,
+            period: PeriodWritten = {},
+        ) {
             const repository = harness.adapter.subscriptionBundleRepository;
             const { seed } = harness;
             if (!repository?.moveToVersion || !seed.createBundleVersion) {
@@ -23730,9 +23831,11 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 agreement: null,
                 startedAt: new Date('2026-02-01T00:00:00.000Z'),
                 minimumTermEndsAt: null,
+                ...period,
             });
             return {
                 repository,
+                subscriptionId,
                 id: booking.id,
                 /** The version it is booked on, and the one a switch takes it to. */
                 from: from.bundleVersionId,
@@ -23807,9 +23910,34 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 },
             ];
 
-            for (const { what, before } of READ_ON) {
+            const IN_MAY = {
+                currentPeriodStart: new Date('2026-05-01T00:00:00.000Z'),
+                currentPeriodEnd: new Date('2026-06-01T00:00:00.000Z'),
+            };
+            const JUNE = {
+                periodStart: IN_MAY.currentPeriodEnd,
+                periodEnd: new Date('2026-07-01T00:00:00.000Z'),
+            };
+
+            /** Moves `booking` on from May to June, as a change that charges June does. */
+            async function opensJune(booking: SwitchableBooking) {
+                const read = await booking.read();
+                const { repository, id, subscriptionId } = booking;
+                const opened = await repository.openNextPeriod(id, {
+                    ...JUNE,
+                    subscriptionId,
+                    whileCancellation: read,
+                    expectedPeriodEnd: IN_MAY.currentPeriodEnd,
+                });
+                assert.ok(opened, 'premise: the booking moved on to its next period');
+            }
+
+            for (const { what, before, period } of [
+                ...READ_ON.map((row) => ({ ...row, period: undefined })),
+                { what: 'in the period it was read in', before: undefined, period: IN_MAY },
+            ]) {
                 test(`a cancellation for where the booking was read is written while it stands there, ${what}`, async (t) => {
-                    const booking = await switchableBooking(t, 'tenant-cancel-where-read');
+                    const booking = await switchableBooking(t, 'tenant-cancel-where-read', period);
                     if (!booking) return;
                     await before?.(booking);
                     const read = await booking.read();
@@ -23817,6 +23945,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     const cancelled = await booking.repository.cancel(booking.id, {
                         ...CANCELLATION,
                         whileOn: read,
+                        whilePeriod: read,
                     });
 
                     assert.equal(
@@ -23826,9 +23955,17 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             }
 
-            for (const { what, before, after } of ELSEWHERE) {
+            for (const { what, before, after, period } of [
+                ...ELSEWHERE.map((row) => ({ ...row, period: undefined })),
+                {
+                    what: 'moved on to its next period',
+                    before: undefined,
+                    after: opensJune,
+                    period: IN_MAY,
+                },
+            ]) {
                 test(`a cancellation for where the booking was read is refused once it was ${what}, and writes nothing`, async (t) => {
-                    const booking = await switchableBooking(t, 'tenant-cancel-elsewhere');
+                    const booking = await switchableBooking(t, 'tenant-cancel-elsewhere', period);
                     if (!booking) return;
                     await before?.(booking);
                     const read = await booking.read();
@@ -23842,6 +23979,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                                 booking.repository.cancel(booking.id, {
                                     ...CANCELLATION,
                                     whileOn: read,
+                                    whilePeriod: read,
                                 }),
                             refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, {
                                 subscriptionBundleId: booking.id,
@@ -23852,6 +23990,41 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     assert.deepEqual(await booking.read(), standing, 'nothing of it changed');
                 });
             }
+
+            test('a cancellation of a booking read without a period is refused once its first one is opened', async (t) => {
+                const booking = await switchableBooking(t, 'tenant-cancel-first-period');
+                if (!booking) return;
+                const { repository, id, subscriptionId } = booking;
+                if (!repository.openFirstPeriod) {
+                    missing(t, 'bookingsFirstPeriodOpened');
+                    return;
+                }
+                const read = await booking.read();
+                const input = { ...JUNE, subscriptionId, whileCancellation: read };
+                assert.ok(await repository.openFirstPeriod(id, input), 'premise: it is opened');
+
+                await assert.rejects(
+                    () => repository.cancel(id, { ...CANCELLATION, whilePeriod: read }),
+                    refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, {
+                        subscriptionBundleId: id,
+                    }),
+                );
+                assert.equal((await booking.read()).canceledAt, null);
+            });
+
+            test('a cancellation that names no period is written whatever period the booking is in by then', async (t) => {
+                const booking = await switchableBooking(t, 'tenant-cancel-any-period', IN_MAY);
+                if (!booking) return;
+                const read = await booking.read();
+                await opensJune(booking);
+
+                const cancelled = await booking.repository.cancel(booking.id, {
+                    ...CANCELLATION,
+                    whileOn: read,
+                });
+
+                assert.deepEqual(cancelled.canceledEffectiveAt, CANCELLATION.canceledEffectiveAt);
+            });
 
             test('a booking cancelled and moved since it was read is refused as cancelled', async (t) => {
                 const booking = await switchableBooking(t, 'tenant-cancel-cancelled-and-moved');
@@ -23866,6 +24039,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             canceledAt: new Date('2026-05-11T00:00:00.000Z'),
                             canceledEffectiveAt: new Date('2026-07-01T00:00:00.000Z'),
                             whileOn: read,
+                            whilePeriod: { currentPeriodEnd: JUNE.periodEnd },
                         }),
                     refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED, {
                         subscriptionBundleId: booking.id,
@@ -25000,28 +25174,27 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const customer = await aReturningCustomer(t, 'tenant-join-race');
             if (!customer) return;
             const { joins, subscribers, earlier, returning, account, writeOf } = customer;
-            const late: Promise<unknown>[] = [];
-            let ended = 0;
 
-            await harness.adapter.transactionRunner.run(async (tx) => {
-                const state = await joins.hold(returning.id, earlier.id, tx);
-                assert.ok(state);
-                // A charge run, and the tenant's user changing the address, both
-                // having read the tenant's subscriber before the join.
-                late.push(
-                    account.ledger.recordCharges([account.charge(monthly(5))]),
-                    subscribers.updateContact(returning.id, { city: 'Potsdam' }, TENANT_USER),
-                );
-                for (const write of late) {
-                    write.then(
-                        () => (ended += 1),
-                        () => (ended += 1),
+            const late: Promise<unknown>[] = [];
+            await meeting(
+                (start) =>
+                    harness.adapter.transactionRunner.run(async (tx) => {
+                        const state = await joins.hold(returning.id, earlier.id, tx);
+                        assert.ok(state);
+                        void start();
+                        await assertWaits(harness, late, 'a write for the subscriber being joined');
+                        await joins.join(writeOf(state), tx);
+                    }),
+                () => {
+                    // A charge run, and the tenant's user changing the address,
+                    // both having read the tenant's subscriber before the join.
+                    late.push(
+                        account.ledger.recordCharges([account.charge(monthly(5))]),
+                        subscribers.updateContact(returning.id, { city: 'Potsdam' }, TENANT_USER),
                     );
-                }
-                await sleep(300);
-                assert.equal(ended, 0, 'a write for the subscriber being joined did not wait');
-                await joins.join(writeOf(state), tx);
-            });
+                    return Promise.allSettled(late);
+                },
+            );
 
             for (const write of late) await assert.rejects(write, refusedAsJoined);
             const after = await harness.adapter.transactionRunner.run((tx) =>
@@ -25157,37 +25330,25 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     step === 'close'
                         ? await run.run((tx) => shrinks.begin(earlier.id, [], at, tx))
                         : null;
-                let late: Promise<unknown> = Promise.resolve(null);
-                let ended = false;
+                const openId = open && typeof open !== 'string' ? open.id : null;
 
-                await run.run(async (tx) => {
-                    const state = await joins.hold(returning.id, earlier.id, tx);
-                    assert.ok(state);
-                    late =
-                        open && typeof open !== 'string'
-                            ? run.run((other) =>
-                                  shrinks.close(
-                                      open.id,
-                                      { outcome: 'shrunk', notices: 0 },
-                                      at,
-                                      other,
-                                  ),
-                              )
-                            : run.run((other) => shrinks.begin(earlier.id, [], at, other));
-                    void late.then(
-                        () => (ended = true),
-                        () => (ended = true),
-                    );
-                    await sleep(300);
-                    assert.equal(
-                        ended,
-                        false,
-                        `a ${step} of the reduction did not wait for the join`,
-                    );
-                    await joins.join(writeOf(state), tx);
-                });
+                const met: { second: unknown } = await meeting(
+                    (start) =>
+                        run.run(async (tx) => {
+                            const state = await joins.hold(returning.id, earlier.id, tx);
+                            assert.ok(state);
+                            await assertWaits(harness, [start()], `the ${step} of the reduction`);
+                            await joins.join(writeOf(state), tx);
+                        }),
+                    () =>
+                        run.run<unknown>((tx) =>
+                            openId
+                                ? shrinks.close(openId, { outcome: 'shrunk', notices: 0 }, at, tx)
+                                : shrinks.begin(earlier.id, [], at, tx),
+                        ),
+                );
 
-                assert.equal(await late, 'tenant-linked', `the ${step} went ahead beside the join`);
+                assert.equal(met.second, 'tenant-linked', `the ${step} went ahead beside the join`);
                 // What the join gave the subscriber is still there.
                 assert.equal(
                     (await subscribers.findById(earlier.id))?.invoiceEmail,

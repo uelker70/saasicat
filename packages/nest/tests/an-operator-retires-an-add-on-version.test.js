@@ -33,7 +33,9 @@ import {
 } from './helpers/add-on-retirement-fixtures.js';
 import { contractOf, contractsUnderRetirement } from './helpers/contracts-under-retirement.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
+import { usageRecord } from './helpers/subscription-fixtures.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 describe('an installation that retires add-on versions', () => {
     /** The service over the given booking repository and subscription port. */
@@ -999,6 +1001,7 @@ describe('cancelling a booking a retirement was told of', () => {
                 subscriptionId: 'sub-t1',
                 subscriptionBundleId: 'sb-t1',
                 canceledAt: new Date('2026-10-20T00:00:00.000Z'),
+                plan: usageRecord(),
                 parentEndsAt: null,
                 minimumTermLapses,
             });
@@ -1517,6 +1520,7 @@ function routeOver(bundleRetirements, booking = {}, bundleSwitches = null, subsc
             },
         ],
         cancelBundleFromSubscription: async (input) => (calls.push(['cancel', input]), {}),
+        ...NAMES_AS_WRITTEN,
         featureNeedsOf: async () => null,
         reactivateBundle: async (input) => (calls.push(['reactivate', input]), {}),
     };

@@ -33,6 +33,7 @@ import type {
     CheckoutOfferSelectionUpdate,
     CreateSubscriptionContractData,
     NewSubscriberDetails,
+    OpenPeriodsWithDays,
     QuotedTaxView,
     SubscriptionBundleRepository,
     SubscriptionContractRecord,
@@ -51,6 +52,7 @@ import {
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { SUBSCRIPTION_REPOSITORY_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
 import {
@@ -59,6 +61,7 @@ import {
 } from '../billing/add-ons-beside-a-change.service.js';
 import { endsTheAddOnsShown } from '../billing/add-ons-a-plan-change-ends.js';
 import { addOnOfPromotion } from '../billing/promotion-target.js';
+import { isOfTheAddOn } from '../billing/contract-ahead.js';
 import { grantMovedTo } from '../billing/contract-grant.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../billing/subscription-bundles.tokens.js';
 import {
@@ -187,6 +190,12 @@ export interface AddOnsBesideAnOfferView extends AddOnsOfAChangeView, QuotedTaxV
      * (`SubscriptionReturnTerms.earlierContractNet`); null where nothing.
      */
     readonly earlierContractNet: number | null;
+    /**
+     * What the conclusion charges first of the subscription before: its
+     * periods nobody has charged yet, on invoices of their own and not part of
+     * `dueNet`; null where nothing.
+     */
+    readonly openPeriods: OpenPeriodsWithDays | null;
 }
 
 /** How an offer is concluded, and for whom. */
@@ -297,9 +306,10 @@ export class CheckoutOfferService {
             | 'assertMayBeTakenBack'
             | 'makeWhatWasDueBeforeTheEnd'
             | 'recordWhatWaited'
-            | 'reportWhatIsLeftUncharged'
+            | 'recordWhatWaitedOn'
             | 'assertNotBesideAChargedPeriod'
             | 'planChargeOfAConclusion'
+            | 'openPeriodsBeforeAConclusion'
             | 'takeBackWithin'
             | 'auditReturnThroughOffer'
         > | null = null,
@@ -483,7 +493,7 @@ export class CheckoutOfferService {
      * is kept for amounts that no longer match.
      */
     async consume(id: string): Promise<CheckoutOfferRow> {
-        await this.assertConsumable(id, []);
+        await this.assertConsumable(id, [], await this.pricing.standingNames());
         return this.repo.consume(id);
     }
 
@@ -518,12 +528,17 @@ export class CheckoutOfferService {
      * is made first, and what the account waited to charge is charged before
      * the application's subscription takes the place of the window it is for.
      * Where the change cannot be made, that is charged at the plan the tenant
-     * was on, and the offer is concluded all the same. It needs a transaction
-     * of the conclusion's own: with `tx` neither happens, which the log says as
-     * an error where the account waits, so an application concludes an offer
-     * for a tenant whose subscription ended without it, its own writes in
-     * `within`. An offer refused after the change was made leaves it made, as
-     * the run would have, and charges nothing at the old plan.
+     * was on, and the offer is concluded all the same. Making the change needs
+     * a transaction of the conclusion's own: with `tx` it is not made, and
+     * only what is owed up to its date is charged, on `tx`. The log says so as
+     * an error, so an application concludes an offer for a tenant whose
+     * subscription ended without it, its own writes in `within`. An
+     * offer refused after the change was made leaves it made, as the run would
+     * have, and charges nothing at the old plan.
+     *
+     * A subscription that runs on once its contract ended by its date is
+     * charged for the time before as well. A change due on it is not made here,
+     * and it is charged up to the date of that change.
      *
      * Starting the subscription again is the application's, in `within`: once
      * it ran, the subscription of a tenant taken back is read again on the
@@ -594,13 +609,15 @@ export class CheckoutOfferService {
         // A change due before the end and not made yet comes first, as before a
         // return: what is read below stands on it. On the caller's transaction
         // it is not made, since that may hold the subscription it waits for.
-        const accountWaited =
+        const keepsAnAccount =
             callersTransaction === undefined &&
             ((await this.returns?.makeWhatWasDueBeforeTheEnd(tenantId, now)) ?? false);
         const running = await this.runningAddOnsOf(tenantId, callersTransaction);
+        const standingNames = await this.pricing.standingNames();
         const existing = await this.assertConsumable(
             id,
             running.map(({ version }) => version),
+            standingNames,
             callersTransaction,
         );
         await this.assertFirstContract(contracts, existing.id, contractOptions, callersTransaction);
@@ -613,7 +630,11 @@ export class CheckoutOfferService {
             callersTransaction,
         );
         await this.assertBookedVersionsAgree(existing, running, callersTransaction);
-        const holds = await this.pricing.heldByTheOffer(existing, callersTransaction);
+        const holds = await this.pricing.heldByTheOffer(
+            existing,
+            standingNames,
+            callersTransaction,
+        );
         const weighed = this.weighBeside(existing, holds, running, now, contractOptions);
         const { beside, ending } = weighed;
         if (addOnsShown && !endsTheAddOnsShown({ addOnsEnding: ending }, addOnsShown)) {
@@ -638,13 +659,13 @@ export class CheckoutOfferService {
             callersTransaction,
         );
         const checked = contracts.prepareFromOffer(existing, contractOptions, rate, beside.lines);
-        // Once nothing above refuses the conclusion: where the change could not
-        // be made this charges the plan the tenant was on, and a refused
-        // conclusion leaves what waited to the next run.
-        if (accountWaited) await this.returns?.recordWhatWaited(tenantId, now);
-        if (callersTransaction !== undefined) {
-            await this.returns?.reportWhatIsLeftUncharged(tenantId, now, callersTransaction);
-        }
+        // Once nothing above refuses the conclusion, and before the new
+        // subscription takes the place of the window: what the one before
+        // still owes, at the plan the tenant was on where the change could not
+        // be made. One whose contract alone ran out owes the time under it as
+        // well, which no run finds once this contract begins. A refused
+        // conclusion leaves it to the next run.
+        if (keepsAnAccount) await this.returns?.recordWhatWaited(tenantId, now);
         let consumeFailed = false;
         const concludeOn = async (tx: TransactionContext): Promise<ConcludedTakingBack> => {
             // Per attempt: a runner may run this again, and a consume refused
@@ -685,6 +706,12 @@ export class CheckoutOfferService {
             // subscription `within` creates has no row yet, and nothing to
             // book.
             await this.subscriptionRows?.findByTenantIdLocked(tenantId, tx);
+            // On the caller's transaction what the one before still owes is
+            // charged here. It moves bookings, which are written only once the
+            // subscription is held, as everywhere else.
+            if (callersTransaction !== undefined) {
+                await this.returns?.recordWhatWaitedOn(tenantId, now, tx);
+            }
             // A contract written since the check above, by the conclusion of
             // another offer, would otherwise run beside this one.
             await this.assertFirstContract(contracts, id, contractOptions, tx);
@@ -790,8 +817,11 @@ export class CheckoutOfferService {
      * ended yet, weighed as `conclude` weighs them, from its offer and its
      * contract. Only a booking that began by the time the contract was agreed
      * takes part: one booked after it was booked beside the contract, not
-     * beside the offer, and is not the conclusion's to end. None is, once the
-     * contract no longer stands (`stillBinds`).
+     * beside the offer, and is not the conclusion's to end. Nor is one the
+     * contract names on a line of its own: it was agreed beside the offer and
+     * is charged for, whatever the features go by since, and ending it here
+     * would credit nothing. None is, once the contract no longer stands
+     * (`stillBinds`).
      */
     private async stillIncluded(
         { offer, contract }: ConcludedCheckoutOffer,
@@ -800,16 +830,18 @@ export class CheckoutOfferService {
         if (!stillBinds(contract, new Date())) {
             return { ...this.includedBy({ offer, contract }, contract), addOns: [] };
         }
-        const holds = await this.pricing.heldByTheOffer(offer, tx);
+        const holds = await this.pricing.heldByTheOffer(
+            offer,
+            await this.pricing.standingNames(),
+            tx,
+        );
         const running = (await this.runningAddOnsOf(contract.tenantId, tx)).filter(
             ({ booking }) => booking.startedAt <= contract.agreedAt,
         );
-        const { ending } = this.endingsOf(
-            addOnsAnOfferHolds(offer, holds, running),
-            holds.plan.name,
-            new Date(),
-            contract,
+        const included = addOnsAnOfferHolds(offer, holds, running).filter(
+            ({ addOn }) => !contract.lineItems.some((line) => isOfTheAddOn(line, addOn.version)),
         );
+        const { ending } = this.endingsOf(included, holds.plan.name, new Date(), contract);
         return {
             ...this.includedBy({ offer, contract }, contract),
             addOns: readOnAsWeighed(ending, running),
@@ -883,7 +915,8 @@ export class CheckoutOfferService {
      * contract would open inside (`proration`), and refused as the conclusion
      * would be where that period has to end first (`SC-PRIC-121`). It counts
      * the plan's first period from the moment the contract takes effect, so
-     * the application opens that window as it concludes.
+     * the application opens that window as it concludes. What the conclusion
+     * charges first of the time before is beside it, in `openPeriods`.
      *
      * An offer carries no tenant: an open one is anyone's who holds its link.
      * One concluded — for this tenant or another — or expired is refused
@@ -896,7 +929,7 @@ export class CheckoutOfferService {
     ): Promise<AddOnsBesideAnOfferView> {
         const offer = await this.getById(offerId);
         this.assertOpen(offer, 'consumed');
-        const holds = await this.pricing.heldByTheOffer(offer);
+        const holds = await this.pricing.heldByTheOffer(offer, await this.pricing.standingNames());
         const running = await this.runningAddOnsOf(tenantId);
         const now = new Date();
         const at = laterOf(now, options.effectiveFrom ?? now);
@@ -938,6 +971,7 @@ export class CheckoutOfferService {
             addOnsRunningOn: beside.lines,
             proration: besideAPeriod?.proration ?? null,
             earlierContractNet: besideAPeriod?.earlierContractNet ?? null,
+            openPeriods: (await this.returns?.openPeriodsBeforeAConclusion(tenantId, now)) ?? null,
             ...(besideAPeriod &&
                 (await this.taxOfTheFirstInvoice(
                     offer,
@@ -1149,12 +1183,13 @@ export class CheckoutOfferService {
     private async assertConsumable(
         id: string,
         running: readonly BundleVersionRow[],
+        standingNames: StandingNames,
         tx?: TransactionContext,
     ): Promise<CheckoutOfferRow> {
         const existing = await this.getById(id, tx);
         this.assertOpen(existing, 'consumed');
         await this.assertBundleVersionsStillBookable(existing, tx);
-        await this.pricing.assertPricedByCatalogue(existing, running, tx);
+        await this.pricing.assertPricedByCatalogue(existing, running, standingNames, tx);
         return existing;
     }
 

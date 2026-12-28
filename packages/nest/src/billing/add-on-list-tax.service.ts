@@ -20,26 +20,19 @@ import {
     type PlanCatalogSettings,
     type QuotedTax,
     type QuotedTaxBlockersView,
-    type SubscriptionBundleRecord,
     type SubscriptionUsageRecord,
 } from '@saasicat/core';
 
-import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
-import {
-    bundleNextPeriodEnd,
-    computeNextBundlePeriod,
-    planCyclesOf,
-    type PlanCycles,
-} from './bundle-period.js';
+import { bundleNextPeriodEnd, planCyclesOf, type PlanCycles } from './bundle-period.js';
+import { bookingInThePeriodRunningNow, type PeriodOfABooking } from './period-running-now.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
 /** One booking of the list, with the confirmations it offers. */
 export interface AddOnListRow {
     /** Its period is taken up to its cancellation, where one is named. */
-    readonly booking: Pick<SubscriptionBundleRecord, 'billingCycle' | 'currentPeriodEnd'> &
-        Partial<Pick<SubscriptionBundleRecord, 'canceledAt' | 'canceledEffectiveAt'>>;
+    readonly booking: PeriodOfABooking;
     readonly retirementSwitch: BundleRetirementSwitchTerms | null;
     readonly offer: BundleVersionOfferWithDays | null;
     readonly reactivation: AddOnsOfAChangeView | null;
@@ -102,8 +95,12 @@ export class AddOnListTaxService {
             zone: installationZoneOf(this.settings),
             plan: planCyclesOf(asking.sub),
         };
+        const plan = { ...at.sub, billingCycle: at.planCycle };
         const asked = rows.map((row) => {
-            const running = { ...row, booking: inThePeriodRunningNow(row.booking, at) };
+            const running = {
+                ...row,
+                booking: bookingInThePeriodRunningNow(row.booking, plan, at.now),
+            };
             return {
                 row,
                 retirementSwitch: row.retirementSwitch && askedOfSwitch(running, at),
@@ -145,27 +142,6 @@ function viewOf(
     if (!tax) return {};
     const refusal = contract ? subscribers.refusalOfQuoted(tax) : null;
     return { tax, blockers: refusal ? [refusal] : [], dueGross: null };
-}
-
-/**
- * `booking` in the period it is in now: once the one its row names is over, the
- * one its renewal opens (`computeNextBundlePeriod`), whether or not the job has
- * come. The account charges a confirmation made in between over that period.
- */
-function inThePeriodRunningNow(
-    booking: AddOnListRow['booking'],
-    { sub, planCycle, now }: Asking,
-): AddOnListRow['booking'] {
-    if (booking.currentPeriodEnd === null) return booking;
-    const plan = {
-        ...sub,
-        billingCycle: planCycle,
-        billingAnchorDay: sub.billingAnchorDay ?? null,
-        endsAt: cancellationLandsAt(sub),
-    };
-    const { canceledAt = null, canceledEffectiveAt = null } = booking;
-    const rolled = { ...booking, canceledAt, canceledEffectiveAt };
-    return { ...booking, ...computeNextBundlePeriod(rolled, plan, now) };
 }
 
 /** The rhythm the booking is billed in: its own, or the plan's where it names none. */

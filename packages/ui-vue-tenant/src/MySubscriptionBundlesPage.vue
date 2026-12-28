@@ -509,7 +509,7 @@ async function onTakeOffer(b: TenantSubscriptionBundle, bundleVersionId: string)
     changeError.value = null;
     changeNote.value = null;
     try {
-        const result = await acceptVersionOffer(b.id, bundleVersionId);
+        const result = await acceptVersionOffer(b.id, bundleVersionId, b.offer?.class);
         const words = effectiveI18n.value;
         const said = result.immediate
             ? words.bundleRetiredSwitched

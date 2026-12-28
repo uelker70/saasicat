@@ -45,6 +45,7 @@ function previewSaying({
                 isImmediate,
                 effectiveAt: isImmediate ? null : effectiveAt,
                 blockers: [],
+                addOnsEnding: [],
                 target: { planVersionId },
             };
         },

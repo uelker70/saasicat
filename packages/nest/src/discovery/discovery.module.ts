@@ -78,9 +78,12 @@ export interface DiscoveryModuleOptions {
     isGlobal?: boolean;
     /**
      * Optional: path into which the DiscoveryScanner writes the snapshot as
-     * JSON on `OnApplicationBootstrap`. Consumers (CI gates, preflight CLIs)
-     * can read the file with `loadDiscoverySnapshotFromFile(path)` without
-     * booting all app modules themselves. If omitted, nothing is written.
+     * JSON when the application starts with HTTP, and in the headless scan. A
+     * command line or a job, which may load part of the application, leaves the
+     * file as it is. Consumers (CI gates, preflight CLIs) can read it with
+     * `loadDiscoverySnapshotFromFile(path)` without booting all app modules
+     * themselves. If omitted, nothing is written: leave it out of a start with
+     * HTTP that holds only part of the modules, which would write its part.
      */
     snapshotPath?: string | null;
 }

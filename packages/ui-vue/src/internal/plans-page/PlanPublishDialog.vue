@@ -76,14 +76,14 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { PlanRow, PlanVersionRow, VersionChange } from '@saasicat/core';
+import type { PlanRow, PlanVersionRow } from '@saasicat/core';
 
-import { toAdminError } from '../../client/admin-error.js';
 import { formatMessage } from '../../client/i18n/format.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import { lastDayOfSale } from '../../client/plan-predecessor.js';
 import { isZeroPrice, storedPrice } from '../../client/price-input.js';
 import { strictModeWarningsIn, type HintLabels } from '../../client/strict-mode-hints.js';
+import { versionChangesIn } from '../../client/version-changes.js';
 import { problemsOfPublishing } from '../../client/version-draft-check.js';
 import VersionDiffPreview from '../../features/bundle/VersionDiffPreview.vue';
 import StrictModeHints from '../../features/version-draft/StrictModeHints.vue';
@@ -194,18 +194,10 @@ const facts = computed<Fact[]>(() => {
 
 const findings = computed(() => strictModeWarningsIn(props.refusal));
 
-const isLoss = (entry: unknown): entry is VersionChange =>
-    typeof entry === 'object' &&
-    entry !== null &&
-    'direction' in entry &&
-    entry.direction === 'REGRESSION';
-
 /** What the version takes away or makes dearer, where the server refused it for that. */
-const lost = computed<VersionChange[]>(() => {
-    const { body } = toAdminError(props.refusal);
-    if (typeof body !== 'object' || body === null || !('changes' in body)) return [];
-    return Array.isArray(body.changes) ? body.changes.filter(isLoss) : [];
-});
+const lost = computed(() =>
+    versionChangesIn(props.refusal).filter(({ direction }) => direction === 'REGRESSION'),
+);
 
 const quotaFieldLabels = computed<Record<string, string>>(() =>
     Object.fromEntries(

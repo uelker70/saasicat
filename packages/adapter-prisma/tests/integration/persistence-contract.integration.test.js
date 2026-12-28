@@ -15,7 +15,7 @@
 // @requirement SC-COMP-011 — Every data-access implementation is held to the same executable contract
 // @requirement SC-COMP-012 — Where one implementation cannot do what another can, the gap is recorded
 
-import { describe, test, after, before } from 'node:test';
+import { describe, test, after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -33,6 +33,7 @@ import {
     PrismaAuditAdapter,
     PrismaAuditQueryAdapter,
     PrismaBundleRepository,
+    PrismaCatalogEntryRepository,
     PrismaSubscriptionBundleRepository,
     PrismaMfaAdapter,
     PrismaPlanCatalogReadSink,
@@ -318,6 +319,12 @@ function createHarness() {
                 `TRUNCATE TABLE ${PLATFORM_TABLES.join(', ')} RESTART IDENTITY CASCADE`,
             );
         },
+        async sessionsWaitingForALock() {
+            const [{ n }] = await prisma.$queryRaw`
+                SELECT count(*)::int AS n FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            return n;
+        },
     };
 }
 
@@ -525,6 +532,96 @@ describe('a create the store refuses', () => {
             return tx.plan.findFirst({ where: { planKey } });
         });
         assert.equal(readAfterwards?.label, 'First');
+    });
+});
+
+// @requirement SC-CAT-019 — A command line or a job withdraws nothing from the catalogue
+describe('an entry added to the catalogue', () => {
+    const catalogue = new PrismaCatalogEntryRepository(prisma);
+    const TABLES = `capability_catalog_entries, feature_catalog_entries, quota_catalog_entries`;
+    const capability = (label) => ({
+        capabilityKey: 'notes.create',
+        label,
+        description: null,
+        featureKey: 'NOTES',
+        bundleKey: null,
+        codeStatus: 'active',
+        owner: null,
+        kind: 'endpoint',
+        replacementKey: null,
+        deprecatedAt: null,
+        removalPlannedAt: null,
+        reason: null,
+    });
+    const feature = (requires) => ({
+        featureKey: 'NOTES',
+        label: 'Notes',
+        description: null,
+        discoveryStatus: 'pending',
+        requires,
+        replaces: [],
+        core: false,
+    });
+    const quota = (label) => ({
+        quotaKey: 'notes',
+        label,
+        description: null,
+        unit: 'notes',
+        featureKey: 'NOTES',
+        usageProvider: null,
+        enforcementMode: 'hard',
+        discoveryStatus: 'pending',
+        replaces: [],
+    });
+    const entries = async () => ({
+        capabilities: await catalogue.listCapabilities({}),
+        features: await catalogue.listFeatures({}),
+        quotas: await catalogue.listQuotas({}),
+    });
+
+    beforeEach(() => prisma.$executeRawUnsafe(`TRUNCATE TABLE ${TABLES}`));
+    after(() => prisma.$executeRawUnsafe(`TRUNCATE TABLE ${TABLES}`));
+
+    test('is written where its key is free', async () => {
+        assert.equal(await catalogue.addCapability(capability('Create a note')), true);
+        assert.equal(await catalogue.addFeature(feature(['BASE', 'FILES'])), true);
+        assert.equal(await catalogue.addQuota(quota('Notes')), true);
+
+        const { capabilities, features, quotas } = await entries();
+        assert.deepEqual(
+            capabilities.map((row) => row.label),
+            ['Create a note'],
+        );
+        assert.deepEqual(
+            features.map((row) => row.requires),
+            [['BASE', 'FILES']],
+        );
+        assert.deepEqual(
+            quotas.map((row) => row.label),
+            ['Notes'],
+        );
+    });
+
+    test('leaves the one that holds its key as it is, and says so', async () => {
+        await catalogue.upsertCapability(capability('Create a note'));
+        await catalogue.upsertFeature(feature(['BASE', 'FILES']));
+        await catalogue.upsertQuota(quota('Notes'));
+        const before = await entries();
+
+        assert.equal(await catalogue.addCapability(capability('Of a part')), false);
+        assert.equal(await catalogue.addFeature(feature(['BASE'])), false);
+        assert.equal(await catalogue.addQuota(quota('Of a part')), false);
+
+        assert.deepEqual(await entries(), before);
+    });
+
+    test('is written once where two starts add it at the same moment', async () => {
+        const added = await Promise.all([
+            catalogue.addFeature(feature(['BASE'])),
+            catalogue.addFeature(feature(['BASE'])),
+        ]);
+
+        assert.deepEqual(added.sort(), [false, true]);
     });
 });
 

@@ -114,6 +114,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         '“Valid until” ({validUntil}) is not a date in the form YYYY-MM-DD.',
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM:
         '“Valid until” ({validUntil}) must be after “Valid from” ({validFrom}).',
+    FEATURE_REPLACES_CYCLE:
+        'In the application, features replace each other in a circle: {cycle}. Versions cannot be compared until this is corrected in the code of the application.',
     STRICT_MODE_VIOLATIONS:
         'The check found something in this version that does not exist in the application or the catalogue, or is not approved.',
     PLAN_NOT_FOUND: 'Plan “{planId}” was not found.',
@@ -166,7 +168,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'From {from}, when the subscription changes, every feature of {bundleName} is included in {coveredBy}. Booking it would mean paying for them twice.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'This add-on is already cancelled.',
     SUBSCRIPTION_BUNDLE_VERSION_MOVED:
-        'This add-on has moved to another version, or its version switch has changed, meanwhile, so it was not ended.',
+        'This add-on has moved to another version or on to its next billing period, or its version switch has changed, meanwhile, so it was not ended.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         'This add-on is not cancelled (booking {subscriptionBundleId}).',
     SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE:
@@ -317,7 +319,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     CANCELLATION_LOCKS_THE_CYCLE:
         'This subscription is cancelled, so its billing cycle cannot change. The plan can — keep the current cycle to change it today.',
     ADD_ON_ENDS_WITH_CHANGE:
-        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} of what you paid for it.',
+        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} for the time after that.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} is included in {coveredBy}, so your add-on ends with this change.',
     ADD_ON_ENDS_WITH_BOOKING:
@@ -671,6 +673,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The period this account was last charged for is still running. Until it ends, you can subscribe to the same plan or a higher one, billed at least as long at a time. Every plan is open to you again from {availableFrom}.',
     TENANT_RETURN_DUE_CHANGED:
         'The amount due has changed since this page showed it. Please look at it again before you subscribe.',
+    TENANT_RETURN_PLAN_CHANGE_MADE:
+        'A plan change that was due before your subscription ended has just been made. The time from its date to that end is charged at its price, which this page did not show yet. Please look at it again before you subscribe.',
     // ── the operator's deletion of a tenant ──
     TENANT_DELETION_NO_END:
         "No end of this tenant's subscription is recorded, so no deletion day has been announced. Its subscription has to end first; an end that landed is recorded within a quarter of an hour.",

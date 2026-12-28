@@ -113,7 +113,9 @@ interface CatalogEntryRepositoryClient {
  *
  * `upsert*` writes only the code-derived fields + the service-resolved status
  * and leaves `i18n`, `sortOrder`, `createdAt` and the approval fields untouched
- * on update (Prisma's `update` payload simply omits them). `retireMissing`
+ * on update (Prisma's `update` payload simply omits them). `add*` leaves the
+ * refusal to the unique index on the key: `skipDuplicates` is `ON CONFLICT DO
+ * NOTHING`, and a taken key counts no row. `retireMissing`
  * marks entries whose key vanished from the code snapshot.
  */
 @Injectable()
@@ -161,70 +163,57 @@ export class PrismaCatalogEntryRepository implements CatalogEntryRepository {
     }
 
     async upsertCapability(data: UpsertCapabilityEntryData): Promise<CapabilityCatalogEntryRow> {
-        const codeFields = {
-            label: data.label,
-            description: data.description,
-            featureKey: data.featureKey,
-            bundleKey: data.bundleKey,
-            codeStatus: data.codeStatus,
-            owner: data.owner,
-            kind: data.kind,
-            replacementKey: data.replacementKey,
-            deprecatedAt: data.deprecatedAt ? new Date(data.deprecatedAt) : null,
-            removalPlannedAt: data.removalPlannedAt ? new Date(data.removalPlannedAt) : null,
-            reason: data.reason,
-        };
+        const codeFields = capabilityCodeFields(data);
         const row = await this.db.capabilityCatalogEntry.upsert({
             where: { capabilityKey: data.capabilityKey },
-            create: {
-                capabilityKey: data.capabilityKey,
-                ...codeFields,
-            },
+            create: { capabilityKey: data.capabilityKey, ...codeFields },
             update: codeFields,
         });
         return toCapabilityRow(row);
     }
 
     async upsertFeature(data: UpsertFeatureEntryData): Promise<FeatureCatalogEntryRow> {
-        const codeFields = {
-            label: data.label,
-            description: data.description,
-            discoveryStatus: data.discoveryStatus,
-            requires: data.requires,
-            replaces: data.replaces,
-            ...(data.core !== undefined ? { core: data.core } : {}),
-        };
+        const codeFields = featureCodeFields(data);
         const row = await this.db.featureCatalogEntry.upsert({
             where: { featureKey: data.featureKey },
-            create: {
-                featureKey: data.featureKey,
-                ...codeFields,
-            },
+            create: { featureKey: data.featureKey, ...codeFields },
             update: codeFields,
         });
         return toFeatureRow(row);
     }
 
     async upsertQuota(data: UpsertQuotaEntryData): Promise<QuotaCatalogEntryRow> {
-        const codeFields = {
-            label: data.label,
-            description: data.description,
-            unit: data.unit,
-            featureKey: data.featureKey,
-            usageProvider: data.usageProvider,
-            enforcementMode: data.enforcementMode,
-            discoveryStatus: data.discoveryStatus,
-            replaces: data.replaces,
-        };
+        const codeFields = quotaCodeFields(data);
         const row = await this.db.quotaCatalogEntry.upsert({
             where: { quotaKey: data.quotaKey },
-            create: {
-                quotaKey: data.quotaKey,
-                ...codeFields,
-            },
+            create: { quotaKey: data.quotaKey, ...codeFields },
             update: codeFields,
         });
         return toQuotaRow(row);
+    }
+
+    async addCapability(data: UpsertCapabilityEntryData): Promise<boolean> {
+        const { count } = await this.db.capabilityCatalogEntry.createMany({
+            data: [{ capabilityKey: data.capabilityKey, ...capabilityCodeFields(data) }],
+            skipDuplicates: true,
+        });
+        return count === 1;
+    }
+
+    async addFeature(data: UpsertFeatureEntryData): Promise<boolean> {
+        const { count } = await this.db.featureCatalogEntry.createMany({
+            data: [{ featureKey: data.featureKey, ...featureCodeFields(data) }],
+            skipDuplicates: true,
+        });
+        return count === 1;
+    }
+
+    async addQuota(data: UpsertQuotaEntryData): Promise<boolean> {
+        const { count } = await this.db.quotaCatalogEntry.createMany({
+            data: [{ quotaKey: data.quotaKey, ...quotaCodeFields(data) }],
+            skipDuplicates: true,
+        });
+        return count === 1;
     }
 
     async retireMissing(
@@ -380,6 +369,48 @@ export class PrismaCatalogEntryRepository implements CatalogEntryRepository {
         });
         return toQuotaRow(row);
     }
+}
+
+// The columns the discovery sync writes, on an insert and on an update alike.
+
+function capabilityCodeFields(data: UpsertCapabilityEntryData) {
+    return {
+        label: data.label,
+        description: data.description,
+        featureKey: data.featureKey,
+        bundleKey: data.bundleKey,
+        codeStatus: data.codeStatus,
+        owner: data.owner,
+        kind: data.kind,
+        replacementKey: data.replacementKey,
+        deprecatedAt: data.deprecatedAt ? new Date(data.deprecatedAt) : null,
+        removalPlannedAt: data.removalPlannedAt ? new Date(data.removalPlannedAt) : null,
+        reason: data.reason,
+    };
+}
+
+function featureCodeFields(data: UpsertFeatureEntryData) {
+    const fields = {
+        label: data.label,
+        description: data.description,
+        discoveryStatus: data.discoveryStatus,
+        requires: data.requires,
+        replaces: data.replaces,
+    };
+    return data.core === undefined ? fields : { ...fields, core: data.core };
+}
+
+function quotaCodeFields(data: UpsertQuotaEntryData) {
+    return {
+        label: data.label,
+        description: data.description,
+        unit: data.unit,
+        featureKey: data.featureKey,
+        usageProvider: data.usageProvider,
+        enforcementMode: data.enforcementMode,
+        discoveryStatus: data.discoveryStatus,
+        replaces: data.replaces,
+    };
 }
 
 /** Narrows an `i18n` JSON column to the locale-translation map; non-objects become {}. */

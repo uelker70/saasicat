@@ -87,6 +87,9 @@
                     <p v-if="lines.earlierContract" class="sp-return__line">
                         {{ lines.earlierContract }}
                     </p>
+                    <p v-if="lines.openPeriods" class="sp-return__line">
+                        {{ lines.openPeriods }}
+                    </p>
                     <p class="sp-return__line">{{ lines.period }}</p>
                     <p class="sp-return__line">{{ lines.notice }}</p>
                     <p class="sp-return__line">
@@ -189,7 +192,8 @@ import {
 // (`SC-CANC-039`): a plan and a rhythm from today's catalogue, and before the
 // confirmation, directly above its button, what the server says it would come
 // back on — the plan, one period's price, what is due today and what of the
-// period charged before is set off against it, from which day, how it can be
+// period charged before is set off against it, what is still charged of the
+// time before, from which day, how it can be
 // cancelled, the deletion it lifts, and whether the tenant is open again at
 // once —, or why it cannot. Whatever
 // stands in the way is listed and keeps the confirmation locked: a plan the

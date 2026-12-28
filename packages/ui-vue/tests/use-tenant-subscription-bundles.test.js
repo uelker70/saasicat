@@ -183,6 +183,17 @@ describe('useTenantSubscriptionBundles', () => {
         assert.ok(view.bundles.value[0].canceledAt instanceof Date);
     });
 
+    // @requirement SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+    test('cancel() sends the day the page showed', async () => {
+        const { http, calls } = httpReturning({ body: RECORD });
+
+        await bundles({ http }).cancel('sb-1', { expectedEffectiveAt: '2026-12-01T13:00:00.000Z' });
+
+        assert.deepEqual(JSON.parse(calls[0].init.body), {
+            expectedEffectiveAt: '2026-12-01T13:00:00.000Z',
+        });
+    });
+
     // @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
     test('switchToReplacement() posts the version shown to the booking’s switch, then reloads', async () => {
         const { http, calls } = httpReturning({ body: { heldUntilDay: '2027-01-31' } });
@@ -222,6 +233,18 @@ describe('useTenantSubscriptionBundles', () => {
                 ['GET', '/api/v1/billing/subscription-bundles', undefined],
             ],
         );
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('acceptVersionOffer() sends the kind of offer the page showed', async () => {
+        const { http, calls } = httpReturning({ body: { immediate: true } });
+
+        await bundles({ http }).acceptVersionOffer('sb-1', 'bv-2', 'improvement');
+
+        assert.deepEqual(JSON.parse(calls[0].init.body), {
+            bundleVersionId: 'bv-2',
+            class: 'improvement',
+        });
     });
 
     // @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says

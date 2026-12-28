@@ -159,6 +159,27 @@ Run the file with `node --test` and a disposable database. The kit tests
 fixture writes are schema-specific. See
 `@saasicat/adapter-prisma/tests/integration/` for the reference harness.
 
+A scenario that shows a call waiting for a lock holds that lock for two seconds.
+A harness on PostgreSQL shortens this to the moment the call is seen waiting: it
+answers, beside `reset`, how many sessions wait.
+
+```js
+async sessionsWaitingForALock() {
+    const { rows } = await pool.query(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    return rows[0].n;
+},
+```
+
+The member is optional and declares no gap: it decides how long a run takes, not
+what it checks. With it or without it, a call that lands later than two seconds
+is not judged. The count covers the whole database, so nothing else may run
+against it meanwhile. It is asked while the scenario holds its transactions, so
+the pool needs a connection beside those: where it has none, the scenario ends
+after the two seconds.
+
 In-memory fakes must not be used to "verify" an adapter — they cannot
 emulate lock semantics (declare `pessimisticLocking: false` and the lock
 scenarios gate off, visibly).

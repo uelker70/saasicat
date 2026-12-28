@@ -1,7 +1,17 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SubscriptionBundlePreviewService } from '../dist/billing/index.js';
+import {
+    missingRequiresFor,
+    resolveBundleAvailability,
+    selectChargeableBundles,
+} from '@saasicat/core';
+
+import {
+    PublicCatalogController,
+    SubscriptionBundlePreviewService,
+    givenPlanCatalogSource,
+} from '../dist/billing/index.js';
 import { PublicMarketingCatalogService } from '../dist/catalog/index.js';
 import { CheckoutOfferPricing } from '../dist/checkout-offer/index.js';
 import {
@@ -10,6 +20,11 @@ import {
     FakePlanRepository,
     FakeSubscriptionBundleRepository,
 } from '../dist/testing/index.js';
+import {
+    catalogueWhere,
+    discoveryWhere,
+    planCatalogWhere,
+} from './helpers/features-of-the-code.js';
 
 // A prospect picks a plan and add-ons on the public catalogue and is shown what
 // they cost. What it is shown is what a booking of the same choice writes into
@@ -46,12 +61,22 @@ let planRepo;
 let bundleRepo;
 let marketingRepo;
 let promotions;
+/** What the features need, what the code replaces, and what has no code yet: nothing, unless a test says so. */
+let catalogEntries;
+let discovery;
+let planned;
+/** Whether the installation wires a plan catalogue, which says what has no code yet. */
+let wiresAPlanCatalogue;
 
 beforeEach(async () => {
     planRepo = new FakePlanRepository();
     bundleRepo = new FakeBundleRepository();
     marketingRepo = new FakeMarketingProjectionRepository();
     promotions = [];
+    catalogEntries = null;
+    discovery = null;
+    planned = [];
+    wiresAPlanCatalogue = true;
 
     // The catalogue lists plans by priority, highest first.
     await sellPlan({ planKey: 'BASIC', priority: 3, monthlyNet: '49.00', yearlyNet: '490.00' });
@@ -95,7 +120,14 @@ beforeEach(async () => {
     );
 });
 
-async function sellPlan({ planKey, priority = 0, monthlyNet, yearlyNet, marketed = true }) {
+async function sellPlan({
+    planKey,
+    priority = 0,
+    monthlyNet,
+    yearlyNet,
+    marketed = true,
+    features = ['CORE'],
+}) {
     await planRepo.create({ planKey, label: planKey });
     const versionId = `pv-${planKey}`;
     // What a version on sale needs for pricing; the rest of the row is read by nothing here.
@@ -107,7 +139,7 @@ async function sellPlan({ planKey, priority = 0, monthlyNet, yearlyNet, marketed
         supersededAt: null,
         validFrom: '2026-01-01',
         validUntil: null,
-        features: ['CORE'],
+        features,
         quotas: {},
         monthlyNet,
         yearlyNet,
@@ -124,11 +156,18 @@ async function sellPlan({ planKey, priority = 0, monthlyNet, yearlyNet, marketed
     });
 }
 
-async function sellAddOn({ key, monthlyNet, yearlyNet, pricingOverrides = [], compatibility }) {
+async function sellAddOn({
+    key,
+    monthlyNet,
+    yearlyNet,
+    pricingOverrides = [],
+    compatibility,
+    features = [`${key}_FEATURE`],
+}) {
     const bundle = await bundleRepo.create({ bundleKey: key, label: key });
     const draft = await bundleRepo.createDraft({
         bundleId: bundle.id,
-        features: [`${key}_FEATURE`],
+        features,
         monthlyNet,
         yearlyNet,
         pricingOverrides,
@@ -166,13 +205,21 @@ function bundlePromotion({ id, appliesTo, type, value }) {
     };
 }
 
+/** The plan catalogue of the installation, which its page and its offers read alike. */
+const planCatalogs = () =>
+    wiresAPlanCatalogue ? givenPlanCatalogSource(planCatalogWhere(planned)) : null;
+
 function catalogue() {
     return new PublicMarketingCatalogService(
         planRepo,
         marketingRepo,
         { list: async () => promotions },
-        null,
+        catalogEntries,
         bundleRepo,
+        null,
+        null,
+        discovery,
+        planCatalogs(),
     ).getCatalog(LOCALE, 'EUR', VAT, ASOF);
 }
 
@@ -184,6 +231,9 @@ function offerPricing() {
         { list: async () => promotions },
         null,
         null,
+        catalogEntries,
+        discovery,
+        planCatalogs(),
     );
 }
 
@@ -219,6 +269,7 @@ function bookingFor(bundle, planKey, rhythm) {
         {
             subscriptionId: 'sub-a',
             currentPlanKey: planKey,
+            planFeatures: [],
             billingCycle: rhythm.booking,
             status: 'ACTIVE',
             startedAt: new Date('2026-01-01T00:00:00Z'),
@@ -387,5 +438,308 @@ describe('what the catalogue names, case by case', () => {
             ['PRO'],
         );
         assert.deepEqual(restricted.compatiblePlanKeys, ['PRO', 'LEGACY']);
+    });
+});
+
+// A sign-up page marks an add-on as unavailable by what the catalogue says the
+// add-on lacks, less what the plan and the add-ons chosen beside it hold
+// (`resolveBundleAvailability`). The offer judges the same choice on the server.
+// @requirement SC-MKT-040 — The public catalogue names a feature as it is granted today
+// @requirement SC-MKT-039 — An offer whose selection is not granted what it needs is refused
+describe('an add-on the catalogue marks as lacking a feature, and the offer of it', () => {
+    const net = { monthlyNet: '10.00', yearlyNet: '100.00' };
+    const MONTHLY = RHYTHMS[0];
+
+    beforeEach(() => {
+        // NEW replaces OLD, C replaces B replaces A, LEFT and RIGHT replace WHOLE,
+        // of which RIGHT has no code yet.
+        discovery = discoveryWhere({
+            NEW: 'OLD',
+            B: 'A',
+            C: 'B',
+            LEFT: 'WHOLE',
+            RIGHT: 'WHOLE',
+        });
+        planned = ['P', 'RIGHT'];
+        catalogEntries = catalogueWhere(
+            {
+                NEEDS_NEW: ['NEW'],
+                NEEDS_OLD: ['OLD'],
+                NEEDS_C: ['C'],
+                NEEDS_WHOLE: ['WHOLE'],
+                NEEDS_LEFT: ['LEFT'],
+                NEEDS_P: ['P'],
+                BRINGS_OLD_AND_NEEDS_NEW: ['NEW'],
+                NEW: ['X'],
+                // The entry of a feature whose code is gone keeps its needs.
+                OLD: ['GONE'],
+            },
+            planned,
+        );
+    });
+
+    /** The refusal of an offer of `chosen` beside `planKey` a month, or null where it is made. */
+    async function refusalOf(planKey, chosen) {
+        try {
+            await offerPricing().price(
+                {
+                    planKey,
+                    billingCycle: 'monthly',
+                    bundleVersionIds: chosen.map((bundle) => bundle.bundleVersionId),
+                    promoCode: null,
+                    locale: LOCALE,
+                },
+                ASOF,
+            );
+            return null;
+        } catch (error) {
+            return error.getResponse();
+        }
+    }
+
+    /** What the page shows for `bundle` beside `plan` and the others `chosen`. */
+    function shownBeside(bundle, plan, chosen = []) {
+        const held = new Set(plan.features);
+        for (const other of chosen) {
+            if (other !== bundle) other.features.forEach((feature) => held.add(feature));
+        }
+        return {
+            state: resolveBundleAvailability(bundle, held),
+            lacks: missingRequiresFor(bundle, held),
+        };
+    }
+
+    /** Plans complete in themselves, and add-ons that need what some of them hold. */
+    async function sellPlansAndWhatNeedsThem() {
+        // Each plan holds what its own features need.
+        await sellPlan({ planKey: 'HOLDS_OLD', features: ['OLD', 'X'], ...net });
+        await sellPlan({ planKey: 'HOLDS_NEW', features: ['NEW', 'X'], ...net });
+        await sellPlan({ planKey: 'HOLDS_A', features: ['A'], ...net });
+        await sellPlan({ planKey: 'HOLDS_WHOLE', features: ['WHOLE'], ...net });
+        // Each add-on brings a feature nothing else does, so none is held whole.
+        for (const [key, ...beside] of [
+            ['NEEDS_NEW'],
+            ['NEEDS_OLD'],
+            ['NEEDS_C'],
+            ['NEEDS_WHOLE'],
+            ['NEEDS_LEFT'],
+            ['BRINGS_OLD', 'OLD'],
+            ['BRINGS_B', 'B'],
+            ['BRINGS_X', 'X'],
+            ['BRINGS_OLD_AND_NEEDS_NEW', 'OLD'],
+        ]) {
+            await sellAddOn({ key, features: [key, ...beside], ...net });
+        }
+    }
+
+    test('agree for every plan with every add-on, alone and beside another', async () => {
+        await sellPlansAndWhatNeedsThem();
+        const cat = await catalogue();
+        const seen = { offered: 0, refused: 0 };
+        for (const plan of cat.plans) {
+            const beside = cat.bundles.filter(
+                (bundle) =>
+                    bundle.planPrices.find((p) => p.planKey === plan.planKey)?.[MONTHLY.price] !=
+                    null,
+            );
+            const choices = beside.flatMap((one, at) => [
+                [one],
+                ...beside.slice(at + 1).map((other) => [one, other]),
+            ]);
+            for (const chosen of choices) {
+                const what = `${chosen.map((b) => b.bundleKey).join(' and ')} on ${plan.planKey}`;
+                const shown = chosen.map((bundle) => shownBeside(bundle, plan, chosen));
+                const lacks = [...new Set(shown.flatMap((one) => one.lacks))].sort();
+                const refusal = await refusalOf(plan.planKey, chosen);
+
+                assert.ok(!shown.some((one) => one.state === 'covered'), `premise: ${what}`);
+                assert.equal(
+                    shown.some((one) => one.state === 'missing-requires'),
+                    refusal !== null,
+                    what,
+                );
+                assert.deepEqual(refusal?.missingRequires ?? [], lacks, what);
+                seen[refusal ? 'refused' : 'offered'] += 1;
+            }
+        }
+        assert.ok(seen.offered > 50 && seen.refused > 50, JSON.stringify(seen));
+    });
+
+    // A sign-up page may take its plans from `/billing/plans` and its add-ons
+    // from the marketing catalogue, so what is said of one holds for the other.
+    test('read alike in the marketing catalogue and in /billing/plans and /billing/bundles', async () => {
+        await sellPlansAndWhatNeedsThem();
+        await sellPlan({ planKey: 'NAMES_P', features: ['P'], ...net });
+        await sellAddOn({ key: 'NAMES_AND_NEEDS_P', features: ['NEEDS_P', 'P'], ...net });
+        const sold = (
+            await Promise.all(
+                (await planRepo.list({})).map((plan) => planRepo.listVersions(plan.planKey)),
+            )
+        ).flat();
+        const billing = new PublicCatalogController(
+            givenPlanCatalogSource(
+                planCatalogWhere(
+                    planned,
+                    sold.map((version) => ({ ...version, id: version.planId })),
+                ),
+            ),
+            {},
+            null,
+            bundleRepo,
+            catalogEntries,
+            null,
+            null,
+            discovery,
+        );
+        const namedBy = (key, rows) =>
+            Object.fromEntries(
+                rows.map((row) => [row[key], [row.features, row.requiresFeatures ?? []]]),
+            );
+        const cat = await catalogue();
+
+        const plans = namedBy('id', await billing.listPlans());
+        assert.deepEqual(plans, namedBy('planKey', cat.plans));
+        assert.deepEqual(plans.HOLDS_WHOLE, [['WHOLE', 'LEFT'], []], 'premise: a split in part');
+        const addOns = namedBy('bundleKey', await billing.listBundles());
+        assert.deepEqual(addOns, namedBy('bundleKey', cat.bundles));
+        assert.deepEqual(addOns.NAMES_AND_NEEDS_P, [['NEEDS_P', 'P'], ['P']]);
+    });
+
+    // NEW replaces OLD: with code, a plan that holds OLD brings it, and the
+    // add-on that needs it can be booked beside the plan.
+    for (const [who, { byCatalogue, byEntry, wired = true }, state] of [
+        ['the plan catalogue alone', { byCatalogue: true }, 'missing-requires'],
+        ['the operator’s entry alone', { byEntry: true }, 'bookable'],
+        ['both', { byCatalogue: true, byEntry: true }, 'missing-requires'],
+        ['nobody', {}, 'bookable'],
+        [
+            'the entry, with no plan catalogue wired',
+            { byEntry: true, wired: false },
+            'missing-requires',
+        ],
+        ['nobody, with no plan catalogue wired', { wired: false }, 'bookable'],
+    ]) {
+        test(`agree where the successor is marked as planned only by ${who}: ${state}`, async () => {
+            planned = byCatalogue ? ['NEW'] : [];
+            wiresAPlanCatalogue = wired;
+            catalogEntries = catalogueWhere({ SIGN: ['NEW'] }, byEntry ? ['NEW'] : []);
+            await sellPlan({ planKey: 'HOLDS_OLD', features: ['OLD'], ...net });
+            await sellAddOn({ key: 'SIGNING', features: ['SIGN'], ...net });
+            await sellAddOn({ key: 'RENAMED', features: ['NEW'], ...net });
+            const cat = await catalogue();
+            const plan = cat.plans.find((one) => one.planKey === 'HOLDS_OLD');
+            const [signing, renamed] = ['SIGNING', 'RENAMED'].map((key) =>
+                cat.bundles.find((one) => one.bundleKey === key),
+            );
+
+            assert.equal(shownBeside(signing, plan).state, state);
+            const refusal = await refusalOf('HOLDS_OLD', [signing]);
+            assert.deepEqual(refusal?.missingRequires ?? [], shownBeside(signing, plan).lacks);
+            assert.equal(refusal !== null, state === 'missing-requires');
+
+            // Built, it is what the plan holds already; the two agree on that too.
+            const covered = state === 'bookable';
+            assert.equal(shownBeside(renamed, plan).state === 'covered', covered);
+            assert.equal(
+                (await refusalOf('HOLDS_OLD', [renamed]))?.code === 'BUNDLE_ALREADY_COVERED',
+                covered,
+            );
+        });
+    }
+
+    test('differ where the plan itself lacks something: no offer of it is made', async () => {
+        await sellPlan({ planKey: 'INCOMPLETE', features: ['OLD'], ...net });
+        const cat = await catalogue();
+        const plan = cat.plans.find((one) => one.planKey === 'INCOMPLETE');
+        const storage = cat.bundles.find((one) => one.bundleKey === 'STORAGE');
+
+        assert.equal(shownBeside(storage, plan).state, 'bookable');
+        for (const chosen of [[], [storage]]) {
+            const refusal = await refusalOf('INCOMPLETE', chosen);
+            assert.equal(refusal.code, 'CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED');
+            assert.deepEqual(refusal.missingRequires, ['X']);
+        }
+    });
+
+    test('an add-on the plan holds whole is included on the page, and refused as covered', async () => {
+        await sellPlan({ planKey: 'HOLDS_OLD', features: ['OLD', 'X'], ...net });
+        await sellAddOn({ key: 'ONLY_OLD', features: ['OLD'], ...net });
+        const cat = await catalogue();
+        const plan = cat.plans.find((one) => one.planKey === 'HOLDS_OLD');
+        const included = cat.bundles.find((one) => one.bundleKey === 'ONLY_OLD');
+
+        assert.equal(shownBeside(included, plan).state, 'covered');
+        const refusal = await refusalOf('HOLDS_OLD', [included]);
+        assert.equal(refusal.code, 'BUNDLE_ALREADY_COVERED');
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('an add-on the plan holds under another name is included on the page, and refused as covered', async () => {
+        const withNeeds = { OLD: ['OLD', 'X'], NEW: ['NEW', 'X'] };
+        for (const [onPlan, onAddOn] of [
+            ['OLD', 'NEW'],
+            ['NEW', 'OLD'],
+        ]) {
+            const planKey = `NAMES_${onPlan}`;
+            const key = `BRINGS_${onAddOn}`;
+            await sellPlan({ planKey, features: withNeeds[onPlan], ...net });
+            await sellAddOn({ key, features: [onAddOn], ...net });
+            const cat = await catalogue();
+            const plan = cat.plans.find((one) => one.planKey === planKey);
+            const included = cat.bundles.find((one) => one.bundleKey === key);
+
+            assert.equal(shownBeside(included, plan).state, 'covered', key);
+            assert.equal((await refusalOf(planKey, [included])).code, 'BUNDLE_ALREADY_COVERED');
+        }
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('of two add-ons that bring one feature under two names, the page and the offer keep the same one', async () => {
+        await sellPlan({ planKey: 'WITH_X', features: ['X'], ...net });
+        await sellAddOn({ key: 'BRINGS_OLD', features: ['OLD'], ...net });
+        await sellAddOn({ key: 'BRINGS_NEW', features: ['NEW'], ...net });
+        const cat = await catalogue();
+        const plan = cat.plans.find((one) => one.planKey === 'WITH_X');
+        const both = cat.bundles.filter(({ bundleKey }) => bundleKey.startsWith('BRINGS_'));
+
+        const [charged, ...more] = selectChargeableBundles(plan.features, both);
+        assert.deepEqual([both.length, more], [2, []]);
+        const leftOut = both.find((one) => one !== charged);
+        for (const chosen of [both, both.toReversed()]) {
+            const refusal = await refusalOf('WITH_X', chosen);
+            assert.equal(refusal.code, 'BUNDLE_ALREADY_COVERED');
+            assert.equal(refusal.params.bundleName, leftOut.label);
+        }
+        assert.equal(await refusalOf('WITH_X', [charged]), null);
+    });
+
+    test('differ over a feature a plan names as planned only: the offer alone refuses', async () => {
+        await sellPlan({ planKey: 'NAMES_P', features: ['P'], ...net });
+        await sellAddOn({ key: 'NEEDS_P', features: ['NEEDS_P'], ...net });
+        const cat = await catalogue();
+        const plan = cat.plans.find((one) => one.planKey === 'NAMES_P');
+        const needsP = cat.bundles.find((one) => one.bundleKey === 'NEEDS_P');
+
+        assert.deepEqual(plan.features, ['P']);
+        assert.deepEqual(needsP.requiresFeatures, ['P']);
+        assert.equal(shownBeside(needsP, plan).state, 'bookable');
+        const refusal = await refusalOf('NAMES_P', [needsP]);
+        assert.equal(refusal.code, 'CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED');
+        assert.deepEqual(refusal.missingRequires, ['P']);
+    });
+
+    test('differ over a feature an add-on names as planned only: the offer alone refuses', async () => {
+        await sellAddOn({ key: 'NAMES_P', features: ['NAMES_P', 'P'], ...net });
+        await sellAddOn({ key: 'NEEDS_P', features: ['NEEDS_P'], ...net });
+        const cat = await catalogue();
+        const plan = cat.plans.find((one) => one.planKey === 'BASIC');
+        const namesP = cat.bundles.find((one) => one.bundleKey === 'NAMES_P');
+        const needsP = cat.bundles.find((one) => one.bundleKey === 'NEEDS_P');
+
+        assert.equal(shownBeside(needsP, plan).state, 'missing-requires');
+        assert.equal(shownBeside(needsP, plan, [namesP]).state, 'bookable');
+        const refusal = await refusalOf('BASIC', [namesP, needsP]);
+        assert.equal(refusal.code, 'CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED');
+        assert.deepEqual(refusal.missingRequires, ['P']);
     });
 });

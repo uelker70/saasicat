@@ -343,6 +343,13 @@ function createHarness() {
                 sql.raw(`TRUNCATE TABLE ${PLATFORM_TABLES.join(', ')} RESTART IDENTITY CASCADE`),
             );
         },
+        async sessionsWaitingForALock() {
+            const { rows } = await pool.query(
+                `SELECT count(*)::int AS n FROM pg_stat_activity
+                  WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            );
+            return rows[0].n;
+        },
     };
 }
 

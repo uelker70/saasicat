@@ -34,6 +34,7 @@ import {
     ends,
     transactionsOver,
 } from './helpers/covered-add-ons.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const NOVEMBER = utc('2026-11-01');
 const DECEMBER = utc('2026-12-01');
@@ -141,6 +142,7 @@ function aSignUp(
     };
     const invalidated = [];
     const entitlements = {
+        ...NAMES_AS_WRITTEN,
         invalidateTenant: (tenantId) => invalidated.push(tenantId),
         grantsBesideThePlanOf: async (tenantId) => ({
             agreed: tenantId === 't1' ? agreed : [],

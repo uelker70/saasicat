@@ -19,5 +19,5 @@ The persistence contract suite took seed functions out of `harness.seed` and
 called them without their object. A harness whose seed is a class instance
 using `this` failed there; the suite now keeps the receiver.
 
-`saasicat manifest check` names an unexpected `schemaVersion` as JSON, so a
+`<app> manifest check` names an unexpected `schemaVersion` as JSON, so a
 version sent as text shows its quotes.

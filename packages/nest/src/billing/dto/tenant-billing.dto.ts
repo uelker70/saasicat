@@ -14,6 +14,8 @@ import {
     type CalendarDay,
 } from '@saasicat/core';
 
+import { OFFERED_CLASSES, type OfferedClass } from '../offer-class-shown.js';
+
 // DTOs for tenant self-service mutations. Plan IDs are validated as strings
 // (no hard enum), because the allowed values come from the consumer's
 // PlanCatalog — the platform service checks admissibility against the catalog
@@ -90,6 +92,16 @@ export class AcceptVersionOfferDto {
     @IsString({ each: true })
     @IsNotEmpty({ each: true })
     addOnsEnding?: string[];
+
+    /**
+     * The kind of offer the page showed (`class` of the offer). Optional, and
+     * checked the same way: an offer that is of another kind by now applies at
+     * another time and may charge at once, so the switch is refused with
+     * `VERSION_OFFER_CHANGED` and the offer as it stands.
+     */
+    @IsOptional()
+    @IsIn(OFFERED_CLASSES)
+    class?: OfferedClass;
 }
 
 /** The replacement the page showed: the switch goes ahead only while it is still the one named. */

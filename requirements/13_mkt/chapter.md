@@ -24,6 +24,13 @@ _Tested by:_
     - listFeatureRegistry overlays the DB icon over the static registry icon (#13)
     - listBundles returns requiresFeatures from the FeatureCatalogEntries (#35)
     - listBundles without a CatalogEntry repo: requiresFeatures stays empty (graceful)
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
 
 <!-- END proof -->
 
@@ -384,6 +391,64 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-MKT-040 — The public catalogue names a feature as it is granted today
+
+🟢 A plan or an add-on on sale may still hold a feature under the name it had when its version was
+written. `/billing/plans`, `/billing/bundles` and the marketing catalogue name it by the ones that
+replaced it, each once, on the terms of `SC-MKT-039`. What they say an add-on lacks is what an offer
+of that add-on is refused for where neither the plan nor another add-on brings it, so a sign-up page
+that marks an add-on as unavailable and the offer agree.
+
+Where it stops: a feature that a plan or an add-on advertises as planned only is named with it and
+supplies nothing, so another add-on that needs it looks available beside it and is refused by the
+offer alone. The top features an operator writes for a plan keep the key and the words given there,
+and rows an application builds itself keep its keys. A contract keeps the names it was concluded
+under.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-feature-is-named-as-it-is-granted.test.js`
+    - the names a catalogue shows features by
+        - ${what}: named as granted, and the same when named again
+- `packages/nest/tests/public-catalog-controller.test.js`
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
+- `packages/nest/tests/public-marketing-catalog-bundles.test.js`
+    - what the marketing catalogue calls a feature that was replaced
+        - a plan and its row of the comparison carry the new name and its label
+        - a plan ${what}
+        - an add-on ${what}
+- `packages/nest/tests/saasicat-module.test.js`
+    - SaaSiCatModule.forRoot
+        - an application that only sells knows what its code replaced, with no entitlements to ask
+    - what a plan grants where the plan catalogue alone decides
+        - ${what}: granted ${granted.join(' and ')}
+        - in a composed application the default guard opens what the public catalogue names
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - agree for every plan with every add-on, alone and beside another
+        - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - agree where the successor is marked as planned only by ${who}: ${state}
+        - differ where the plan itself lacks something: no offer of it is made
+        - an add-on the plan holds whole is included on the page, and refused as covered
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
+        - differ over a feature a plan names as planned only: the offer alone refuses
+        - differ over a feature an add-on names as planned only: the offer alone refuses
+
+<!-- END proof -->
+
 ### SC-MKT-012 — The public catalogue answers even when something behind it is unavailable
 
 🟢 It falls back to what it can still say rather than failing, because it is the page a prospective
@@ -403,6 +468,13 @@ _Tested by:_
     - listFeatureRegistry overlays the DB icon over the static registry icon (#13)
     - listBundles returns requiresFeatures from the FeatureCatalogEntries (#35)
     - listBundles without a CatalogEntry repo: requiresFeatures stays empty (graceful)
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
 - `packages/nest/tests/public-route.test.js`
     - SaaSiCat public route metadata
         - ${controller.name} is recognized by global auth guards
@@ -462,10 +534,24 @@ _Tested by:_
 
 ### SC-MKT-015 — An offer whose selection does not cover its own dependencies is refused
 
+🔵 _(Superseded on 2026-12-27 by `SC-MKT-039`.)_ If a chosen feature needs another one, the plan and
+the selected add-ons together have to supply it. A customer is not sold a combination that cannot
+work.
+
+_Source:_ `docs/reference/error-codes.md`
+
+### SC-MKT-039 — An offer whose selection is not granted what it needs is refused
+
 🟢 If a chosen feature needs another one, the plan and the selected add-ons together have to supply
 it. A customer is not sold a combination that cannot work.
 
-_Source:_ `docs/reference/error-codes.md`
+What counts is what the selection is granted as: a feature that was replaced counts as the ones that
+replaced it, once every one of them has code or was itself replaced by ones that have, and as itself
+until then; one marked as planned only supplies nothing. So a plan still on sale under the old name
+of a feature carries an add-on that needs the new one, and a selection under an old name is refused
+for what the new one needs. What was agreed for one tenant alone does not count here.
+
+_Source:_ `docs/reference/error-codes.md`, #339
 
 <!-- BEGIN proof -->
 
@@ -478,6 +564,25 @@ _Tested by:_
         - create accepts when the plan covers the requires
         - update validates the changed bundle selection against requires
         - without a CatalogEntryRepository no validation happens (graceful)
+    - an offer counts a feature that was replaced as what it is granted as
+        - ${what}: offered at ${monthlyNet} a month
+        - ${what}: refused, naming it
+- `packages/nest/tests/saasicat-module.test.js`
+    - SaaSiCatModule.forRoot
+        - an application that only sells knows what its code replaced, with no entitlements to ask
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - agree for every plan with every add-on, alone and beside another
+        - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - agree where the successor is marked as planned only by ${who}: ${state}
+        - differ where the plan itself lacks something: no offer of it is made
+        - an add-on the plan holds whole is included on the page, and refused as covered
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
+        - differ over a feature a plan names as planned only: the offer alone refuses
+        - differ over a feature an add-on names as planned only: the offer alone refuses
 
 <!-- END proof -->
 
@@ -1086,6 +1191,8 @@ _Tested by:_
         - with an add-on of the offer, is not named by its contract, nor charged
     - concluding an offer that includes a running add-on whole
         - ends it at the moment of the conclusion, and names what includes it
+        - ends it where the offer names its feature by the key it had before, and names it beside
+          the offer where nothing was replaced
         - records no end of it, and neither credits nor charges it, as no contract charged it before
         - ends nothing where the conclusion is not written
         - a store that fails ending it leaves the conclusion standing, and the add-on running
@@ -1102,6 +1209,8 @@ _Tested by:_
         - ends what a conclusion committed and never ended, as one cut off before ending them
         - on the caller’s transaction, names what is still to end, and ends nothing
         - leaves alone an add-on booked after the conclusion, which it never included
+        - leaves alone an add-on the contract names and charges, once its feature replaces one of
+          the offer’s
         - ends nothing, and names nothing, once its contract no longer stands: ${what}
         - the caller’s own ending, come after a later contract took its place, ends nothing
         - a call that loses the race ends what the winner, on its own transaction, left running
@@ -1194,7 +1303,7 @@ _Tested by:_
 🟢 💰 `CheckoutOfferPricing.price` is what an application shows before an offer is created: injected
 from the checkout offer module like any other service, it gives the amounts an offer created from
 the same selection at the same moment carries (`SC-MKT-027`), and refuses what creating that offer
-would refuse, its feature dependencies included (`SC-MKT-015`). It stores no offer, holds no slot of
+would refuse, its feature dependencies included (`SC-MKT-039`). It stores no offer, holds no slot of
 a promo code and redeems nothing; a promo code it checks is recorded as an attempt, as every check of
 a code is (`SC-PROMO-017`). Where a tax adapter decides, the preview shows the rate for a subscriber
 in the issuer's country, as the offer does, and the contract takes the rate decided for the
@@ -1219,7 +1328,7 @@ _Tested by:_
     - the preview refuses what creating the offer refuses
         - ${what}: both refuse alike
         - the unmet dependency is named
-        - a selection that brings the needed feature is priced
+        - a selection that brings ${what} is priced
 
 <!-- END proof -->
 

@@ -19,12 +19,15 @@ import { GermanTaxAdapter } from '@saasicat/tax-de';
 import { ZugferdInvoiceRenderer, zugferdInvoiceRenderer } from '../dist/index.js';
 import { embeddedXml } from './support/embedded-xml.js';
 import { CARD, DIRECT_DEBIT, SAMPLES } from './support/invoices.js';
+import { A4_HEIGHT, MM, NOTHING_MISPLACED, boxOf, misplacedOn } from './support/page-boxes.js';
 import { pageRuns, pageTexts } from './support/page-text.js';
+import { fontsWiderBy } from './support/wider-fonts.js';
 
 const renderer = zugferdInvoiceRenderer();
 const adapter = new GermanTaxAdapter();
 const sample = (name) => SAMPLES.find((each) => each.name === name).invoice;
 const render = (name) => renderer.render(sample(name));
+const unspaced = (text) => text.replaceAll(' ', '');
 
 describe('an issued invoice rendered by the default renderer', () => {
     for (const { name, invoice } of SAMPLES) {
@@ -87,8 +90,6 @@ describe('an issued invoice and its twin issued in a test operation', () => {
 });
 
 describe('what the page says', () => {
-    const unspaced = (text) => text.replaceAll(' ', '');
-
     test('the parties, the invoice’s facts, its lines and its total, labelled in German and English', async () => {
         const [page] = await pageTexts((await render('standard')).content);
 
@@ -289,45 +290,12 @@ describe('what the page says', () => {
 });
 
 describe('where the page sets its text', () => {
-    const MM = 72 / 25.4;
-    const A4_WIDTH = 595.28;
-    const A4_HEIGHT = 841.89;
-    /** DIN 5008: 25 mm from the left edge, 20 mm from the right; the rounding of a right-aligned figure. */
-    const MARGIN = { left: 25 * MM, right: A4_WIDTH - 20 * MM, slack: 0.01 };
-
-    /** The box a run of text covers: its advance across, a quarter below its baseline and three above. */
-    const boxOf = ({ x, y, size, width }) => ({
-        left: x,
-        right: x + width,
-        bottom: y - size / 4,
-        top: y + (size * 3) / 4,
-    });
-    const overlap = (a, b) =>
-        a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top;
-
     for (const { name } of SAMPLES) {
         test(`(${name}) keeps every run of text between the margins, clear of every other`, async () => {
             const pages = await pageRuns((await render(name)).content);
 
             pages.forEach((runs, index) => {
-                const outside = runs
-                    .filter(
-                        (run) =>
-                            run.x < MARGIN.left - MARGIN.slack ||
-                            run.x + run.width > MARGIN.right + MARGIN.slack ||
-                            run.y - run.size / 4 < 0,
-                    )
-                    .map((run) => run.text);
-                assert.deepEqual(outside, [], `page ${index + 1}`);
-
-                const boxes = runs.map((run) => ({ text: run.text, ...boxOf(run) }));
-                const crowded = boxes.flatMap((box, at) =>
-                    boxes
-                        .slice(at + 1)
-                        .filter((other) => overlap(box, other))
-                        .map((other) => `${box.text} | ${other.text}`),
-                );
-                assert.deepEqual(crowded, [], `page ${index + 1}`);
+                assert.deepEqual(misplacedOn(runs), NOTHING_MISPLACED, `page ${index + 1}`);
             });
         });
 
@@ -346,6 +314,70 @@ describe('where the page sets its text', () => {
             });
         });
     }
+
+    /** `invoice` with its number, and that of the invoice it corrects, under `prefix`. */
+    const numberedUnder = (prefix, invoice) => {
+        const under = (number) => `${prefix}${number.slice(number.indexOf('-'))}`;
+        const { correction } = invoice;
+        return {
+            ...invoice,
+            number: under(invoice.number),
+            numberPrefix: prefix,
+            correction: correction && {
+                ...correction,
+                of: { ...correction.of, number: under(correction.of.number) },
+            },
+        };
+    };
+
+    for (const [name, title] of [
+        ['standard-test', 'Testrechnung / Test invoice'],
+        ['cancellation-test', 'Test-Stornorechnung / Test cancellation invoice'],
+        ['replacement', 'Rechnung / Invoice'],
+        ['many-lines-test', 'Testrechnung / Test invoice'],
+    ]) {
+        // The longest prefix an issuer may choose, in ordinary letters and in the widest.
+        for (const prefix of ['AUTOHAUSPROGMBHX', 'W'.repeat(16)]) {
+            test(`(${name}) keeps the title and the facts to their place under the prefix ${prefix}, and all of them`, async () => {
+                const invoice = numberedUnder(prefix, sample(name));
+                const pages = await pageRuns((await renderer.render(invoice)).content);
+
+                pages.forEach((runs, index) => {
+                    assert.deepEqual(misplacedOn(runs), NOTHING_MISPLACED, `page ${index + 1}`);
+                    const said = unspaced(runs.map((run) => run.text).join(''));
+                    assert.ok(
+                        said.includes(unspaced(`${title} ${invoice.number}`)),
+                        `page ${index + 1}: ${said}`,
+                    );
+                });
+                const said = unspaced(pages[0].map((run) => run.text).join(''));
+                assert.ok(said.includes(`Rechnungsnummer/Invoiceno.${invoice.number}`), said);
+                if (invoice.correction) {
+                    assert.ok(said.includes(`${invoice.correction.of.number}(01.02.2026)`), said);
+                }
+            });
+        }
+    }
+
+    test('goes on in the next line with a following page’s heading that an application’s wider typeface takes past the margin', async () => {
+        const cancellation = numberedUnder('W'.repeat(16), sample('cancellation-test'));
+        const [entry] = cancellation.lines;
+        const invoice = {
+            ...cancellation,
+            lines: Array.from({ length: 60 }, (_, index) => ({ ...entry, position: index + 1 })),
+        };
+        const wider = zugferdInvoiceRenderer({ fonts: await fontsWiderBy(1.25) });
+
+        const pages = await pageRuns((await wider.render(invoice)).content);
+
+        assert.ok(pages.length > 1, 'it did not run on');
+        pages.forEach((runs, index) => {
+            assert.deepEqual(misplacedOn(runs), NOTHING_MISPLACED, `page ${index + 1}`);
+            const said = unspaced(runs.map((run) => run.text).join(''));
+            const title = `Test-Stornorechnung / Test cancellation invoice ${invoice.number}`;
+            assert.ok(said.includes(unspaced(title)), `page ${index + 1}: ${said}`);
+        });
+    });
 });
 
 describe('a figure', () => {

@@ -7,8 +7,8 @@
 import { ConflictException } from '@nestjs/common';
 import {
     CONTRACT_ERROR_CODES,
+    bookingIsStillInPeriod,
     bookingIsStillOn,
-    cancellationStandsAsRead,
     columnsOfPeriodOpened,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
@@ -22,6 +22,8 @@ import {
 import { PARTIES, line } from './charge-journal.js';
 import { entitlementsGranting } from './subscription-fixtures.js';
 import { discountsOverAccount } from './discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
+import { openingPeriodsOf } from './opening-a-bookings-period.js';
 
 /** The rhythm a booking is billed in, as a contract line names it. */
 const cycleOf = (booking) => (booking.billingCycle === 'YEARLY' ? 'yearly' : 'monthly');
@@ -116,10 +118,26 @@ export const LATER_VERSIONS = {
     // A calendar dearer than Archive's version 2 with the calendar, not on sale.
     calendarAtTwenty: addOn('bv-calendar-20', 'Calendar', ['CALENDAR'], 20),
 };
+/**
+ * Add-ons that name one feature by its old key and by the one that replaced
+ * it, `NEW` for `OLD`, and the two parts, `A` and `B`, another was split into.
+ */
+export const RENAMING = {
+    old: addOn('bv-old', 'DMS classic', ['OLD'], 15),
+    new: addOn('bv-new', 'DMS', ['NEW'], 15),
+    newAndMore: addOn('bv-new-x', 'DMS and more', ['NEW', 'X'], 15),
+    partA: addOn('bv-part-a', 'Part A', ['A'], 15),
+    partB: addOn('bv-part-b', 'Part B', ['B'], 15),
+    archive1: addOn('bv-renamed-1', 'Archive', ['OLD', 'Y'], 12),
+    archive2: addOn('bv-renamed-2', 'Archive', ['NEW', 'Y'], 12, {
+        bundleId: 'b-bv-renamed-1',
+        version: 2,
+    }),
+};
 export const versionOf = (id) =>
-    [...Object.values(ADD_ONS), ...Object.values(LATER_VERSIONS)].find(
-        (version) => version.id === id,
-    ) ?? null;
+    [ADD_ONS, LATER_VERSIONS, RENAMING]
+        .flatMap((versions) => Object.values(versions))
+        .find((version) => version.id === id) ?? null;
 
 /** The price of `version` in `cycle` ('monthly' or 'yearly'), as a number. */
 const priceIn = (version, cycle) =>
@@ -163,7 +181,7 @@ export const pricedLine = (version, cycle = 'monthly') => ({
  * any other as the adapters do. `add` books, and `reactivate` undoes a
  * cancellation, as an adapter writes them; each write calls `tick`, as the
  * clock moves on between two statements. `writes` lists every cancellation,
- * end and first period written, in order.
+ * end and period opened, in order.
  */
 export function bookingStore(
     account,
@@ -186,14 +204,17 @@ export function bookingStore(
                 .filter((one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf)
                 .map((one) => ({ ...one })),
         findById: async (id) => (find(id) ? { ...find(id) } : null),
-        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }) {
+        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn, whilePeriod }) {
             if (refused[id]) throw refused[id](id);
             if (fails[id]) throw fails[id];
             // Claimed only while uncancelled and where it was read, as the
             // adapters claim it.
             if (!find(id)) throw subscriptionBundleGone(id);
             if (find(id).canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
-            if (whileOn && !bookingIsStillOn(find(id), whileOn)) {
+            if (
+                (whileOn && !bookingIsStillOn(find(id), whileOn)) ||
+                (whilePeriod && !bookingIsStillInPeriod(find(id), whilePeriod))
+            ) {
                 throw subscriptionBundleMovedMeanwhile(id);
             }
             Object.assign(find(id), { canceledAt, canceledEffectiveAt });
@@ -211,25 +232,9 @@ export function bookingStore(
             tick();
             return find(id);
         },
-        // Opened only while the booking has no period and stands as it was
-        // read, as the adapters claim it.
-        async openFirstPeriod(id, { subscriptionId, whileCancellation, periodStart, periodEnd }) {
-            const booking = find(id);
-            if (
-                booking?.subscriptionId !== subscriptionId ||
-                booking.currentPeriodStart !== null ||
-                booking.currentPeriodEnd !== null ||
-                !cancellationStandsAsRead(booking, whileCancellation)
-            ) {
-                return null;
-            }
-            Object.assign(booking, {
-                currentPeriodStart: periodStart,
-                currentPeriodEnd: periodEnd,
-            });
-            writes.push(['openFirstPeriod', id, periodStart, periodEnd]);
-            return { ...booking };
-        },
+        ...openingPeriodsOf(find, (write, id, { periodStart, periodEnd }) =>
+            writes.push([write, id, periodStart, periodEnd]),
+        ),
     };
     if (endNow) {
         store.endNow = async (id, { at, expectedCanceledEffectiveAt, whileOn }) => {
@@ -385,6 +390,8 @@ export function decidedWhile(freeze, meanwhile) {
  * What the tenant holds today: the features of the plan version it is bound
  * to (`plans.boundVersionOf`) and those of the add-ons running — and after a
  * change, those of the version it binds and of the add-ons that run on.
+ * `plans.names` is what features go by today (`namesWhere`); as each version
+ * was written where left out.
  */
 export function entitlementsOf(account, plans) {
     return {
@@ -414,6 +421,7 @@ export function entitlementsOf(account, plans) {
             };
         },
         invalidateTenant() {},
+        ...(plans.names ?? NAMES_AS_WRITTEN),
     };
 }
 

@@ -12,6 +12,7 @@ import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { SUBSCRIBER_CATALOG, subscribersFor } from './helpers/subscribers.js';
 import { noticeRecord } from './helpers/version-notices.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 // A withdrawal's reductions are part of the agreement: the announcement writes
 // them into a successor of the contract in force — the same contract, line for
@@ -148,6 +149,7 @@ async function aContractInForce({
         { findForTenant: async () => subscription },
         contracts,
         {
+            ...NAMES_AS_WRITTEN,
             invalidateTenant() {
                 invalidated += 1;
             },
@@ -358,6 +360,7 @@ describe('the reductions of a withdrawal', () => {
         const freeze = new SubscriptionContractFreezeService(
             givenPlanCatalogSource({ ...SUBSCRIBER_CATALOG, plans: [STANDARD] }),
             {
+                ...NAMES_AS_WRITTEN,
                 invalidateTenant() {},
                 computeContractLimits: async () => ({
                     limits: { plan: 'PRO', quotas: {}, features: new Set() },

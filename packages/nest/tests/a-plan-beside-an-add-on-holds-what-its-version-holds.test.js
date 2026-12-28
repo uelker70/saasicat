@@ -10,6 +10,7 @@ import { PlansAheadService, givenPlanCatalogSource } from '../dist/billing/index
 import { subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const MOVE = new Date('2027-01-01T00:00:00.000Z');
 
@@ -162,6 +163,7 @@ describe('an activation books its add-ons beside the version it bound', () => {
         const routes = tenantBillingRoutes({
             entitlements: {
                 computeLimits: async () => ({ plan: 'STANDARD', quotas: {}, features: new Set() }),
+                ...NAMES_AS_WRITTEN,
                 invalidateTenant() {},
             },
             planPreview: {
@@ -187,6 +189,7 @@ describe('an activation books its add-ons beside the version it bound', () => {
                 subscriptionUsage: { findForTenant: async () => activated },
             }),
             subscriptionBundles: {
+                ...NAMES_AS_WRITTEN,
                 featureNeedsOf: async () => null,
                 refusedInSelection: async (_ids, booking) => {
                     judged.push(booking.planFeatures);

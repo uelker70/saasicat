@@ -17,7 +17,6 @@
 
 import {
     BILLING_ERROR_CODES,
-    addOnsAChangeEnds,
     assertBillingCycle,
     neverInForce,
     type BillingCycle,
@@ -33,6 +32,7 @@ import {
 } from '@saasicat/core';
 
 import { cancellationLandsAt, subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { codedError } from '../errors/coded-error.js';
 import {
     latestAgreementOf,
@@ -55,6 +55,7 @@ import {
     type ContractContinued,
 } from './contract-ahead.js';
 import { names } from './contract-grant.js';
+import { addOnsAChangeEnds } from './coverage-by-todays-names.js';
 import { isDueBeside } from './discounts-carried.js';
 import type { CoveredAddOn } from './end-covered-add-ons.js';
 import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
@@ -96,6 +97,8 @@ export interface TrialToConvert {
      * its line out of a contract that still names it.
      */
     readonly bookings: readonly BookingToConvert[];
+    /** The names by which the plan and the add-ons are weighed against each other. */
+    readonly standingNames: StandingNames;
     /** Whether the store binds plan versions (`TenantSubscriptionWritePort.bindsPlanVersion`). */
     readonly bindsPlanVersion: boolean;
     /** The installation's zone, which the first period is counted in. */
@@ -401,7 +404,7 @@ function convertedFrom(
 ): TrialConversionPlan | TrialConversionRefused {
     const { timeZone, bindsPlanVersion } = read;
     const running = read.bookings.filter(({ booking }) => runsPast(booking, start));
-    const covered = coveredBy(target, running, start);
+    const covered = coveredBy(read.standingNames, target, running, start);
     const staying = running.filter(({ booking }) => !covered.has(booking.id));
     const contract = read.contracts && earliestRunningFrom(read.contracts, now);
     const agreed =
@@ -477,6 +480,7 @@ function readOn(booking: SubscriptionBundleRecord): BookingVersionRead {
  * add-on holds nothing of one that was over before it was booked.
  */
 function coveredBy(
+    standingNames: StandingNames,
     target: Target,
     bookings: readonly BookingToConvert[],
     start: Date,
@@ -485,7 +489,7 @@ function coveredBy(
     const covered = new Map<string, string>();
     const moments = bookings.map(({ booking }) => laterOf(booking.startedAt, start));
     for (const at of moments.sort((a, b) => a.getTime() - b.getTime())) {
-        const ending = addOnsAChangeEnds({
+        const ending = addOnsAChangeEnds(standingNames, {
             target,
             keepsVersion: false,
             running: bookings
@@ -579,7 +583,7 @@ function contractOf(weighed: ContractWeighed): ContractOfTheConversion {
             ? { ...one, booking: { ...one.booking, canceledAt: now, canceledEffectiveAt: start } }
             : one,
     );
-    const continued = contractContinued(agreed, asEnded, { from });
+    const continued = contractContinued(read.standingNames, agreed, asEnded, { from });
     if (!continued) return { kind: 'stays', contract: agreed };
     return {
         kind: 'continued',

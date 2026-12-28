@@ -721,6 +721,7 @@ describe('what the tenant is shown before it comes back', () => {
             dueNet: null,
             proration: null,
             earlierContractNet: null,
+            openPeriods: null,
             cancellationNoticeDays: 30,
             paymentMethodRequired: true,
         });

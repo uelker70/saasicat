@@ -18,9 +18,11 @@ import {
     PLAN_VERSION,
     buildOfferService,
     fakeBundleRepo,
+    fakeOfferRepo,
     fakePlanRepo,
 } from './helpers/checkout-catalogue.js';
 import { fakeContractRepo, fakeSubscriberRepo } from './helpers/conclusion.js';
+import { discoveryWhere } from './helpers/features-of-the-code.js';
 
 const OPTIONS = { tenantId: 'tenant-meier', effectiveFrom: new Date('2026-10-01T00:00:00.000Z') };
 
@@ -70,8 +72,9 @@ const refusalOf = (attempt) =>
 /**
  * An offer service over the add-ons above that can conclude for Meier, whose
  * subscription has the add-ons `running` booked (each `{ id, ended }` or an id).
+ * `parts` are handed on to `buildOfferService`.
  */
-function offers({ running = [], plans = fakePlanRepo() } = {}) {
+function offers({ running = [], plans = fakePlanRepo(), ...parts } = {}) {
     const bookings = running.map((entry) => (typeof entry === 'string' ? { id: entry } : entry));
     const contractRepo = fakeContractRepo();
     const subscribers = new SubscriberService(fakeSubscriberRepo(['tenant-meier']), CATALOG);
@@ -97,6 +100,7 @@ function offers({ running = [], plans = fakePlanRepo() } = {}) {
                           }))
                     : [],
         },
+        ...parts,
     });
     const create = (bundleVersionIds) =>
         built.service.create({ planKey: 'STANDARD', billingCycle: 'monthly', bundleVersionIds });
@@ -237,5 +241,32 @@ describe('an offer is not concluded with an add-on the tenant already holds', ()
             covered('Reports', 'Standard'),
         );
         assert.equal((await service.getById(offer.id)).status, 'open');
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('where it was made before the feature it brings was renamed: 64.00 offered, and nothing written', async () => {
+        const DMS = { ...addOn('bv-dms', 'DMS', ['NEW']), monthlyNet: '15.00' };
+        const repo = fakeOfferRepo();
+        const world = {
+            repo,
+            plans: fakePlanRepo({ versions: [{ ...PLAN_VERSION, features: ['OLD'] }] }),
+            bundles: fakeBundleRepo([DMS]),
+        };
+        const offer = await offers(world).create([DMS.id]);
+        assert.equal(offer.priceBreakdown.regularNet, 64);
+        const renamed = offers({ ...world, discovery: discoveryWhere({ NEW: 'OLD' }) });
+
+        assert.deepEqual(
+            await refusalOf(renamed.service.conclude(offer.id, OPTIONS)),
+            covered('DMS', 'Standard'),
+        );
+        assert.equal((await renamed.service.getById(offer.id)).status, 'open');
+        assert.deepEqual(renamed.contractRepo.rows, []);
+        const before = offers(world);
+        assert.equal(
+            (await before.service.conclude(offer.id, OPTIONS)).offer.status,
+            'consumed',
+            'premise: nothing else refuses it',
+        );
     });
 });

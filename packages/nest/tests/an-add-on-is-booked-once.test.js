@@ -81,6 +81,7 @@ async function subscriptionHolding(holding) {
             subscriptionId: SUB,
             bundleVersionId,
             currentPlanKey: 'STANDARD',
+            planFeatures: [],
             startedAt: NOW,
             parentEndsAt: null,
             planCycle: 'MONTHLY',
@@ -93,6 +94,7 @@ async function subscriptionHolding(holding) {
             {
                 subscriptionId: SUB,
                 currentPlanKey: 'STANDARD',
+                planFeatures: [],
                 billingCycle: 'MONTHLY',
                 status: 'ACTIVE',
                 startedAt: at('2026-01-01'),

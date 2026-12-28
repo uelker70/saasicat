@@ -79,7 +79,10 @@ function aSwitch({
             return { claimed };
         },
     };
-    const charges = { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) };
+    const charges = {
+        recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
+        recordChargesOfAddOnsBefore: async () => [],
+    };
     const { planId: plan, quotas, features } = BOUND;
     const entitlements = {
         ...entitlementsGranting({ plan, quotas, features }),
@@ -476,6 +479,15 @@ describe('POST billing/version-offer/accept', () => {
 
     test('names the version shown, and nothing else is needed', () => {
         assert.deepEqual(refusedFields({ planVersionId: 'pv-2' }), []);
+    });
+
+    test('names the kind of offer shown, where it does, as one of the kinds an offer has', () => {
+        const naming = (shown) => refusedFields({ planVersionId: 'pv-2', class: shown });
+
+        assert.deepEqual(naming('more-for-more'), []);
+        for (const shown of ['same', '', 7, ['improvement']]) {
+            assert.deepEqual(naming(shown), ['class'], String(shown));
+        }
     });
 
     test('a missing, empty or non-text version is refused', () => {

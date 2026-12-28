@@ -12,8 +12,8 @@ import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 
 import {
+    AcceptBundleVersionOfferDto,
     SubscriptionBundlesService,
-    SwitchSubscriptionBundleDto,
     TenantAdminGuard,
     buildTenantSubscriptionBundlesController,
 } from '../dist/billing/index.js';
@@ -31,9 +31,11 @@ import {
     bookingStore,
     exportBookedOf,
     offerOf,
+    offeredVersion,
     offering,
     onAPlanHolding,
 } from './helpers/add-on-offer-fixtures.js';
+import { namesUntilReplaced } from './helpers/features-of-the-code.js';
 
 const PERIOD_END = new Date('2026-11-01T00:00:00.000Z');
 
@@ -267,6 +269,28 @@ describe('the switch goes ahead only while the version shown is still the offer'
         assert.equal(refused.offer, null);
     });
 
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('an offer of another kind than the one shown is refused, carrying the offer as it stands', async () => {
+        const names = namesUntilReplaced();
+        const renaming = { features: ['NEW', 'X'], monthlyNet: '12.90', yearlyNet: '129.00' };
+        const world = offering({
+            versions: [{ ...BOOKED, features: ['OLD'] }, offeredVersion(renaming)],
+            names,
+        });
+        const { class: shown } = await offerOf(world);
+        assert.equal(shown, 'takes-something-away', 'premise: the page announced the term’s end');
+        names.replace({ NEW: 'OLD' });
+        const take = (classShown) => world.switches.take('t1', 'sb-t1', 'bv-2', NOW, classShown);
+
+        const refused = await refusedWith(take(shown));
+
+        assert.equal(refused.code, 'BUNDLE_VERSION_OFFER_CHANGED');
+        assert.equal(refused.offer.class, 'more-for-more');
+        assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, BOOKED.id, 'nothing moved');
+        assert.deepEqual(world.recorded, [], 'nothing was charged');
+        assert.equal((await take('more-for-more')).immediate, true);
+    });
+
     test('a booking that moved before the switch was written is answered with the offer as it stands', async () => {
         const rows = [bookedOf('t1')];
         const store = bookingStore(rows);
@@ -408,18 +432,22 @@ describe('POST billing/subscription-bundles/:id/version-offer/accept', () => {
 
     test('names the version shown, and nothing else is needed', async () => {
         const pipe = new ValidationPipe({ whitelist: true, transform: true });
-        const metadata = { type: 'body', metatype: SwitchSubscriptionBundleDto };
+        const metadata = { type: 'body', metatype: AcceptBundleVersionOfferDto };
 
         const shown = '0b5d6f6e-6c43-4f0e-9a51-7d0f3c2a1e44';
 
         const valid = await pipe.transform({ bundleVersionId: shown }, metadata);
 
         assert.equal(valid.bundleVersionId, shown);
+        const withClass = { bundleVersionId: shown, class: 'more-for-more' };
+        assert.deepEqual({ ...(await pipe.transform(withClass, metadata)) }, withClass);
         for (const body of [
             {},
             { bundleVersionId: '' },
             { bundleVersionId: 7 },
             { bundleVersionId: 'v2' },
+            { bundleVersionId: shown, class: 'same' },
+            { bundleVersionId: shown, class: ['improvement'] },
         ]) {
             await assert.rejects(pipe.transform(body, metadata));
         }
@@ -446,9 +474,20 @@ describe('POST billing/subscription-bundles/:id/version-offer/accept', () => {
             audited,
         );
 
-        await ctrl.acceptVersionOffer(REQ, 'sb-t1', { bundleVersionId: TAKES_AWAY.id });
+        await ctrl.acceptVersionOffer(REQ, 'sb-t1', {
+            bundleVersionId: TAKES_AWAY.id,
+            class: 'takes-something-away',
+        });
 
-        assert.deepEqual(taken, [['t1', 'sb-t1', TAKES_AWAY.id]]);
+        assert.deepEqual(
+            taken.map(([tenantId, booking, version, , shown]) => [
+                tenantId,
+                booking,
+                version,
+                shown,
+            ]),
+            [['t1', 'sb-t1', TAKES_AWAY.id, 'takes-something-away']],
+        );
         assert.deepEqual(audited, [
             {
                 actor: {

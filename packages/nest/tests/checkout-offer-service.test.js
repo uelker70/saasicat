@@ -8,6 +8,12 @@ import {
     fakeBundleRepo,
     fakePlanRepo,
 } from './helpers/checkout-catalogue.js';
+import { givenPlanCatalogSource } from '../dist/billing/index.js';
+import {
+    catalogueWhere,
+    discoveryWhere,
+    planCatalogWhere,
+} from './helpers/features-of-the-code.js';
 
 // CheckoutOfferService — package snapshot website → onboarding → billing,
 // against an in-memory store and the small catalogue in the helper.
@@ -213,10 +219,9 @@ describe('CheckoutOfferService', () => {
     });
 });
 
-// #35 P6 — server-side requires validation on create/update: the
-// dependencies of all features (plan ∪ selected bundles) must be covered
-// within the selection. requires source = curated FeatureCatalogEntries.
-// @requirement SC-MKT-015 — An offer whose selection does not cover its own dependencies is refused
+// What the features of the plan and of the selected add-ons need has to be
+// brought by them together, as the curated feature entries say it.
+// @requirement SC-MKT-039 — An offer whose selection is not granted what it needs is refused
 describe('CheckoutOfferService — requires validation (#35 P6)', () => {
     const TURNIERE_BV = {
         ...BUNDLE_VERSION,
@@ -233,21 +238,11 @@ describe('CheckoutOfferService — requires validation (#35 P6)', () => {
         features: ['RESOURCE_MANAGEMENT'],
     };
 
-    function fakeCatalogEntryRepo(requiresByFeature) {
-        return {
-            listFeatures: async () =>
-                Object.entries(requiresByFeature).map(([featureKey, requires]) => ({
-                    featureKey,
-                    requires,
-                })),
-        };
-    }
-
     function buildService(requiresByFeature) {
         return buildOfferService({
             bundles: fakeBundleRepo([TURNIERE_BV, RESSOURCEN_BV]),
             plans: fakePlanRepo(),
-            catalogEntries: requiresByFeature ? fakeCatalogEntryRepo(requiresByFeature) : null,
+            catalogEntries: requiresByFeature ? catalogueWhere(requiresByFeature) : null,
         }).service;
     }
 
@@ -299,4 +294,122 @@ describe('CheckoutOfferService — requires validation (#35 P6)', () => {
         const offer = await service.create(offerData([TURNIERE_BV]));
         assert.equal(offer.status, 'open');
     });
+});
+
+// NEW replaces OLD in the code, unless a case says otherwise. The plan costs 49
+// a month; `NEEDS`, the add-on whose feature needs another one, costs 15.
+// @requirement SC-MKT-039 — An offer whose selection is not granted what it needs is refused
+describe('an offer counts a feature that was replaced as what it is granted as', () => {
+    const addOn = (id, ...features) => ({
+        ...BUNDLE_VERSION,
+        id,
+        bundleId: `b-${id}`,
+        bundleKey: id,
+        features,
+        monthlyNet: '15.00',
+    });
+    const NEEDS = addOn('NEEDS', 'SIGN');
+    const BRINGS_OLD = addOn('BRINGS_OLD', 'OLD');
+
+    /** An offer of the plan holding `plan` with `chosen` beside it. */
+    async function offerOf({
+        plan = [],
+        chosen = [NEEDS],
+        needs = { SIGN: ['NEW'] },
+        replacing = { NEW: 'OLD' },
+        discovery = discoveryWhere(replacing),
+        planned = [],
+    }) {
+        const { service } = buildOfferService({
+            plans: fakePlanRepo({ versions: [{ ...PLAN_VERSION, features: plan }] }),
+            bundles: fakeBundleRepo(chosen),
+            catalogEntries: catalogueWhere(needs, planned),
+            discovery,
+            planCatalogs: givenPlanCatalogSource(planCatalogWhere(planned)),
+        });
+        return service.create({
+            planKey: 'STANDARD',
+            billingCycle: 'monthly',
+            bundleVersionIds: chosen.map((version) => version.id),
+        });
+    }
+
+    for (const [what, monthlyNet, selection] of [
+        ['the plan holds it by its old name', 64, { plan: ['OLD'] }],
+        ['another add-on holds it by its old name', 79, { chosen: [NEEDS, BRINGS_OLD] }],
+        [
+            'the plan holds the first of a chain of names',
+            64,
+            { plan: ['A'], needs: { SIGN: ['C'] }, replacing: { B: 'A', C: 'B' } },
+        ],
+        [
+            'the add-on names what it needs by its old name',
+            64,
+            { plan: ['NEW'], needs: { SIGN: ['OLD'] } },
+        ],
+        [
+            'only the entry of the replaced feature needs another one',
+            49,
+            { plan: ['OLD'], chosen: [], needs: { OLD: ['X'] } },
+        ],
+        [
+            'the plan holds the old name, and the new one has no code yet',
+            64,
+            { plan: ['OLD'], needs: { SIGN: ['OLD'] }, planned: ['NEW'] },
+        ],
+        [
+            'nothing says what was replaced, and the plan holds what is needed',
+            64,
+            { plan: ['NEW'], discovery: null },
+        ],
+    ]) {
+        test(`${what}: offered at ${monthlyNet} a month`, async () => {
+            const offer = await offerOf(selection);
+            assert.equal(offer.priceBreakdown.effectiveNet, monthlyNet);
+        });
+    }
+
+    for (const [what, missing, selection] of [
+        ['nothing brings it under either name', ['NEW'], {}],
+        [
+            'the new feature needs another one, and only the old name is held',
+            ['X'],
+            { plan: ['OLD'], needs: { SIGN: ['NEW'], NEW: ['X'] } },
+        ],
+        [
+            'an add-on holds the old name, and the new feature needs another one',
+            ['X'],
+            { chosen: [BRINGS_OLD], needs: { NEW: ['X'] } },
+        ],
+        [
+            'the plan alone holds the old name, and the new feature needs another one',
+            ['X'],
+            { plan: ['OLD'], chosen: [], needs: { NEW: ['X'] } },
+        ],
+        [
+            'the plan names what is needed, and it has no code yet',
+            ['P'],
+            { plan: ['P'], needs: { SIGN: ['P'] }, planned: ['P'] },
+        ],
+        [
+            'the plan holds the old name, and the new one has no code yet',
+            ['NEW'],
+            { plan: ['OLD'], planned: ['NEW'] },
+        ],
+        [
+            'nothing says what was replaced, and the plan holds the old name',
+            ['NEW'],
+            { plan: ['OLD'], discovery: null },
+        ],
+    ]) {
+        test(`${what}: refused, naming it`, async () => {
+            await assert.rejects(offerOf(selection), (error) => {
+                assert.equal(error.getStatus(), 422);
+                const { code, missingRequires } = error.getResponse();
+                assert.equal(code, 'CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED');
+                assert.deepEqual(missingRequires, missing);
+                return true;
+            });
+        });
+    }
 });

@@ -60,6 +60,7 @@ import { SubscriberChargeService } from './charges/subscriber-charge.service.js'
 import { ContractAheadService } from './contract-ahead.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import type { OfferedClass } from './offer-class-shown.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { SUBSCRIPTION_USAGE_PORT_TOKEN } from './tenant-billing.tokens.js';
@@ -105,13 +106,16 @@ export class BundleVersionSwitchService {
 
     /**
      * Takes the offer of `bundleVersionId` beside the booking
-     * `subscriptionBundleId`, provided it is still the one offered.
+     * `subscriptionBundleId`, provided it is still the one offered — and, where
+     * the page names the kind of offer it showed (`classShown`), still that
+     * kind, which says when the switch applies and what is charged at once.
      */
     async take(
         tenantId: string,
         subscriptionBundleId: string,
         bundleVersionId: string,
         now = new Date(),
+        classShown?: OfferedClass,
     ): Promise<BundleVersionSwitchResult> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub?.id) throw subscriptionNotFound(tenantId);
@@ -124,7 +128,10 @@ export class BundleVersionSwitchService {
             throw await this.refusedAfterTheRead(tenantId, booking.id, bundleVersionId, now);
         }
         const offer = await this.offers.offerFor(sub, booking, now);
-        if (offer?.offered.bundleVersionId !== bundleVersionId) {
+        if (
+            offer?.offered.bundleVersionId !== bundleVersionId ||
+            (classShown && offer.class !== classShown)
+        ) {
             throw offerChanged(bundleVersionId, offer);
         }
         return offer.class === 'takes-something-away'

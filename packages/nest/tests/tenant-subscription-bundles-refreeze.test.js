@@ -9,6 +9,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 
 const REQ = { user: { tenantId: 't1' } };
@@ -44,6 +45,7 @@ const NOTHING_AHEAD = { of: async () => [] };
 function buildController({ contractFreeze = null, charges = null, sub = buildSub() } = {}) {
     const serviceCalls = [];
     const service = {
+        ...NAMES_AS_WRITTEN,
         featureNeedsOf: async () => null,
         addBundleToSubscription: async (input) => {
             serviceCalls.push(['add', input]);
@@ -158,6 +160,7 @@ test('a failed mutation triggers no freeze', async () => {
     const freezeCalls = [];
     const ctrl = subscriptionBundleRoutes({
         service: {
+            ...NAMES_AS_WRITTEN,
             featureNeedsOf: async () => null,
             addBundleToSubscription: async () => {
                 throw new Error('422 BUNDLE_INCOMPATIBLE_WITH_PLAN');

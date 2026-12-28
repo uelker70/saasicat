@@ -21,8 +21,9 @@ import type {
     SubscriptionBundleRecord,
     SubscriptionContractRecord,
 } from '@saasicat/core';
-import { addsToAQuota, resolveBundleCoverage } from '@saasicat/core';
+import { addsToAQuota } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import {
     withoutMoney,
     type PricedContractLineItem,
@@ -38,6 +39,7 @@ import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 import type { RetiredBundleVersion } from './charges/charge-derivation.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
 import { grantMovedTo, leftOutOf, names, without } from './contract-grant.js';
+import { resolveBundleCoverage } from './coverage-by-todays-names.js';
 
 /** A booking of the subscription, ended ones included, and the version it is on. */
 export interface BookingBesideTheContract {
@@ -87,6 +89,7 @@ export function planOfTheContract(contract: SubscriptionContractRecord): PlanInR
  * twice from the day the contract begins. Null where it can.
  */
 export function refusalBesideTheContract(
+    standingNames: StandingNames,
     contract: SubscriptionContractRecord,
     version: BundleVersionRow,
     cycle: PlanInRhythm['billingCycle'],
@@ -94,7 +97,7 @@ export function refusalBesideTheContract(
     const plan = planOfTheContract(contract);
     const [misfit] = addOnMisfits(version, plan, cycle);
     if (misfit) return misfitRefusal(misfit, version, plan, cycle);
-    const coverage = coverageBeside(contract.lineItems, version);
+    const coverage = coverageBeside(standingNames, contract.lineItems, version);
     return coverage.covered
         ? coveredRefusal(version.label, planLineOf(contract).titleSnapshot, coverage)
         : null;
@@ -114,9 +117,12 @@ export function refusalBesideTheContract(
  * either. A line the offer named without a booking goes where the add-ons that
  * came hold every feature of it, as the booking of such an add-on would end. As
  * there, one that adds to a quota is never held, and one cancelled for later
- * holds nothing, unless the contract agreed to it beyond that booking.
+ * holds nothing, unless the contract agreed to it beyond that booking. What
+ * holds a feature is asked by `standingNames`; the lines keep the names they
+ * were agreed under.
  */
 export function contractContinued(
+    standingNames: StandingNames,
     contract: SubscriptionContractRecord,
     bookings: readonly BookingBesideTheContract[],
     { from = contract.effectiveFrom, addOnSwitch, credited = [] }: Continuation = {},
@@ -137,14 +143,17 @@ export function contractContinued(
         const named = [...agreed, ...booked];
         if (named.some((line) => names(line, version.id))) continue;
         const isNew = !contract.lineItems.some((line) => isOfTheAddOn(line, version));
-        const isHeld = () => coverageBeside(without(named, cancelled), version).covered;
+        const isHeld = () =>
+            coverageBeside(standingNames, without(named, cancelled), version).covered;
         if (isNew && !addsToAQuota(version) && isHeld()) continue;
         const line = contractLineOfABooking(booking, version, plan);
         booked.push(markedAsMovedBy(markedForAddOnSwitch(line, addOnSwitch), movedBy));
     }
     const came = without(booked, cancelled);
     const staying = without(agreed, cancelled);
-    const kept = agreed.filter((line) => !isReplacedBy(came, line, staying, running));
+    const kept = agreed.filter(
+        (line) => !isReplacedBy(standingNames, came, line, staying, running),
+    );
     const lineItems = [...kept, ...booked, ...credited];
 
     const leftOut = cancelled.filter((id) => lineItems.some((line) => names(line, id)));
@@ -237,6 +246,7 @@ function planLineOf(contract: SubscriptionContractRecord) {
 
 /** Whether `line`, for an add-on nobody booked, is held whole by the lines `staying` once `came` did. */
 function isReplacedBy(
+    standingNames: StandingNames,
     came: readonly PricedContractLineItem[],
     line: PricedContractLineItem,
     staying: readonly PricedContractLineItem[],
@@ -246,13 +256,13 @@ function isReplacedBy(
     if (addsToAQuota({ quotas: line.quotaEffectsSnapshot })) return false;
     if (running.some(({ version }) => names(line, version.id))) return false;
     const others = [...staying, ...came].filter((other) => other !== line);
-    return coverageAmong(others, line.featuresSnapshot).covered;
+    return coverageAmong(standingNames, others, line.featuresSnapshot).covered;
 }
 
 type NamesAnAddOn = Pick<PricedContractLineItem, 'kind' | 'sourceKey' | 'sourceVersionId'>;
 
 /** Whether `line` is for the add-on of `version`, on whichever version of it. */
-function isOfTheAddOn(line: NamesAnAddOn, version: BundleVersionRow): boolean {
+export function isOfTheAddOn(line: NamesAnAddOn, version: BundleVersionRow): boolean {
     return line.kind === 'bundle' && line.sourceKey === version.bundleKey;
 }
 
@@ -342,18 +352,26 @@ type HoldsFeatures = Pick<
 >;
 
 /** How much of `version` the plan and the other add-ons among `lines` hold. */
-function coverageBeside(lines: readonly HoldsFeatures[], version: BundleVersionRow) {
+function coverageBeside(
+    standingNames: StandingNames,
+    lines: readonly HoldsFeatures[],
+    version: BundleVersionRow,
+) {
     const others = lines.filter((line) => !isOfTheAddOn(line, version));
-    return coverageAmong(others, version.features);
+    return coverageAmong(standingNames, others, version.features);
 }
 
 /** How many of `features` the plan and the add-ons among `lines` hold, and which of them does. */
-function coverageAmong(lines: readonly HoldsFeatures[], features: readonly string[]) {
+function coverageAmong(
+    standingNames: StandingNames,
+    lines: readonly HoldsFeatures[],
+    features: readonly string[],
+) {
     const addOns = lines
         .filter((line) => line.kind === 'bundle')
         .map((line) => ({ label: line.titleSnapshot, features: line.featuresSnapshot }));
     const plan = lines.find((line) => line.kind === 'plan');
-    return resolveBundleCoverage({ features }, plan?.featuresSnapshot ?? [], addOns);
+    return resolveBundleCoverage(standingNames, { features }, plan?.featuresSnapshot ?? [], addOns);
 }
 
 /** The versions whose bookings all have an end declared: billed until it, granted by the booking. */

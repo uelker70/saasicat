@@ -123,6 +123,9 @@
                         :ends-on="addOnsEndOn"
                         class="sp-wizard__add-ons"
                     />
+                    <p v-if="chargedBefore" class="sp-wizard__charged-before">
+                        {{ chargedBefore }}
+                    </p>
 
                     <h4 class="sp-wizard__limits-title">{{ i18n.limitsTitle }}</h4>
                     <table class="sp-wizard__limits">
@@ -309,6 +312,9 @@
                     <p v-if="earlierContract" class="sp-wizard__earlier-contract">
                         {{ earlierContract }}
                     </p>
+                    <p v-if="chargedBefore" class="sp-wizard__charged-before">
+                        {{ chargedBefore }}
+                    </p>
                 </div>
 
                 <div v-if="submitError" class="sp-wizard__error sp-wizard__error--spaced">
@@ -353,6 +359,7 @@ import AddOnCredits from './plan/AddOnCredits.vue';
 import TaxNote from './plan/TaxNote.vue';
 import { HINTS_THE_ADD_ON_LINES_SAY } from './plan/add-on-credits.js';
 import { earlierContractSentence } from './plan/earlier-contract.js';
+import { openPeriodsSentence } from './plan/open-periods.js';
 import PlanCycleToggle from './plan/PlanCycleToggle.vue';
 import PlanGrid from './plan/PlanGrid.vue';
 import TenantButton from './ui/TenantButton.vue';
@@ -643,6 +650,14 @@ const earlierContract = computed(() =>
         },
         props.formatCurrency,
     ),
+);
+
+/** What the change still charges for the time before it, invoiced separately. */
+const chargedBefore = computed(() =>
+    openPeriodsSentence(preview.value?.openPeriods, props.i18n, {
+        formatCurrency: props.formatCurrency,
+        formatDate: props.formatDate,
+    }),
 );
 
 /** The preview's hints, less those the add-on lines above them say already. */
@@ -1114,7 +1129,8 @@ function issueText(issue: PlanChangePreviewIssueShape): string {
 .sp-wizard__price-summary > .sp-addon-credits {
     padding: var(--sa-space-1) 0 var(--sa-space-2);
 }
-.sp-wizard__earlier-contract {
+.sp-wizard__earlier-contract,
+.sp-wizard__charged-before {
     margin: var(--sa-space-3) 0 0;
 }
 .sp-wizard__price-note {

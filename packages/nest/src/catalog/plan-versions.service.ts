@@ -35,6 +35,8 @@ import {
 } from '@saasicat/core';
 
 import { classifyPlanDiff } from '../billing/version-diff.js';
+import { PLAN_CATALOG_SOURCE_TOKEN } from '../billing/plan-catalog.module.js';
+import type { PlanCatalogSource } from '../billing/plan-catalog-source.js';
 import {
     PLAN_VERSION_WINDOW_CODES,
     refuseMovedWindow,
@@ -60,6 +62,7 @@ import type { CatalogServiceConfig } from './bundles.service.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { codedError } from '../errors/coded-error.js';
 import { loadApprovedCatalogKeys } from './approved-keys.js';
+import { namesOfFeatures } from './names-of-features.js';
 import { blockingStrictModeWarnings, validatePlanDraft } from './strict-mode-check.js';
 
 @Injectable()
@@ -94,6 +97,10 @@ export class PlanVersionsService {
         @Optional()
         @Inject(PLAN_VERSION_ENDING_CHECK_TOKEN)
         private readonly endingCheck: PlanVersionEndingCheck | null = null,
+        // Says as well which features have no code yet; the grants read it there.
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
     ) {
         this.mode = config.strictModeCheckMode ?? 'blocking';
         this.marketedOnly = new Set(config.marketedOnlyFeatures ?? []);
@@ -390,7 +397,14 @@ export class PlanVersionsService {
             yearlyNet: v.yearlyNet,
         });
         const diff = previous
-            ? classifyPlanDiff(fieldsFor(previous), fieldsFor(draft))
+            ? classifyPlanDiff(
+                  fieldsFor(previous),
+                  fieldsFor(draft),
+                  await namesOfFeatures(resolveDiscoverySnapshot(this.snapshot, this.scanner), {
+                      entries: this.catalogEntries,
+                      catalogs: this.catalogs,
+                  }),
+              )
             : { changes: [], nonRegressive: true };
 
         if (!diff.nonRegressive && !publishMeta.forceRegressive) {

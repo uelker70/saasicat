@@ -8,6 +8,7 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { codedError } from '../errors/coded-error.js';
 import type { StayingVersion } from './add-on-already-booked.js';
 import { addOnCoverage, holdersNamed } from './add-on-covered.js';
@@ -187,6 +188,7 @@ export interface WhatLiesAhead {
  * add-ons.
  */
 export function plansAheadRefusals(
+    standingNames: StandingNames,
     version: BundleVersionRow,
     addOnCycle: BillingCycle,
     ahead: WhatLiesAhead,
@@ -200,7 +202,7 @@ export function plansAheadRefusals(
             refusals.push(upcomingRefusal(misfit, plan, timeZone));
             continue;
         }
-        const coverage = addOnCoverage(version, plan, ahead.staying);
+        const coverage = addOnCoverage(standingNames, version, plan, ahead.staying);
         if (coverage.covered) {
             const coveredBy = holdersNamed(plan.name, coverage);
             refusals.push(coveredAheadRefusal(version.label, coveredBy, plan, timeZone));

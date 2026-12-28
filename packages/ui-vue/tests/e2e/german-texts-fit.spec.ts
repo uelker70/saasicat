@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { reveal, visualReady, WIDEST_OVERFLOW } from './visual/collect.js';
 import { VISUAL_CASES } from './visual/pages.js';
+import { PARTS_IN_CONFLICT, WIDTHS } from './visual/room.js';
 
 // German joins words where English sets them side by side, and a joined word
 // does not break. The baselines are taken in English, so what a German label
@@ -88,46 +89,81 @@ for (const caseId of ['promo-code-detail', 'subscriber-record']) {
     });
 }
 
-/**
- * What the head of a row gets wrong: two of its parts lying on each other, or a
- * part that leaves the row. A part is a button, the row's mark, or the outermost
- * element that holds text; what stands inside a part is laid out with its text.
- */
-const READ_ROW_HEADS = (heads: Element[]) => {
-    const SLACK = 1;
-    const holdsText = (el: Element) =>
-        [...el.childNodes].some(
-            (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
-        );
-    const isPart = (el: Element) =>
-        el.matches('.q-btn, .sa-accordion__mark') || (holdsText(el) && !el.closest('.q-icon'));
-    const name = (el: Element) => (el.textContent?.trim() || String(el.classList)).slice(0, 40);
-
-    return heads.flatMap((head) => {
-        const row = head.getBoundingClientRect();
-        const candidates = [...head.querySelectorAll('*')].filter(isPart);
-        const parts = candidates
-            .filter((el) => !candidates.some((other) => other !== el && other.contains(el)))
-            .map((el) => ({ says: name(el), box: el.getBoundingClientRect() }))
-            .filter(({ box }) => box.width > 0 && box.height > 0);
-        const outside = parts
-            .filter(({ box }) => box.right > row.right + SLACK || box.left < row.left - SLACK)
-            .map(({ says }) => `"${says}" leaves its row`);
-        const onEachOther = parts.flatMap((a, index) =>
-            parts
-                .slice(index + 1)
-                .filter(
-                    (b) =>
-                        Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) >
-                            SLACK &&
-                        Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) >
-                            SLACK,
-                )
-                .map((b) => `"${a.says}" lies on "${b.says}"`),
-        );
-        return [...outside, ...onEachOther];
+/** The words of a row that leave it, or stand where it cuts them off. */
+const READ_WORDS_OUTSIDE = (rows: Element[]) =>
+    rows.flatMap((row) => {
+        const SLACK = 1;
+        const room = row.getBoundingClientRect();
+        const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        const outside: string[] = [];
+        while (words.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(words.currentNode);
+            const by = Math.max(
+                ...[...range.getClientRects()].map((line) => line.right - room.right),
+            );
+            if (by > SLACK)
+                outside.push(`"${range.toString().trim()}" ends ${Math.round(by)}px past its row`);
+        }
+        return outside;
     });
-};
+
+for (const [caseId, row] of [
+    ['plan-renames', '.pd-diff-row'],
+    ['plan-draft-renames', '.pve-diff-row'],
+]) {
+    for (const locale of ['de', 'en'] as const) {
+        // @requirement SC-UI-012 — The interface works on desktop, tablet and phone
+        test(`the line of ${caseId} holds both keys, in ${locale}`, async ({ page }) => {
+            await openIn(page, locale, caseId);
+            const line = page.locator(row);
+            await expect(line).toHaveCount(1);
+            await expect(line).toContainText('(ACCOUNTING_EXPORT)');
+            await expect(line).toContainText('(ACCOUNTING_EXPORT_DATEV)');
+
+            const found = await atEach(page, WIDTHS, () => line.evaluateAll(READ_WORDS_OUTSIDE));
+
+            expect(found).toEqual([]);
+        });
+    }
+}
+
+/** The lists that scroll sideways, each with the column that takes the most room. */
+const READ_SCROLLED_LISTS = (frames: Element[]) =>
+    frames
+        .filter((frame) => frame.scrollWidth > frame.clientWidth)
+        .map((frame) => {
+            const [widest] = [...frame.querySelectorAll('thead th')]
+                .map((el) => ({ says: el.textContent, width: el.getBoundingClientRect().width }))
+                .sort((a, b) => b.width - a.width);
+            return `the list needs ${frame.scrollWidth}px of ${frame.clientWidth}px, ${widest.says} takes ${Math.round(widest.width)}px`;
+        });
+
+// Beside the open menu. In a narrower window the seven columns need more than
+// the page has, whatever the reason says, and the list scrolls.
+for (const locale of ['de', 'en'] as const) {
+    // @requirement SC-UI-012 — The interface works on desktop, tablet and phone
+    test(`a reason of any length leaves the other columns in sight from 1440 on, in ${locale}`, async ({
+        page,
+    }) => {
+        await openIn(page, locale, 'feature-withdrawals');
+        const list = page.locator('.q-table__middle');
+        await expect(list.locator('tbody tr')).toHaveCount(2);
+        await write(
+            page,
+            '.q-table tbody td:nth-child(2)',
+            'Der Dienst, in dem die Belege archiviert werden, ist zum Jahresende abgeschaltet ' +
+                'worden, und der Nachfolger des Anbieters nimmt nur noch Belege an, die mit ' +
+                'einem qualifizierten Zeitstempel versehen sind.',
+        );
+
+        const found = await atEach(page, [1440, 1600, 1920], () =>
+            list.evaluateAll(READ_SCROLLED_LISTS),
+        );
+
+        expect(found).toEqual([]);
+    });
+}
 
 for (const caseId of ['discovery', 'discovery-quotas', 'bundles', 'subscriber-record']) {
     for (const locale of ['de', 'en'] as const) {
@@ -138,7 +174,7 @@ for (const caseId of ['discovery', 'discovery-quotas', 'bundles', 'subscriber-re
             await expect(heads.first()).toBeVisible();
 
             const found = await atEach(page, [...PHONES, ...BAND_EDGE, 768], () =>
-                heads.evaluateAll(READ_ROW_HEADS),
+                heads.evaluateAll(PARTS_IN_CONFLICT),
             );
 
             expect(found).toEqual([]);
@@ -208,7 +244,7 @@ for (const [caseId, row] of [
         await write(page, `${row}__sub`, `Zuständig ${LONG_KEY}`);
 
         const found = await atEach(page, NARROW, () =>
-            page.locator('.sa-accordion__head').evaluateAll(READ_ROW_HEADS),
+            page.locator('.sa-accordion__head').evaluateAll(PARTS_IN_CONFLICT),
         );
 
         expect(found).toEqual([]);
@@ -220,7 +256,7 @@ for (const [caseId, row] of [
         await write(page, `${row}__label`, GERMAN_NAME);
 
         const found = await atEach(page, NARROW, async () => [
-            ...(await page.locator('.sa-accordion__head').evaluateAll(READ_ROW_HEADS)),
+            ...(await page.locator('.sa-accordion__head').evaluateAll(PARTS_IN_CONFLICT)),
             ...(await page.locator(`${row}__label`).evaluateAll(BROKEN_WORDS)),
         ]);
 

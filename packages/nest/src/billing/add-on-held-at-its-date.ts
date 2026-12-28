@@ -28,8 +28,6 @@
 // quota it pays for.
 
 import {
-    addOnsAChangeEnds,
-    addOnsADateEnds,
     addsToAQuota,
     assertBillingCycle,
     type AddOnEndedBy,
@@ -48,6 +46,12 @@ import { holdersNamed, planNamed } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import { featuresKeptPast } from './add-on-version-at.js';
 import { runningAt, runningOf, toldOf, type Running } from './add-ons-running-at.js';
+import {
+    addOnsAChangeEnds,
+    addOnsADateEnds,
+    standingNamesFrom,
+    type NamesOfFeatures,
+} from './coverage-by-todays-names.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
 import type { CoveredAddOn, CoveredAddOnEndService, EndedBooking } from './end-covered-add-ons.js';
@@ -69,6 +73,8 @@ export interface HeldAtItsDateSources {
      * retired, and only a switch of a booking's own moves it.
      */
     readonly addOnsAhead: AddOnsAhead | null;
+    /** Where the names features go by today are read. */
+    readonly entitlements: NamesOfFeatures;
 }
 
 /** A booking's move at its date, as a run is about to make it. */
@@ -167,18 +173,24 @@ async function endingOnTheDate(
         plan: plan.planKey,
         billingCycle: asked.billingCycle,
     };
+    const standingNames = await standingNamesFrom(sources.entitlements);
     const keeps = await featuresKeptPast(sources.bundles, booking, {
         at,
         told: await toldOf(sources, booking.subscriptionId),
         features: asked.target.features,
+        standingNames,
     });
     const itself = { ...runningOf(booking, asked.target, beside), keeps, moving: true };
-    const others = (await runningAt(sources, { subscription: beside, at })).filter(
-        (other) => other.subscriptionBundleId !== booking.id,
-    );
+    const others = (
+        await runningAt({ ...sources, standingNames }, { subscription: beside, at })
+    ).filter((other) => other.subscriptionBundleId !== booking.id);
     const endings = aChangeLandsAt(asked.subscription, at)
-        ? addOnsAChangeEnds({ target: plan, keepsVersion: false, running: [itself, ...others] })
-        : addOnsADateEnds({
+        ? addOnsAChangeEnds(standingNames, {
+              target: plan,
+              keepsVersion: false,
+              running: [itself, ...others],
+          })
+        : addOnsADateEnds(standingNames, {
               plan,
               due: [itself, ...others.filter((other) => other.moving)],
               staying: others.filter((other) => !other.moving),

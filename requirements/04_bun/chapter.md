@@ -173,11 +173,12 @@ _Tested by:_
 
 ### SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
 
-🟢 💰 A tenant pays 15 a month for DMS, paid to 1 December, and on 16 November moves its plan to
-yearly billing, which bills it on the 16th from then on. DMS runs to 1 December as paid. The period
-after it is short: to 16 December, the plan's new day, at 7.50, which is 15 of its 30 days. Whole
-months follow from there. The tenant pays no day twice, no month's price covers more than a month,
-and the add-on ends its periods on the plan's days again (`SC-BUN-002`).
+🔵 _(Superseded on 2026-12-27 by `SC-BUN-104`.)_ 💰 A tenant pays 15 a month for DMS, paid to 1
+December, and on 16 November moves its plan to yearly billing, which bills it on the 16th from then
+on. DMS runs to 1 December as paid. The period after it is short: to 16 December, the plan's new
+day, at 7.50, which is 15 of its 30 days. Whole months follow from there. The tenant pays no day
+twice, no month's price covers more than a month, and the add-on ends its periods on the plan's days
+again (`SC-BUN-002`).
 
 The next period of an add-on ends on the next day a cycle of the plan ends on: by the month on the
 plan's day of the month, by the year on its day and month. An add-on billed with the plan that
@@ -202,6 +203,40 @@ nothing. A reduction for a feature withdrawn counts there for the share its days
 period.
 
 _Source:_ #339 (decided 2026-12-24)
+
+### SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
+
+🟢 💰 A tenant pays 15 a month for DMS, paid to 1 December, and on 16 November moves its plan to
+yearly billing, which bills it on the 16th from then on. DMS runs to 1 December as paid. The period
+after it is short: to 16 December, the plan's new day, at 7.50, which is 15 of its 30 days. Whole
+months follow from there. The tenant pays no day twice, no month's price covers more than a month,
+and the add-on ends its periods on the plan's days again (`SC-BUN-002`).
+
+The next period of an add-on ends on the next day a cycle of the plan ends on: by the month on the
+plan's day of the month, by the year on its day and month. An add-on billed with the plan that
+follows it into the year is charged from 1 December to 16 November, where the plan's year ends: 350
+of 365 days. Where the day moves again before the period is over, only the last day counts. A
+period already charged stays as it is.
+
+A renewal job that runs late charges what a punctual one does, also where a plan change moved the
+plan's day before it came: the change first charges the add-on up to the day the plan was billed on
+until then (`SC-PRIC-151`), and the next period is the short one. Where the application moved that
+day itself and charged nothing first, the next period runs from the end of the one missed to the day
+the plan moved to, at its share of the price: other periods than a punctual job cuts, and still no
+day is paid twice and none left out.
+
+The same day and the same share hold wherever they are named: the end a cancellation lands on and
+what its preview says is saved, the day an add-on retirement is told for, the period a tax is stated
+for, and what a promotion, a price held or a reduction for a feature withdrawn takes off. Off the
+short period comes its share of each, and all of them together no more than it costs.
+
+Where it stops: a contract counts every period of an add-on as a whole one (`SC-PRIC-012`), also the
+short one, by the month and by the year alike, and what comes off it the same way. It states 7.50
+more here than the account asks in that year, and for an add-on that costs nothing it states
+nothing. A reduction for a feature withdrawn counts there for the share its days have of the short
+period.
+
+_Source:_ #339 (decided 2026-12-24 and 2026-12-27)
 
 <!-- BEGIN proof -->
 
@@ -306,6 +341,7 @@ _Tested by:_
         - a minimum term is a whole number of months within ten years
         - a preview takes the same rhythm the booking does
         - a preview asks about exactly one thing, and either is optional alone
+        - a cancellation may name the date its page showed, and no other text in its place
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a bundle billed in its own rhythm
         - a monthly bundle on a yearly plan is quoted monthly, over its own month
@@ -326,8 +362,10 @@ _Tested by:_
         - add() prepends the new bundle and sends the token
         - without a token no Authorization header is invented
         - cancel() replaces the row it cancelled
+        - cancel() sends the day the page showed
         - switchToReplacement() posts the version shown to the booking’s switch, then reloads
         - acceptVersionOffer() posts the version shown to the booking’s offer, then reloads
+        - acceptVersionOffer() sends the kind of offer the page showed
         - load() reads a switch scheduled for the end of the term as a date
         - a mutation the server answered without a body says the change may have landed
         - a mutation that failed outright is not that — it says check the status
@@ -511,24 +549,63 @@ _Source:_ #239 · #212 · #357 · #539
 
 ### SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
 
-🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
-period they are in, and it ends normally. Ending a booking at once is a different act: open while a
-feature it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to
-hold every feature of the add-on (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`,
-`SC-SUB-054`).
+🔵 _(Superseded on 2026-12-27 by `SC-BUN-103`.)_ Up to the moment its next period begins. Cancelling
+pays nothing back: the tenant pays for the period they are in, and it ends normally. Ending a
+booking at once is a different act: open while a feature it grants is withdrawn (`SC-BUN-062`), and
+done where the plan or another add-on comes to hold every feature of the add-on (`SC-CHG-039`,
+`SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
 
 _Source:_ #239 · #212 · #357 · #539
+
+### SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
+
+🟢 💰 Through the whole of the period's last day, in the installation's time zone: where a month ended
+at 14:00 and nothing has opened or charged the next one yet, a cancellation at 15:00 still ends the
+add-on at 14:00, and the next month is never charged. From the next day on, or once a renewal has
+opened it or a change has charged it, even one then refused (`SC-PRIC-151`), the next period is the
+one it is in. Cancelling pays nothing back: the tenant pays for the period
+they are in, and it ends normally. Ending a booking at once is a different act: open while a feature
+it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to hold every
+feature of the add-on (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
+
+_Source:_ #239 · #212 · #357 · #539 · #339 (decided 2026-12-27)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a late renewal once the cancellation of an add-on is decided: refused, and asked again it
+          ends with the month opened
 - `packages/nest/tests/a-bundle-runs-in-step-with-its-plan.test.js`
     - cancelling one, against its own period
         - a monthly booking ends with its month, not with the plan’s year
         - a booking from before the columns existed still ends with the plan
         - a minimum term still outranks the period when it runs longer
+        - on the last day of its month it leaves with it, but not for a later day the caller names
         - and the parent’s end still caps both
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${addOn}
+        - one that records no period of its own ends with the plan’s that runs
+        - and with the day the renewal counts from, where the row records no billing day
+    - an add-on cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}
+        - one without a period of its own, ${when}: with the plan’s, ${ends.toISOString().slice(0,
+          10)}
+        - whose next month a renewal opened that same afternoon ends with that one
+        - ${name}: neither pays for the month after
+    - an add-on cancelled on that afternoon while its next month is opened
+        - ${what}: refused as changed, and asked again it ends with the month paid
+        - one without a period of its own, beside a change into a year: ends at 14:00, and December
+          is not charged
+        - nothing opens it: ends at 14:00, and that month is the last one paid
+        - another tab cancels it first: said to be cancelled, on the day that one named
 - `packages/nest/tests/a-read-only-tenant-may-still-leave.test.js`
     - a read-only tenant leaving
         - is let through cancelling an add-on, an invoice unpaid notwithstanding
@@ -536,7 +613,7 @@ _Tested by:_
     - a monthly add-on beside a yearly plan
         - commits to nothing and runs to the plan’s billing day
         - cancelling lands at the end of the period it is in
-        - cancelling on the last day of the period still lands on that day
+        - cancelled ${when}, it runs to ${endsOn}
     - a yearly add-on beside a yearly plan
         - commits to nothing and ends with the plan period that pays for it
         - cancelling lands at that same end, not a year after the booking
@@ -558,8 +635,56 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
+- `packages/ui-vue-tenant/tests/component/a-refused-cancellation-of-an-add-on-says-why.test.ts`
+    - an add-on the tenant cancels
+        - is said not to have ended where its next month was opened meanwhile, and ends once asked
+          again
+- `packages/ui-vue-tenant/tests/component/an-add-on-cancelled-from-a-page-gone-stale.test.ts`
+    - refused because the add-on went on to its next month: the dialog names the new day, and
+      confirming it ends the add-on
+
+<!-- END proof -->
+
+### SC-BUN-105 — An add-on ends on the day its page showed, or the tenant is asked again
+
+🟢 💰 Before an add-on is cancelled the dialog names the day it ends on, and the confirmation carries
+that day. A dialog can stay open while a renewal, or a change of plan in another tab, charges the
+add-on for a further period. Where the add-on ends on another day by the time the tenant confirms,
+nothing is written: the dialog says that the subscription changed and names the day that holds now.
+With a year paid to 1 December, a dialog opened that morning and confirmed after the renewal, the
+tenant reads 1 December of the next year before they agree to it.
+
+Where it stops: a page that names no day is not compared, and the add-on ends with the period it is
+in as the cancellation arrives (`SC-BUN-103`). The page that lists a tenant's add-ons asks whether to
+cancel at the next possible date, and shows the day afterwards.
+
+_Source:_ #339 (decided 2026-12-28)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled from a dialog left open
+        - ${what}: refused as changed, and asked again it ends on the day named then
+        - a page that names no day is not compared: it ends with the month a renewal opened
+- `packages/nest/tests/every-way-a-tenant-meets-a-bundle.test.js`
+    - the request bodies a tenant can send
+        - a cancellation may name the date its page showed, and no other text in its place
+- `packages/nest/tests/subscription-bundles-service.test.js`
+    - SubscriptionBundlesService — cancelBundleFromSubscription
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
+- `packages/ui-vue/tests/use-tenant-billing-url.test.js`
+    - an add-on is cancelled naming the day the page showed, and none where it showed none
+- `packages/ui-vue/tests/use-tenant-subscription-bundles.test.js`
+    - useTenantSubscriptionBundles
+        - cancel() sends the day the page showed
+- `packages/ui-vue-tenant/tests/component/an-add-on-cancelled-from-a-page-gone-stale.test.ts`
+    - refused because the add-on went on to its next month: the dialog names the new day, and
+      confirming it ends the add-on
 
 <!-- END proof -->
 
@@ -579,12 +704,13 @@ _Tested by:_
         - a monthly booking ends with its month, not with the plan’s year
         - a booking from before the columns existed still ends with the plan
         - a minimum term still outranks the period when it runs longer
+        - on the last day of its month it leaves with it, but not for a later day the caller names
         - and the parent’s end still caps both
 - `packages/nest/tests/an-add-on-comes-out-at-its-period-end.test.js`
     - a monthly add-on beside a yearly plan
         - commits to nothing and runs to the plan’s billing day
         - cancelling lands at the end of the period it is in
-        - cancelling on the last day of the period still lands on that day
+        - cancelled ${when}, it runs to ${endsOn}
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a bundle billed in its own rhythm
         - a monthly bundle on a yearly plan is quoted monthly, over its own month
@@ -597,6 +723,7 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
 
@@ -652,6 +779,7 @@ _Tested by:_
         - a consumer without the bundle module is not blocked by bookings it cannot have
         - moving to a LONGER cycle with a monthly add-on is fine
         - where no period is stored, the date is the plan's period end or a longer commitment
+        - where its period is over and no renewal has come, the date is the end of the one that runs
     - a plan change, and an add-on told it continues on another version
         - is refused where the version it continues on cannot run beside the target plan, naming
           that version
@@ -1181,6 +1309,7 @@ _Tested by:_
         - is shown in the preview with the refusal the booking gives
     - a sign-up choosing add-ons together
         - books, of two that cover each other, the one the browser charges for — in either order
+        - books, of two that bring one feature under two names, the one the browser charges for
         - books the larger of two where one holds the other, and says why the smaller is not
         - books none the plan covers, and says so
         - lets one not sold beside the plan cover nothing: the one that is sold is booked
@@ -1215,6 +1344,8 @@ _Tested by:_
         - and where the add-on that held it has ended
         - where it was priced before such an add-on was refused: with that refusal, not as prices
           that changed
+        - where it was made before the feature it brings was renamed: 64.00 offered, and nothing
+          written
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
         - redundancy (AK-13): feature already in plan → hint + warning
@@ -1583,6 +1714,7 @@ _Tested by:_
         - without a price in its rhythm
         - by the year, where the trial is yearly and the contract is by the month
         - where the plan of the contract holds the add-on already
+        - where the plan of the contract holds it under the name it had before
     - a newer version taken before the contract begins
         - is the one the contract names
         - is put back where the contract cannot be written
@@ -1895,6 +2027,7 @@ _Tested by:_
     - the booking and its preview, as their module composes them
         - ask the catalogue bound what each feature needs
         - ask what was agreed for the tenant that books, and for no other
+        - ask the entitlements what the features go by today
         - hold no feature to need another where no catalogue is bound
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
@@ -2226,6 +2359,7 @@ _Tested by:_
     - SubscriptionBundlesService — cancelBundleFromSubscription
         - canceledEffectiveAt = currentPeriodEnd when the minimum term has already elapsed
         - canceledEffectiveAt = minimumTermEndsAt when the minimum term is longer than the period
+        - the page showed ${what}: ${cancelled ? 'cancelled' : 'refused as changed'}
         - second cancellation → 422 SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED
         - unknown ID → 404
 - `packages/nest/tests/the-till-closes-with-the-subscription.test.js`
@@ -2270,6 +2404,7 @@ _Tested by:_
         - a consumer without the bundle module is not blocked by bookings it cannot have
         - moving to a LONGER cycle with a monthly add-on is fine
         - where no period is stored, the date is the plan's period end or a longer commitment
+        - where its period is over and no renewal has come, the date is the end of the one that runs
     - a plan change, and an add-on told it continues on another version
         - is refused where the version it continues on cannot run beside the target plan, naming
           that version
@@ -3462,6 +3597,8 @@ _Tested by:_
         - that improves takes effect at once
         - that costs more for more takes effect at once
         - that takes something away takes effect at the end of the booking’s period
+        - that takes something away, asked for once the period is over, waits for the end of the one
+          that runs
         - names the days around when it takes effect, in the installation’s zone
         - that takes something away waits for a minimum term that outlasts the period
         - that takes something away from a booking billed with the plan waits for the plan’s term
@@ -3565,6 +3702,7 @@ _Tested by:_
         - another version named is refused, carrying the offer as it stands
         - the offer it carries names the days of when it takes effect
         - no offer at all is refused the same way, carrying none
+        - an offer of another kind than the one shown is refused, carrying the offer as it stands
         - a booking that moved before the switch was written is answered with the offer as it stands
         - a switch scheduled meanwhile is answered the same way
         - a booking of another subscription reads as not found
@@ -3838,6 +3976,8 @@ _Tested by:_
     - a replacement the plan and the other add-ons came to hold whole after the notice
         - is refused, naming the plan and the add-on that hold it and the date it ends on instead
         - is refused as moving on the date all the same where the replacement adds to a quota
+        - is refused where the plan names a feature of it by its old key, and goes through where
+          nothing was replaced
         - is not shown as open on the page
         - goes through where they hold only part of it
         - goes through where the add-on that holds the rest is cancelled for later
@@ -3965,6 +4105,8 @@ _Tested by:_
     - ${what}, onto a version the plan of its date and the other add-ons hold whole
         - ends the booking on the date instead, recorded, named in the contract, and nothing of it
           charged from the date
+        - ends it where the plan names the feature the version brings by its old key, and moves it
+          where nothing was replaced
         - ends it on the date where the run comes days late, and a second run does nothing more
         - ends it where the plan holds part and another add-on that stays the rest, naming both
         - ends it in a trial, recording nothing to credit and writing no contract
@@ -4688,5 +4830,142 @@ _Tested by:_
         - are booked under the one lock the add-on routes take
         - are booked under that lock where the add-on routes are not mounted
         - end, on the lock's transaction, the add-on the one chosen holds whole
+
+<!-- END proof -->
+
+### SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+
+🟢 💰 Whether the plan or another add-on already holds a feature of an add-on (`SC-BUN-075`) is asked
+of what they are granted as: a feature that was replaced counts as the ones that replaced it, on the
+terms of `SC-BUN-101`. A plan that names document management by its old key covers an add-on that
+names it by the new one, and the other way round. A booking, the withdrawal of a cancellation, a
+selection, a checkout offer, a change of plan or version, a retirement and the conversion of a trial
+read it alike, so an add-on one of them ends is not one another sells.
+
+Two versions of a plan or of an add-on are compared the same way, where a newer one is offered and
+where an old one is retired: a version that renames a feature does not take it away, and the changes
+a customer reads name the rename neither as a loss nor as a gain. A retirement told before the rename
+reads so on the customer's page and in its reminder as well, and the record keeps what was told.
+
+A rename released while a customer has an offer open can change its kind, and with it when the switch
+applies and what is charged at once. Taking an offer may name the kind the page showed; where it is
+another by now, the switch is refused with the offer as it stands.
+
+Where it stops: the contract keeps the names it was concluded under, and an add-on that runs already
+ends only where one of these steps weighs it. Concluding the same offer again ends no add-on its
+contract names on a line. What publishing a version asks an operator is SC-PLAN-032.
+
+_Source:_ `docs/guides/change-the-feature-vocabulary.md` · #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-concluded-offer-and-the-add-ons-beside-it.test.js`
+    - concluding an offer that includes a running add-on whole
+        - ends it where the offer names its feature by the key it had before, and names it beside
+          the offer where nothing was replaced
+    - concluding again, once the conclusion stands
+        - leaves alone an add-on the contract names and charges, once its feature replaces one of
+          the offer’s
+- `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
+    - a booking the contract cannot take in is refused, with nothing written, and the preview says so
+        - where the plan of the contract holds it under the name it had before
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - a sign-up choosing add-ons together
+        - books, of two that bring one feature under two names, the one the browser charges for
+- `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
+    - the switch goes ahead only while the version shown is still the offer
+        - an offer of another kind than the one shown is refused, carrying the offer as it stands
+- `packages/nest/tests/a-retirement-reminds-once.test.js`
+    - a reminder of a retirement told before one of its features was replaced
+        - names the price alone, and the feature by its new key
+        - is not sent where the price stays: the subscriber loses nothing
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - an add-on the plan paid for includes whole
+        - ends where the plan names its feature by the key it had before, and is charged where
+          nothing was replaced
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - a newer version that renames a feature and brings another, dearer by 3.00
+        - is taken at once, for 1.50 of the fifteen days left
+        - is refused where the page showed one that waits for the end of the term, and taken as what
+          it is
+        - takes the feature away where nothing was replaced, and waits for the end of the term
+- `packages/nest/tests/a-version-that-renames-a-feature-takes-nothing-away.test.js`
+    - a subscriber left on the version that names the feature by its old key is granted it by the
+      new one
+    - the retirement of an add-on version whose replacement renames a feature names the price alone
+    - an add-on retirement told before the feature was replaced reads as changing the price alone
+- `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
+    - a replacement the plan and the other add-ons came to hold whole after the notice
+        - is refused where the plan names a feature of it by its old key, and goes through where
+          nothing was replaced
+- `packages/nest/tests/an-add-on-is-booked-only-beside-what-it-needs.test.js`
+    - the booking and its preview, as their module composes them
+        - ask the entitlements what the features go by today
+- `packages/nest/tests/an-add-on-is-weighed-by-the-names-of-today.test.js`
+    - an add-on the plan or another add-on holds under another name is not sold
+        - the plan names the feature by its old key, the add-on by the new one
+        - the plan names it by the new key, the add-on by the old one
+        - another add-on running names it by the old key, and is named
+        - an add-on that brings more is sold for 7.50, and the hint names what is held twice by its
+          name of today
+        - of a feature split in two, the part that has code is held, and the one planned only is
+          sold as before
+        - a cancellation of it is not undone beside the plan that holds it
+        - where nothing was replaced, two keys are two features: it is sold for 7.50
+    - a plan change ends the add-on its plan holds under another name
+        - made now: 25.00 for the plan, 7.50 credited, 17.50 left to pay, and nothing said to be new
+        - once made, the add-on has ended and is credited, the contract keeps the names it was
+          concluded under, and it is not sold again
+        - scheduled for the end of the term: the add-on is named as ending, nothing is credited, and
+          the run ends it on the day
+        - an add-on switching to a version that renames the feature keeps it, and the add-on it
+          holds ends: 7.50 credited
+        - from a plan that names the feature by its old key to one that names it by the new one,
+          nothing is lost and nothing gained
+        - where nothing was replaced, the change ends nothing and brings the feature as new: 25.00
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - ${what}, onto a version the plan of its date and the other add-ons hold whole
+        - ends it where the plan names the feature the version brings by its old key, and moves it
+          where nothing was replaced
+- `packages/nest/tests/an-offer-sells-no-add-on-the-tenant-already-holds.test.js`
+    - an offer is not concluded with an add-on the tenant already holds
+        - where it was made before the feature it brings was renamed: 64.00 offered, and nothing
+          written
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - the preview of a retirement
+        - of a version whose replacement renames a feature names the price alone, to the operator
+          and to the subscriber
+    - a retirement announced before one of its features was replaced
+        - reads on the tenant’s page as changing the price alone, and stays on record as told
+        - goes out late by the names of the day it is sent
+- `packages/nest/tests/coverage-is-weighed-by-todays-names.test.js`
+    - the rule of what an add-on duplicates
+        - is asked by today’s names alone: no other file takes it from core
+        - is asked there, for each question the platform has
+        - is found wherever a source takes it, under whatever name
+        - leaves out only what core still exports
+- `packages/nest/tests/entitlement-service.test.js`
+    - EntitlementService — the names features go by today
+        - follow a chain of replacements to its end, and stay as they are when asked again
+        - keep the old one while its only successor has no code yet
+        - are answered from the catalogue the caller has read, and read it once otherwise
+        - are those written, without reading the catalogue, where nothing was replaced or no code
+          was scanned
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
+- `packages/nest/tests/what-weighs-an-add-on-is-given-the-names-of-today.test.js`
+    - an installation with every feature on
+        - gives ${name} the entitlements to ask
+- `packages/ui-vue/tests/use-tenant-billing-url.test.js`
+    - taking an offer sends the kind of offer the page showed
+- `packages/ui-vue/tests/use-tenant-subscription-bundles.test.js`
+    - useTenantSubscriptionBundles
+        - acceptVersionOffer() sends the kind of offer the page showed
 
 <!-- END proof -->

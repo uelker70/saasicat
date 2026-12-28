@@ -8,6 +8,7 @@ import { classifyBundleVersionDiff, type BundleVersionFields } from './version-d
 import type { VersionChange } from './subscription.types.js';
 import type { WithDays } from './days-beside-moments.js';
 import type { AddOnsOfAChangeView } from './add-ons-a-change-ends.js';
+import type { OpenPeriodsWithDays } from './open-periods.js';
 import type { QuotedTaxBlockersView } from './quoted-tax.js';
 
 /**
@@ -80,7 +81,16 @@ export interface VersionOfferView {
  * `GET billing/version-offer` answers with it.
  */
 export interface VersionOfferTerms
-    extends VersionOfferView, AddOnsOfAChangeView, QuotedTaxBlockersView {}
+    extends VersionOfferView, AddOnsOfAChangeView, QuotedTaxBlockersView {
+    /**
+     * What taking the offer charges first: the periods of the add-ons it ends
+     * that no renewal has opened, on invoices of their own and not in
+     * `dueNet`. Null where there are none. A period a renewal has opened and
+     * nobody has charged yet is not named: the next run charges it, like
+     * everything the plan and the other add-ons owe.
+     */
+    readonly openPeriods: OpenPeriodsWithDays | null;
+}
 
 /**
  * What taking an offer did: the version left and the one taken, and whether it

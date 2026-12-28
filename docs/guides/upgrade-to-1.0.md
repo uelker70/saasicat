@@ -897,9 +897,10 @@ dbCatalog: { path: 'config/saas.yaml' },
 ```
 
 The platform reads the file itself. The settings come from it, the plans and the features come
-from the read sink, and a `plans:` block still in the file — the seed for `saasicat catalog
-import` — is not read on this path. `${NAME}` references resolve from `process.env` unless
-`dbCatalog` passes an `env` of its own, exactly as `loadPlanCatalogFromFile` does.
+from the read sink, and a `plans:` block still in the file is not read on this path;
+`PlanCatalogImporterModule` can bring it into the database. `${NAME}` references resolve from
+`process.env` unless `dbCatalog` passes an `env` of its own, exactly as `loadPlanCatalogFromFile`
+does.
 
 Why: forwarding by hand held "the file defines, nothing else does" by agreement rather than by
 construction. Nothing stopped an application typing a notice period straight into the block, and
@@ -7669,7 +7670,7 @@ UPDATE` does. A second caller waits; an entry, an invoice or a payment that refe
 A tenant had paid 49.00 for October, ended on the 14th and came back on the 15th on a plan at 59.00.
 The page said 59.00, and the invoice asked 32.13: the unused rest of October, 26.87, had been set
 off. Another came back on a plan at 19.00, and the 7.87 its rest was higher by was gone without a
-word. Now the terms of coming back name the amount, the rest and its days (`SC-PRIC-120`), and a
+word. Now the terms of coming back name the amount, the rest and its days (`SC-PRIC-152`), and a
 lower plan or a shorter rhythm waits for the period already charged to end (`SC-PRIC-121`). A
 checkout offer read and concluded for such a tenant follows the same rules, and the preview of a
 plan change names what it moves on the contract it leaves (`SC-PRIC-124`). How it works:
@@ -8797,9 +8798,8 @@ due change first, and the page is asked again where that moved what it showed.
 Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to 3 are what is left.
 
 1. **Renew subscriptions that wait for their change like any other**, their add-ons included. A
-   renewal that leaves out rows whose `pendingEffectiveAt` has come leaves their windows behind: an
-   add-on cancelled then ends at once instead of at the end of its month, and where the subscription
-   ends before the change is made, the add-ons' last month is never charged.
+   renewal that leaves out rows whose `pendingEffectiveAt` has come leaves their windows behind:
+   where the subscription ends before the change is made, the add-ons' last month is never charged.
 2. **Name a change in `findDuePendingPlanChanges` until it is made**, also after the subscription or
    its contract has ended. A query that drops ended subscriptions leaves their last period
    uncharged. Where yours asks for a contract, see which one in step 3 of
@@ -9627,6 +9627,267 @@ and the types `RefusalValueKind`, `RefusalValueNames`, `CheckoutOfferAddOnRefusa
 some reasons only; the catalogue says the others.
 
 There is no codemod step: whether you compare a text or word one is yours to find.
+
+### A start without HTTP withdraws nothing from the catalogue
+
+A command line, a seed or a job often loads only part of the application. Such a start used to mark
+the features it did not find `obsolete`, to send approved ones back for review and to overwrite
+`var/discovery-snapshot.json`. A start without HTTP now adds what the catalogue does not know yet
+and leaves everything else, the file included, as it is.
+
+1. **If a script of yours starts your `AppModule` with `createApplicationContext`** to write the
+   snapshot or to withdraw features, call `runHeadlessDiscoveryScan` instead:
+
+    ```ts
+    import { runHeadlessDiscoveryScan } from '@saasicat/nest';
+
+    import { AppModule } from './app.module';
+
+    void runHeadlessDiscoveryScan(AppModule);
+    ```
+
+    If it calls that already, there is nothing to change.
+
+2. **If a command line withdrew features before**, they stay withdrawn: on the administration's
+   **Features** page press **Reactivate**, then **Approve**. One it only sent back for review needs
+   **Approve again**.
+3. **If a test of yours expects a withdrawal** from a testing module it starts with `init()`, start
+   it with `createNestApplication()`. A testing module without an HTTP adapter only adds entries
+   too.
+4. **If your command line sets `discoverySnapshotPath: null` or `autoSyncDiscoveryAtBoot: false`**
+   only to keep the catalogue and the file from it, you can take both out. A process that
+   serves HTTP and loads only part of your modules needs both: it counts as the whole application.
+5. **Where you implement `CatalogEntryRepository` yourself**, add `addCapability`, `addFeature` and
+   `addQuota`. Each writes a new entry in one statement (`INSERT … ON CONFLICT DO NOTHING`), leaves
+   one whose key is taken as it is, and returns whether it wrote. Without them, a start without HTTP
+   adds nothing and logs that the sync failed. `@saasicat/adapter-prisma` has them.
+
+There is no codemod step: whether a script needs the full comparison is yours to say.
+
+### The public catalogue names a feature by its new key
+
+This concerns you only if a feature of yours declares `replaces` or is marked `plannedOnly`. Where a
+plan or an add-on on sale still holds the old key, `/billing/plans`, `/billing/bundles` and the
+marketing catalogue name the feature that replaced it, and a checkout offer judges the selection by
+it. A `plannedOnly` feature supplies nothing to an offer.
+
+1. **If a page of yours words features by key**, give it the text for the new key.
+2. **If a plan on sale holds an old key**, check that the plan holds what the new feature `requires`.
+   Where it does not, an offer of the plan is refused with
+   `CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`, as the same plan under the new key is already.
+   Publish a version that holds it.
+3. **If you build `CatalogBundleUpsellResolver` or `PublicMarketingCatalogService` by hand**, pass
+   the discovery snapshot (`DISCOVERY_SNAPSHOT_TOKEN`) and the plan catalogue source
+   (`PLAN_CATALOG_SOURCE_TOKEN`) as the last two arguments. Without the first, an add-on on sale
+   under the old key is not offered for the new one. The second says which features are
+   `plannedOnly`, as an offer and your grants read it; without it the marks of the catalogue entries
+   count, and a page can show as available what the offer refuses. Where Nest builds them, there is
+   nothing to change.
+4. **If a route behind the default feature guard requires a `plannedOnly` feature**, take the mark off
+   once the feature is built. The guard and the tenant manifest no longer grant it to a plan that
+   names it, as `EntitlementService` does not either. They grant the new key to a plan that holds the
+   old one.
+5. **If a plan on sale holds an old key and an add-on the new one, or the other way round**, the
+   add-on is not sold beside that plan any more, since the customer has the feature already
+   (`SC-BUN-102`). An open checkout offer that names the two is refused with
+   `BUNDLE_ALREADY_COVERED` when it is concluded; the customer needs a new one without the add-on.
+6. **If your server calls the rules of `@saasicat/core` itself** (`resolveBundleCoverage`,
+   `coveredBundlesInSelection`, `selectChargeableBundles`, `addOnsAChangeEnds` and their
+   neighbours), they compare the keys you hand them. Features read from the public catalogue go by
+   today's names already; pass those from a source of your own, such as a stored plan version,
+   through `EntitlementService.standingNames()` first. A page that prices with the catalogue needs
+   no change.
+7. **If a version you have on sale only renames a feature**, customers on the version before are no
+   longer offered it. If it also brings something more and costs more, they can take it at once and
+   are charged the difference for the rest of the period, where they waited for the end of the term
+   before. From 49 to 52 a month, taken on 16 November, that is 1.50 for November. There is nothing
+   to change; check that you want to sell it that way.
+8. **If your notice port words features by key** — from `changes`, `retired.features`,
+   `replacement.features` or the two versions of an offer — give it the text for the new key. An
+   offer, the notice of a retirement and its reminder name the feature by it, and the preview of a
+   plan change does too, also where the retirement was announced before the rename.
+9. **If a page of yours takes an offer**, send the `class` of the offer it showed, beside the version:
+   `POST billing/version-offer/accept` and
+   `POST billing/subscription-bundles/:id/version-offer/accept` take it as an optional field. A switch
+   whose kind changed since is then refused with the offer as it stands, instead of applying and
+   charging at another time than your page said. The shipped pages send it; `acceptVersionOffer` and
+   `acceptBundleVersionOffer` of `useTenantBilling`, and `acceptVersionOffer` of
+   `useTenantSubscriptionBundles`, take it as their last argument.
+
+Publishing a version compares the same way (`SC-PLAN-032`): one that only renames a feature is
+published without `forceRegressive`. `changes` of a refusal and `publishedChanges` of a version name
+the rename in an entry of its own, `field: 'features.renamed'` with the direction `NEUTRAL`; if a page
+of yours words these fields, give it a text for this one. Features that replace each other in a circle
+are refused with the new code `FEATURE_REPLACES_CYCLE`.
+
+[Change the feature vocabulary](change-the-feature-vocabulary.md) says what is sold until a version
+with the new key is published. There is no codemod step: which text a page needs is yours to say.
+
+### A late renewal no longer moves the day a tenant leaves or changes plan
+
+A period can be over while your renewal job has still to come: it stood still, or it runs in the
+morning and the tenant acts just after midnight. What the tenant asks for in between is now measured
+against the period that runs, as it is once the job has come (`SC-CHG-045`, `SC-CANC-044`).
+
+| a month paid to 1 December, no renewal yet, no notice owed | before                                     | now                                                   |
+| ---------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
+| moves from 99 to 49 a month on 10 December                 | from 1 December: 99 for November, 49 since | from 1 January: 99 for November and December, then 49 |
+| cancels a plan at 49 a month on 10 December                | ends that moment, nothing for December     | ends on 1 January, 49 for December                    |
+| cancels an add-on at 5 a month on 10 December              | ends that moment, nothing for December     | ends on 1 January, 5 for December                     |
+
+The last day still counts in full and costs nothing further, as before. Where no notice is owed, a
+month that ended at 14:00 on 1 December and is cancelled at 15:00, before your nightly job came, used
+to end at 15:00 and now ends at 14:00; December is charged in neither case. So it does at any hour of
+that day, for a plan paid by the year and for an add-on as well (`SC-CANC-045`, `SC-BUN-103`). A
+subscription whose tenant booked an add-on since 14:00 still ends at 15:00, because that add-on is
+charged from its booking on. From 2 December on the next month is the one that runs. Where your job
+has opened the next period on that very day already, that one counts, as before.
+
+The notice counts from the end of that period too. With 14 days of notice, a cancellation on
+20 December ends the subscription on 1 February. The page shows the day before the tenant confirms,
+and a page that showed another one is asked again, as before.
+
+An end made at once, by you under a withdrawn feature for example, a trial and a subscription without
+a billing window are not affected.
+
+1. **Look at your renewal job.** It asks for the rows whose `currentPeriodEnd` is over, the ended ones
+   included, and passes `canceledAt` and `canceledEffectiveAt`
+   ([The Subscriber's Account](wire-the-backend.md#the-subscribers-account)). `computeNextPeriod`
+   and `computeNextBundlePeriod` now open the last period of a cancellation declared after the row's
+   window was over, too, and the account charges it. A job that does not visit such a row again
+   leaves that month uncharged.
+2. **If your server calls `SubscriptionBundlesService.cancelBundleFromSubscription` itself**, pass the
+   subscription's row as `plan` in place of `currentPeriodEnd`. It is required. `now`, optional, is
+   the moment by your server's clock where `canceledAt` is a date the caller chose.
+   `SubscriptionBundlePreviewService.previewCancel` requires the same `plan`.
+3. **If your code calls `decideCancellationFor`**, hand it `canceledAt` and `canceledEffectiveAt` as
+   well where a cancellation may stand on the row already; without them it takes the subscription for
+   one that runs on. `currentPeriodEnd` in `decideCancellation` is the end of the period that runs,
+   and `endedUnrenewedAt`, optional, where the one before it ended while no renewal has come;
+   `decideCancellationFor` fills in both.
+4. **If you import the type `PlanChangeContext`**, remove the import. Nothing took it.
+5. **If you implement `SubscriptionBundleRepository` yourself**, hold `cancel` to `whilePeriod`: where
+   it is given, write only while the `currentPeriodEnd` of the booking is still the one it names,
+   `null` included, and throw `subscriptionBundleMovedMeanwhile` otherwise. The compiler does not name
+   a method that leaves it out; the persistence contract (`@saasicat/persistence-testing`) does.
+   Without it, a tenant who cancels an add-on at the moment a plan change charges its next month loses
+   the add-on at the end of the month before.
+6. **If a page of yours cancels an add-on**, send the `effectiveAt` its preview showed as
+   `expectedEffectiveAt` with `DELETE billing/subscription-bundles/:id`; `cancelBundle` of
+   `useTenantBilling` takes it as its second argument, `cancel` of `useTenantSubscriptionBundles` in
+   its options. Without it the add-on ends with the period it is in by then, which a renewal may have
+   opened while your dialog stood open. Handle `409 SUBSCRIPTION_CHANGED` either way: nothing was
+   written, so ask the preview for the day again and let the tenant confirm it. The shipped plan page
+   (`TenantPlanSection`) does both. `MySubscriptionBundlesPage` names no day before it cancels: it
+   says that the subscription changed and reads the add-ons again.
+
+There is no codemod step and no migration: the compiler names the calls of step 2 and 4, and a
+cancellation or a change recorded before the update keeps its day.
+
+**Requirement identifiers** you wrote down: `SC-CHG-045` and `SC-CANC-044` are new, `SC-CANC-045`
+supersedes `SC-CANC-042`, `SC-BUN-103` supersedes `SC-BUN-073`, and `SC-BUN-105` is new. A month
+skipped before a cancellation that was declared late is charged as well (`SC-PRIC-151`).
+
+### A change of rhythm before a late renewal charges the time in between
+
+A change into a longer rhythm opens a billing period of its own. What nobody has charged yet for the
+time before is charged first, invoiced separately (`SC-PRIC-148`). Two things about it are new: that
+holds for the periods your renewal job has not opened yet as well, and the tenant reads the amount
+before they confirm (`SC-CHG-046`, `SC-CHG-047`, `SC-PRIC-151`).
+
+| on STANDARD at 49 a month, to a plan at 990 a year | before                                    | now                                                           |
+| -------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------- |
+| paid to 1 December, no renewal yet, on 10 December | shows 990.00; charges 990.00, no December | shows 955.23 and 49.00 for December; charges 49.00 and 955.23 |
+| December opened and not charged, on 16 December    | shows 964.71; charges 49.00 and 964.71    | shows 964.71 and 49.00 for December; charges 49.00 and 964.71 |
+| December charged, on 16 December                   | shows and charges 964.71                  | the same, and nothing is named for the time before            |
+
+In the first row the tenant pays less for the year, since the rest of December, 22 of its 31 days, is
+set off, and pays the December they had for nothing before: 1,004.23 instead of 990.00. The account
+now holds the same whether your job or the change comes first. An activation, a scheduled change, a
+return and a checkout offer concluded for a tenant whose subscription ended charge the time before
+in the same way. A downgrade asked for in the same gap waits for the end of the period that runs, as
+[above](#a-late-renewal-no-longer-moves-the-day-a-tenant-leaves-or-changes-plan): moved from 99 to
+49 on 10 December, December costs 99.
+
+A change in the same rhythm opens no period, so your renewal job still charges the plan and the
+add-ons that run on. An add-on the change ends is not renewed any more, so the change charges it
+first, and credits its rest. The same holds for a newer version of the plan taken at once.
+
+| STANDARD at 49 with DMS at 15, both paid to 1 December, no renewal yet, on 21 December | before                                        | now                                                       |
+| -------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------- |
+| to BUSINESS at 99, which includes DMS                                                  | shows 0.00; charges 17.74, no December of DMS | shows 12.42 and 15.00 for DMS; charges 15.00 and 12.42    |
+| to a version of STANDARD at 52, which includes DMS                                     | shows 0.00; charges 1.06, no December of DMS  | shows 0.00 and 15.00 for DMS; charges 15.00, credits 4.26 |
+
+The 5.32 for DMS from 21 to 31 December, 11 of 31 days, are taken off in both rows.
+
+The preview of a plan change (`POST billing/plan/preview`) and the offer of a newer version
+(`GET billing/version-offer`) carry it as `openPeriods`: the amount in `net`, `from` and `until`
+with their days beside them, and `addOns`, the names of the add-ons where the amount is theirs alone,
+`null` where it is the whole subscription's. A change in the same rhythm and a newer version charge
+and name the periods of the add-ons they end that no renewal has opened. One your renewal opened and
+nobody has charged yet is charged by the next `recordDueCharges`, like the plan's, and is not named.
+`openPeriods` itself is `null` where the change charges nothing first.
+
+A tenant whose subscription ended reads the same before they come back (`SC-PRIC-152`). With October
+charged, November opened by no renewal and the end on 1 December, a return on 5 December at 59.00 a
+month charged 49.00 for November as well and showed 59.00 alone; now it shows both. The preview of a
+return (`POST billing/subscription/return/preview`) and
+`CheckoutOfferService.addOnsBesideFor` carry `openPeriods` for it. `expectedDueNet` still compares
+the first invoice, and a return that sends it is now refused as well where a plan change due before
+the end, made first, alters `openPeriods`: with `409 TENANT_RETURN_PLAN_CHANGE_MADE`, a code of its
+own, and `preview` beside it. A page that reads `preview` from the refusal needs no change.
+
+1. **If a page of yours shows a plan change, the offer of a newer version, a return or a checkout
+   offer to a tenant who comes back**, show `openPeriods` beside `dueNet` where it is not `null`; it
+   is in none of the other amounts. The last day it covers is `untilDays.until`. The shipped pages
+   show it. It can be a part of what those days cost, beside charges the tenant has been invoiced
+   for already, and can take more than one invoice.
+2. **If a page of yours keeps what `loadVersionOffer` answers**, type it `VersionOfferShape`
+   (`@saasicat/ui-vue`): `openPeriods` is optional there, for a server that does not state it, so the
+   answer no longer fits `VersionOfferWithDays`.
+3. **If your code builds a `VersionOfferTerms`, a `VersionOfferWithDays`, a `PlanChangePreviewDto`,
+   a `SubscriptionReturnTerms` or an `AddOnsBesideAnOfferView`**, a fixture or a stand-in included,
+   set `openPeriods`: `null` where nothing is still charged.
+4. **If you write `TenantPlanSectionI18n` or the texts of `PlanChangeWizard` in full**, add
+   `openPeriodsCharged` with `{from}`, `{lastDay}` and `{amount}`, and `openPeriodsOfAddOnsCharged`
+   with `{addOns}` beside them. `TenantPlanSectionI18n` also takes `returnOpenPeriodsCharged`, the
+   first of the two in the words of a return. The compiler names them.
+5. **If you put a service of your own in the place of `SubscriberChargeService`**, give it
+   `accountBeforeAPeriodOpenedAt(tenantId, at, tx?)` in place of `restSetOffAt`. It answers the rest
+   as `restNet` and what is still charged as `openPeriods`, or `null` where nothing can be charged.
+   `chargesOfOpening` answers `openPeriods` as well: what is still charged for the time before the
+   opening, `null` where nothing is. The preview of a return names it from there alone.
+   `recordChargesBefore` charges the periods no renewal has opened too, and `creditOfEnding` takes
+   `{ chargesBefore }` as its last argument: whether the caller charges them first. Four methods are
+   new: `recordChargesBeforeOn(tenantId, movesAt, tx)` does the same on a transaction the caller has
+   open. `recordChargesOfAddOnsBefore(tenantId, subscriptionBundleIds, endsAt, onMoved?)` charges the
+   add-ons named alone, and `accountBeforeAddOnsEndAt(tenantId, ending, at)` answers what that will
+   come to as `openPeriods` and what each end credits as `credits`. `holdsAPeriodFrom(tenantId, at)`
+   says whether a period from `at` on is charged, of the plan or of an add-on that ran by then. Where
+   one of them moves an add-on on, tell its `onMoved`, or the change it runs in is refused once as
+   changed.
+6. **If a way of your own concludes a subscription**, call `recordWhatWaited` wherever
+   `makeWhatWasDueBeforeTheEnd` answers `true`, as before. It answers so now for every tenant with a
+   subscription, where you keep an account, not only where a plan change was due before an end: a
+   subscription can run on after the contract it was sold under has run out, and what it owes until
+   the next contract is charged before that one is concluded.
+   `reportWhatIsLeftUncharged` is gone: on a transaction of your own, call
+   `recordWhatWaitedOn(tenantId, now, tx)`, which charges there what the subscription owes.
+   `CheckoutOfferService.conclude` does so with your `tx`. It holds the tenant's account until you
+   commit: call `recordDueCharges` for that tenant after the commit, not inside the transaction.
+7. **If you implement `SubscriptionBundleRepository` yourself**, add
+   `openNextPeriod(subscriptionBundleId, input, tx?)`: one conditional statement that moves a booking
+   to the period in `input`, only while its period ends at `input.expectedPeriodEnd` and its
+   cancellation stands as read, and answers `null` otherwise. It is called by a change that opens a
+   billing window, and by a change in the same rhythm or a newer version for the add-ons it ends. The
+   compiler names a repository without it, and the persistence contract
+   (`@saasicat/persistence-testing`) checks it.
+
+There is no codemod step and no migration. What was charged before the update stays as it is.
+
+**Requirement identifiers** you wrote down: `SC-CHG-046` is new, `SC-CHG-047` supersedes
+`SC-CHG-044`, `SC-BUN-104` supersedes `SC-BUN-097`, `SC-PRIC-152` supersedes `SC-PRIC-120`, and
+`SC-PRIC-151` supersedes `SC-PRIC-149` by way of `SC-PRIC-150`.
 
 ## What the codemod leaves to you
 

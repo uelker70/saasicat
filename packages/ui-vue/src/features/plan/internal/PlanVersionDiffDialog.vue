@@ -13,7 +13,9 @@
                 class="pve-diff-row"
                 :style="{ background: d.bg, borderColor: d.border }"
             >
-                <span class="pve-diff-sign" :style="{ background: d.color }">{{ d.sign }}</span>
+                <span class="pve-diff-sign" :style="{ background: d.signBg ?? d.color }">{{
+                    d.sign
+                }}</span>
                 <div class="pve-diff-main">
                     <div class="pve-diff-headline">
                         <span class="pve-diff-section" :style="{ color: d.color }">{{
@@ -23,7 +25,7 @@
                         <code v-if="d.sub" class="pve-mono pve-mono--xs">{{ d.sub }}</code>
                     </div>
                     <div v-if="d.from !== undefined" class="pve-diff-change">
-                        <span class="pve-diff-from">{{ d.from }}</span>
+                        <span :class="{ 'pve-diff-from': !d.keepsFrom }">{{ d.from }}</span>
                         <span class="pve-diff-arrow" :style="{ color: d.color }">→</span>
                         <span class="pve-diff-to">{{ d.to }}</span>
                     </div>

@@ -105,6 +105,30 @@ describe('an add-on the tenant cancels', () => {
         expect(page.wrapper.find('.msb-card .sp-btn--danger').exists()).toBe(false);
     });
 
+    // @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
+    test('is said not to have ended where its next month was opened meanwhile, and ends once asked again', async () => {
+        const MOVED = {
+            status: 409,
+            body: { code: 'SUBSCRIPTION_CHANGED', message: 'This subscription changed.' },
+        };
+        const page = await aPage([MOVED, { status: 200, body: CANCELLED }]);
+
+        await cancelButton(page.wrapper).trigger('click');
+        await flushPromises();
+
+        expect(refusals(page.wrapper)).toEqual([
+            DEFAULT_I18N_DE.issueMessages.SUBSCRIPTION_CHANGED,
+        ]);
+        expect(page.listed()).toHaveLength(2);
+
+        page.nowBooked([CANCELLED]);
+        await cancelButton(page.wrapper).trigger('click');
+        await flushPromises();
+
+        expect(refusals(page.wrapper)).toEqual([]);
+        expect(page.wrapper.find('.msb-card').text()).toContain(DEFAULT_I18N_DE.myBundlesRunsUntil);
+    });
+
     // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
     // @requirement SC-LANG-013 — A message says what to do next, not only what went wrong
     test('is said to have failed where the server names no reason, and can be tried again', async () => {

@@ -1204,6 +1204,10 @@ _Tested by:_
         - a marketing projection for a target and locale that has one is refused by code
         - a unique index of the application's own is not reported as a key taken
         - leaves the caller's transaction usable, where a failed insert would abort it
+    - an entry added to the catalogue
+        - is written where its key is free
+        - leaves the one that holds its key as it is, and says so
+        - is written once where two starts add it at the same moment
     - canonical schema structure
         - partial unique draft indexes exist
         - one draft per plan lineage is enforced by the database
@@ -1355,6 +1359,18 @@ _Tested by:_
     - standard adapters
         - SubscriptionPlanResolver only grants active subscriptions
         - QuotaProvidersUsageSnapshot reuses every quota counter
+- `packages/persistence-testing/tests/a-race-does-not-go-by-the-clock.test.js`
+    - a call that goes on beside a lock
+        - is found to go on where it is slow
+        - is failed where it lands only once the lock is let go, naming the limit
+    - a call that waits for a lock
+        - is found not to wait on a store without locks, where it arrives ${arrives}
+        - that fails is reported as the failure it is
+        - is found to wait on a store that locks its rows, however late it asks
+        - is found to wait where the harness cannot say so before the lock is let go
+        - ends the hold as soon as the harness says that it waits
+    - a call asked for once the first has written
+        - comes second, however late the first writes
 - `packages/persistence-testing/tests/gaps-are-declared.test.js`
     - a part the harness does not provide
         - the runs report counts at all
@@ -1439,6 +1455,10 @@ _Tested by:_
         - a marketing projection for a target and locale that has one is refused by code
         - a unique index of the application's own is not reported as a key taken
         - leaves the caller's transaction usable, where a failed insert would abort it
+    - an entry added to the catalogue
+        - is written where its key is free
+        - leaves the one that holds its key as it is, and says so
+        - is written once where two starts add it at the same moment
     - canonical schema structure
         - partial unique draft indexes exist
         - one draft per plan lineage is enforced by the database
@@ -1814,6 +1834,12 @@ _Tested by:_
         - the sweep finds the tutorials and their claims
         - every annotated block appears in the file it names
         - every saasicat command a tutorial gives exists
+    - a saasicat command this repository names exists
+        - the sweep reads the commands and finds the places that name them
+        - every command named in a page, a README, a changeset or a source exists
+        - a dispatcher in a shape the test cannot read fails instead of losing a command
+        - a command that does not exist is found, however it is written
+        - a command that exists, and a name that is no command, are left alone
 
 <!-- END proof -->
 

@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import type { CatalogPlan, HttpClient } from '@saasicat/ui-vue';
+import type { CatalogPlan, HttpClient, VersionOfferShape } from '@saasicat/ui-vue';
 import {
     ERROR_MESSAGES_DE,
     type VersionOfferTerms,
@@ -25,6 +25,7 @@ import {
     dmsEnds,
     ending,
 } from './support/add-ons-of-a-switch.js';
+import { openForDecember } from './support/plan-change-previews.js';
 import { answered } from './support/server-days.js';
 
 const CATALOGUE_STANDARD: CatalogPlan = {
@@ -63,6 +64,7 @@ function anOffer(
         takesEffectAt,
         // Taking it ends no add-on: none runs beside the plan.
         ...NO_ADD_ONS,
+        openPeriods: null,
     };
     return answered(offer, ['takesEffectAt']);
 }
@@ -126,7 +128,7 @@ type Answer = { status: number; body: unknown };
  * the change scheduled — and the offer read afterwards answers accordingly.
  */
 function aServer(options: {
-    offer: VersionOfferWithDays | null;
+    offer: VersionOfferShape | null;
     /** What the offer read answers instead of the offer, where it fails. */
     offerRead?: Answer;
     accept?: Answer;
@@ -318,7 +320,7 @@ describe('taking it', () => {
 
         expect(dialog()).toBeNull();
         expect(accepts(server).map((call) => [call.method, call.body])).toEqual([
-            ['POST', { planVersionId: 'pv-2', addOnsEnding: [] }],
+            ['POST', { planVersionId: 'pv-2', addOnsEnding: [], class: 'improvement' }],
         ]);
         expect(document.body.querySelector('[role="status"]')!.textContent!.trim()).toBe(
             'Sie nutzen jetzt Version 2.',
@@ -337,7 +339,7 @@ describe('taking it', () => {
         await flushPromises();
 
         expect(accepts(server).map((call) => [call.method, call.body])).toEqual([
-            ['POST', { planVersionId: 'pv-2' }],
+            ['POST', { planVersionId: 'pv-2', class: 'improvement' }],
         ]);
         expect(document.body.querySelector('[role="status"]')!.textContent!.trim()).toBe(
             'Sie nutzen jetzt Version 2.',
@@ -564,7 +566,7 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
 
         expect(addOnsSaidIn(card())).toEqual({
             lines: [
-                'Premium Allround ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 12.50 des schon Bezahlten rechnen wir Ihnen an.',
+                'Premium Allround ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen € 12.50 an.',
                 SAID.dmsEnds,
             ],
             total: SAID.due('€ 5.00'),
@@ -590,14 +592,14 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
         expect(card()!.querySelector('.sp-addon-credits')).toBeNull();
     });
 
-    test('taking it sends the add-ons the card said end, for the server to check', async () => {
+    test('taking it sends the add-ons the card said end and the kind of offer it showed, for the server to check', async () => {
         const server = aServer({ offer: { ...MORE_FOR_MORE, ...dmsEnds(4.5) } });
         await aSection(server);
 
         await takeIt();
 
         expect(accepts(server).map((call) => call.body)).toEqual([
-            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'] },
+            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'], class: 'more-for-more' },
         ]);
     });
 
@@ -628,7 +630,7 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
 
         expect(addOnsSaidIn(card())).toEqual({
             lines: [
-                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
+                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen € 5.00 an.',
             ],
             total: SAID.toAccount('€ 2.00'),
         });
@@ -666,14 +668,54 @@ describe('what taking an offer that takes something away does to the add-ons bes
         expect(addOnsSaidIn(card())).toEqual({ lines: [SAID.dmsOverlaps], total: null });
     });
 
-    test('taking it sends the add-ons the card said end, for the server to check', async () => {
+    test('taking it sends the add-ons the card said end and the kind of offer it showed, for the server to check', async () => {
         const server = aServer({ offer: DMS_ENDS_ON_THE_DAY });
         await aSection(server);
 
         await takeIt();
 
         expect(accepts(server).map((call) => call.body)).toEqual([
-            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'] },
+            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'], class: 'takes-something-away' },
         ]);
     });
+});
+
+// An add-on the newer version includes can end before anybody charged it for
+// the month that runs. Taking the offer charges that first and invoices it
+// separately, so the card names it beside the credit.
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
+describe('what taking the offer still charges for the time before it', () => {
+    const saidOfIt = () =>
+        card()!.querySelector('.sp-version-offer__charged-before')?.textContent?.trim() ?? null;
+
+    test('names the add-on, its days and the amount, beside what it is credited', async () => {
+        await aSection(
+            aServer({
+                offer: {
+                    ...MORE_FOR_MORE,
+                    ...dmsEnds(4.5),
+                    openPeriods: openForDecember(15, ['DMS']),
+                },
+            }),
+        );
+
+        expect(addOnsSaidIn(card()).lines).toEqual([SAID.dmsEnds]);
+        expect(saidOfIt()).toBe(
+            'Für DMS haben wir Ihnen € 15.00 netto noch nicht berechnet, für die Zeit vom 2026-12-01 bis 2026-12-31. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
+        );
+    });
+
+    const OF_AN_OLDER_SERVER: VersionOfferShape = { ...MORE_FOR_MORE };
+    delete OF_AN_OLDER_SERVER.openPeriods;
+    for (const [name, offer] of [
+        ['nothing is owed', MORE_FOR_MORE],
+        ['the server does not state it', OF_AN_OLDER_SERVER],
+    ] as const) {
+        test(`says nothing where ${name}`, async () => {
+            await aSection(aServer({ offer }));
+
+            expect(card()).not.toBeNull();
+            expect(saidOfIt()).toBeNull();
+        });
+    }
 });

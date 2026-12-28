@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { visualReady } from './visual/collect.js';
+import { openAt, WIDTHS, WITHOUT_ROOM } from './visual/room.js';
 
 // The operator reads the list of plans and acts from it without scrolling
 // sideways, on a phone, a tablet and a desktop. Measured in the browser with
@@ -13,60 +13,18 @@ declare global {
     }
 }
 
-const WIDTHS = Array.from({ length: 33 }, (_, step) => 320 + step * 40);
 const LOCALES = ['de', 'en'] as const;
 
 /** The target size a finger needs. */
 const TOUCH_TARGET = 44;
 
-async function openList(page: Page, locale: string, width: number): Promise<void> {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/?page=plans-list&locale=${locale}`);
-    await visualReady(page);
-    // The fixture loads no icon font, so a glyph is set as the word that names
-    // it. Kept inside the icon's own box, which is as wide as the glyph is.
-    await page.addStyleTag({ content: '.q-icon { overflow: hidden; }' });
-}
-
-/** Every text, control and frame of the list that has no room where it stands. */
-const WITHOUT_ROOM = () => {
-    const SLACK = 1;
-    const list = document.querySelector('.sa-plan-list');
-    if (!list) return ['the list did not render'];
-    const found: string[] = [];
-    const frame = list.getBoundingClientRect();
-    const within = (inner: DOMRect, outer: DOMRect) =>
-        inner.left >= outer.left - SLACK && inner.right <= outer.right + SLACK;
-
-    for (const el of [list, ...list.querySelectorAll<HTMLElement>('*')]) {
-        const style = getComputedStyle(el);
-        const box = el.getBoundingClientRect();
-        // Not laid out, or there for assistive technology alone.
-        if (box.width === 0 || style.clipPath !== 'none' || el.closest('.q-icon')) continue;
-        const name = `${el.tagName.toLowerCase()}.${el.classList.item(0) ?? ''}`;
-
-        if (!within(box, frame)) found.push(`${name} leaves the list`);
-        if (style.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + SLACK)
-            found.push(`${name} hides or scrolls ${el.scrollWidth - el.clientWidth}px sideways`);
-        const shortened = style.webkitLineClamp !== 'none';
-        if (style.overflowY !== 'visible' && el.scrollHeight > el.clientHeight + SLACK) {
-            const whole = shortened && el.getAttribute('title') === el.textContent?.trim();
-            if (!whole) found.push(`${name} is cut off below, its text named nowhere`);
-        }
-
-        const cell = el.closest('.sa-plan-list-cell, .sa-plan-list-list-head div:not([class])');
-        if (!cell) continue;
-        const room = cell.getBoundingClientRect();
-        for (const node of el.childNodes) {
-            if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue;
-            const range = document.createRange();
-            range.selectNodeContents(node);
-            if ([...range.getClientRects()].some((line) => !within(line, room)))
-                found.push(`${name} runs out of its cell: ${node.textContent.trim()}`);
-        }
-    }
-    return [...new Set(found)];
+const LIST = {
+    frame: '.sa-plan-list',
+    cells: '.sa-plan-list-cell, .sa-plan-list-list-head div:not([class])',
 };
+
+const openList = (page: Page, locale: string, width: number) =>
+    openAt(page, 'plans-list', locale, width);
 
 test.describe('the list of plans fits the room it has', () => {
     for (const locale of LOCALES) {
@@ -79,7 +37,7 @@ test.describe('the list of plans fits the room it has', () => {
             await openList(page, locale, WIDTHS[0]);
             for (const width of WIDTHS) {
                 await page.setViewportSize({ width, height: 900 });
-                const found = await page.evaluate(WITHOUT_ROOM);
+                const found = await page.evaluate(WITHOUT_ROOM, LIST);
                 offenders.push(...found.map((what) => `${width}px: ${what}`));
             }
             expect(offenders).toEqual([]);

@@ -31,6 +31,7 @@ import {
 } from './helpers/subscription-fixtures.js';
 import { noticeRecord } from './helpers/version-notices.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 // While a feature is withdrawn, a subscription it reached may end at once,
 // without notice — whatever cancellation was declared before — for as long as
@@ -242,6 +243,7 @@ async function ending({
                 features: new Set(planGrants),
             }),
             withReplacements: (features) => new Set(features),
+            ...NAMES_AS_WRITTEN,
             invalidateTenant: (tenantId) => calls.push(['invalidate', tenantId]),
         },
         { tell: async (content, subject) => calls.push(['tell', content.kind, subject]) },
@@ -1216,6 +1218,7 @@ describe('an add-on ended at once, and the contract without it', () => {
         const freeze = new SubscriptionContractFreezeService(
             givenPlanCatalogSource(CATALOG),
             {
+                ...NAMES_AS_WRITTEN,
                 invalidateTenant() {},
                 async computeContractLimits() {
                     return {

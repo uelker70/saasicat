@@ -57,8 +57,9 @@ import { PrismaUserPortAdapter } from './adapters/prisma-user-port';
                 cancellationNoticeDays: { monthly: 0, yearly: 0 },
                 selfServiceBlockedPlans: { asTarget: [], asSource: [] },
             },
-            // The catalogue is read from the database, not from a file — the
-            // CLI's `plan-catalog import` puts it there.
+            // The catalogue is read from the database, not from a file: plans
+            // are created on the Plans page, or brought in by
+            // `PlanCatalogImporterModule`.
             sink: {
                 useFactory: (p) => new PrismaPlanCatalogReadSink(p),
                 inject: [PrismaService],

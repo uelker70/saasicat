@@ -79,9 +79,14 @@ export interface UseTenantSubscriptionBundlesResult {
          */
         billingCycle?: 'MONTHLY' | 'YEARLY';
     }) => Promise<TenantSubscriptionBundle>;
+    /**
+     * Cancels the booking. `expectedEffectiveAt` is the date the page said it
+     * ends on, sent for the server to check; refused with
+     * `SUBSCRIPTION_CHANGED` where it ends on another one by now.
+     */
     cancel: (
         subscriptionBundleId: string,
-        opts?: { canceledAt?: string },
+        opts?: { canceledAt?: string; expectedEffectiveAt?: string },
     ) => Promise<TenantSubscriptionBundle>;
     /**
      * Switches the booking to the replacement its retirement names —
@@ -95,13 +100,16 @@ export interface UseTenantSubscriptionBundlesResult {
     ) => Promise<BundleRetirementSwitchResult>;
     /**
      * Takes the newer version offered beside the booking — `bundleVersionId`,
-     * the version the page showed — and reloads. Refused with
-     * `BUNDLE_VERSION_OFFER_CHANGED` when that is no longer the version
-     * offered; the refusal carries the offer as it stands.
+     * the version the page showed — and reloads. `offerClass` is the kind of
+     * offer the page showed (`offer.class`), sent for the server to check.
+     * Refused with `BUNDLE_VERSION_OFFER_CHANGED` when that is no longer the
+     * version offered, or the offer is of another kind by now; the refusal
+     * carries the offer as it stands.
      */
     acceptVersionOffer: (
         subscriptionBundleId: string,
         bundleVersionId: string,
+        offerClass?: BundleVersionOfferWithDays['class'],
     ) => Promise<BundleVersionSwitchWithDays>;
 }
 
@@ -226,7 +234,7 @@ export function useTenantSubscriptionBundles(
 
     async function cancel(
         subscriptionBundleId: string,
-        opts: { canceledAt?: string } = {},
+        opts: { canceledAt?: string; expectedEffectiveAt?: string } = {},
     ): Promise<TenantSubscriptionBundle> {
         const result = await reads.changing(() =>
             fetchJson<TenantSubscriptionBundle>(`${baseUrl}/${subscriptionBundleId}`, {
@@ -272,11 +280,14 @@ export function useTenantSubscriptionBundles(
     async function acceptVersionOffer(
         subscriptionBundleId: string,
         bundleVersionId: string,
+        offerClass?: BundleVersionOfferWithDays['class'],
     ): Promise<BundleVersionSwitchWithDays> {
+        const shown =
+            offerClass === undefined ? { bundleVersionId } : { bundleVersionId, class: offerClass };
         const result = await reads.changing(() =>
             fetchJson<BundleVersionSwitchWithDays>(
                 `${baseUrl}/${subscriptionBundleId}/version-offer/accept`,
-                { method: 'POST', body: JSON.stringify({ bundleVersionId }) },
+                { method: 'POST', body: JSON.stringify(shown) },
             ),
         );
         if (!result) {

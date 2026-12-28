@@ -12,9 +12,11 @@ import {
     VersionNoticeCron,
 } from '../dist/billing/index.js';
 import { contractOf, contractsUnderRetirement } from './helpers/contracts-under-retirement.js';
+import { NAMES_AS_WRITTEN, namesWhere } from './helpers/features-of-the-code.js';
 import {
     DATE,
     REPLACEMENT_SIDE,
+    RETIRED_SIDE,
     noticeFor,
     retirementServiceOver,
     subscriptionOf,
@@ -54,7 +56,7 @@ function switchesOver(subs, notices) {
     );
 }
 
-/** The reminder run over `subs`, told `notices`, every part in memory. */
+/** The reminder run over `subs`, told `notices`, every part in memory; `names` is what features go by today. */
 async function aRun({
     subs = [subscriptionOf('t1')],
     notices = [noticeFor('t1')],
@@ -63,6 +65,7 @@ async function aRun({
     switches = switchesOver(subs, notices),
     delivered = true,
     underContract = null,
+    names = NAMES_AS_WRITTEN,
 } = {}) {
     const record = await (delivered ? told : recorded)(...notices);
     const service = new RetirementReminderService(
@@ -73,6 +76,7 @@ async function aRun({
         bypass,
         null,
         underContract,
+        names,
     );
     return { service, record, port, subs };
 }
@@ -408,6 +412,64 @@ describe('the one reminder of a retirement', () => {
 
         assert.equal(retirement.progress.reminded, 1);
         assert.equal(retirement.progress.waiting, 3, 'beside the states, not instead of one');
+    });
+});
+
+// @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+describe('a reminder of a retirement told before one of its features was replaced', () => {
+    /** Told while `NEW` was another feature: the replacement would have taken `OLD` away. */
+    const TOLD_BEFORE = {
+        retired: { ...RETIRED_SIDE, features: ['OLD'] },
+        replacement: { ...REPLACEMENT_SIDE, features: ['NEW'] },
+        changes: [
+            {
+                field: 'features.removed',
+                oldValue: ['OLD'],
+                newValue: [],
+                direction: 'REGRESSION',
+            },
+            {
+                field: 'features.added',
+                oldValue: [],
+                newValue: ['NEW'],
+                direction: 'IMPROVEMENT',
+            },
+        ],
+    };
+    const names = namesWhere({ NEW: 'OLD' });
+
+    test('names the price alone, and the feature by its new key', async () => {
+        const { service, record, port } = await aRun({
+            notices: [noticeFor('t1', TOLD_BEFORE)],
+            names,
+        });
+
+        await service.remindDue(REMIND_AT);
+
+        const [reminder] = port.sent;
+        assert.deepEqual(
+            reminder.changes.map(({ field }) => field),
+            ['monthlyNet', 'yearlyNet'],
+        );
+        assert.deepEqual(
+            [reminder.retired.features, reminder.replacement.features],
+            [['NEW'], ['NEW']],
+        );
+        const onRecord = [...record.rows.values()].find((row) => row.kind === 'version-retired');
+        assert.deepEqual(onRecord.content.changes, TOLD_BEFORE.changes, 'what was told stands');
+    });
+
+    test('is not sent where the price stays: the subscriber loses nothing', async () => {
+        const sold = { monthlyNet: 49, yearlyNet: 490 };
+        const samePrice = {
+            ...TOLD_BEFORE,
+            replacement: { ...TOLD_BEFORE.replacement, ...sold },
+        };
+        const renamed = await aRun({ notices: [noticeFor('t1', samePrice)], names });
+        const lost = await aRun({ notices: [noticeFor('t1', samePrice)] });
+
+        assert.deepEqual(await renamed.service.remindDue(REMIND_AT), { told: 0, failed: 0 });
+        assert.deepEqual(await lost.service.remindDue(REMIND_AT), { told: 1, failed: 0 });
     });
 });
 

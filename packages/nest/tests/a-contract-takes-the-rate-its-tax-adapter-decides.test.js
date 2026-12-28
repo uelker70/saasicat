@@ -28,6 +28,7 @@ import {
     taxesDeciding,
 } from './helpers/tax-adapter.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const SETTINGS = { app: { name: 'Test App' }, ...TAX_SETTINGS, tenantBilling: {} };
 const FILE_SETTINGS = { ...SETTINGS, tax: undefined, timeZone: undefined, vatRate: 19 };
@@ -612,6 +613,7 @@ async function freezingFor(details) {
     const freeze = new SubscriptionContractFreezeService(
         givenPlanCatalogSource({ schemaVersion: 1, ...SETTINGS, plans: [STANDARD] }),
         {
+            ...NAMES_AS_WRITTEN,
             invalidateTenant() {},
             computeContractLimits: async () => ({
                 limits: { plan: 'STANDARD', quotas: {}, features: new Set() },

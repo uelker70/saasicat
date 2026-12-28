@@ -12,6 +12,7 @@ import { NO_SCHEDULED_CHANGE, columnsOfPeriodOpened } from '@saasicat/core';
 
 import { givenPlanCatalogSource } from '../../dist/billing/index.js';
 import { aggregateLimits } from '../../dist/entitlement/index.js';
+import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 
 export const PRO = {
     id: 'PRO',
@@ -219,15 +220,17 @@ export const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
 export const FLAT_ENTITLEMENTS = {
     computeLimits: async () => ({ plan: 'STARTER', quotas: {}, features: new Set() }),
     invalidateTenant() {},
+    ...NAMES_AS_WRITTEN,
 };
 
 /**
  * Entitlements that grant `limits` today, where a test hands them over
  * rather than keeping a subscription to read them from. A change is answered
  * with the platform's own sum: the version it binds, or `limits` where it
- * keeps the one bound, and the add-ons that run on beside it.
+ * keeps the one bound, and the add-ons that run on beside it. `names` is what
+ * features go by today (`namesWhere`).
  */
-export function entitlementsGranting({ plan, quotas, features = [] }) {
+export function entitlementsGranting({ plan, quotas, features = [], names = NAMES_AS_WRITTEN }) {
     const bound = { planId: plan, quotas, features };
     return {
         computeLimits: async () => ({ plan, quotas, features: new Set(features) }),
@@ -240,6 +243,7 @@ export function entitlementsGranting({ plan, quotas, features = [] }) {
             );
         },
         invalidateTenant() {},
+        ...names,
     };
 }
 

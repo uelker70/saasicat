@@ -9,9 +9,10 @@ import { NOTES_SAASICAT_CONFIG } from './saasicat.config';
 /**
  * The platform the seed activates its subscriptions through:
  * started from the application's own options, as the command line starts it
- * (`src/cli/cli.module.ts`, where the reason for the notes app's modules is
- * given), without HTTP and without `ScheduleModule` — a seed runs no invoice
- * run of its own.
+ * (`src/cli/cli.module.ts`), without HTTP and without `ScheduleModule` — a seed
+ * runs no invoice run of its own. It imports the notes app's modules because
+ * the start adds the features they declare to the empty catalogue, and booking
+ * an add-on reads from there what its features require.
  */
 @Module({
     imports: [

@@ -30,6 +30,8 @@ export function cancellationsOver(ports) {
         ports.subscriptionEnds,
         ports.bookingLock ?? bookingLockOver(ports),
         ports.dueChanges,
+        ports.bookings,
+        ports.charges,
     );
 }
 

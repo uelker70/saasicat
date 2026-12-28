@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { SubscriptionBundlesService } from '../dist/billing/index.js';
 import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
+import { usageRecord } from './helpers/subscription-fixtures.js';
 
 // When a tenant gets out of an add-on again.
 //
@@ -23,6 +24,15 @@ const SUB = 'sub-a';
 const BOOKED_AT = new Date('2026-08-27T00:00:00Z');
 const PLAN_PERIOD_END = new Date('2027-07-23T00:00:00Z');
 const PLAN_ANCHOR_DAY = 23;
+const PLAN = usageRecord({
+    plan: STARTER,
+    billingCycle: 'YEARLY',
+    startedAt: new Date('2026-07-23T00:00:00Z'),
+    currentPeriodStart: new Date('2026-07-23T00:00:00Z'),
+    currentPeriodEnd: PLAN_PERIOD_END,
+    billingAnchorDay: PLAN_ANCHOR_DAY,
+    billingTimeZone: 'UTC',
+});
 
 let bundleRepo;
 let subBundleRepo;
@@ -57,6 +67,7 @@ const book = async (key, billingCycle) => {
         subscriptionId: SUB,
         bundleVersionId: bv.id,
         currentPlanKey: STARTER,
+        planFeatures: [],
         startedAt: BOOKED_AT,
         parentEndsAt: null,
         planCycle: 'YEARLY',
@@ -69,7 +80,7 @@ const book = async (key, billingCycle) => {
 
 const iso = (d) => d?.toISOString().slice(0, 10) ?? null;
 
-// @requirement SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
+// @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
 // @requirement SC-BUN-010 — The period an add-on ends at is its own, not the plan's
 describe('a monthly add-on beside a yearly plan', () => {
     test('commits to nothing and runs to the plan’s billing day', async () => {
@@ -88,27 +99,33 @@ describe('a monthly add-on beside a yearly plan', () => {
             subscriptionId: SUB,
             subscriptionBundleId: row.id,
             canceledAt: new Date('2026-09-01T00:00:00Z'),
+            plan: PLAN,
             parentEndsAt: null,
         });
         assert.equal(iso(cancelled.canceledEffectiveAt), '2026-09-23');
     });
 
-    test('cancelling on the last day of the period still lands on that day', async () => {
-        // "Up to 0 days before the next period begins" — the boundary itself,
-        // which is where an off-by-one would push the tenant into another month
-        // they would then have to be refunded for.
-        const row = await book('MONTHLY_EDGE', 'MONTHLY');
-        const cancelled = await service.cancelBundleFromSubscription({
-            subscriptionId: SUB,
-            subscriptionBundleId: row.id,
-            canceledAt: new Date('2026-09-23T00:00:00Z'),
-            parentEndsAt: null,
+    for (const [when, canceledAt, endsOn] of [
+        ['a millisecond before the next period begins', '2026-09-22T23:59:59.999Z', '2026-09-23'],
+        ['as the next period begins', '2026-09-23T00:00:00.000Z', '2026-10-23'],
+    ]) {
+        test(`cancelled ${when}, it runs to ${endsOn}`, async () => {
+            // The boundary belongs to the period it opens, whose charge the
+            // tenant then owes in full.
+            const row = await book('MONTHLY_EDGE', 'MONTHLY');
+            const cancelled = await service.cancelBundleFromSubscription({
+                subscriptionId: SUB,
+                subscriptionBundleId: row.id,
+                canceledAt: new Date(canceledAt),
+                plan: PLAN,
+                parentEndsAt: null,
+            });
+            assert.equal(iso(cancelled.canceledEffectiveAt), endsOn);
         });
-        assert.equal(iso(cancelled.canceledEffectiveAt), '2026-09-23');
-    });
+    }
 });
 
-// @requirement SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
+// @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
 describe('a yearly add-on beside a yearly plan', () => {
     test('commits to nothing and ends with the plan period that pays for it', async () => {
         const row = await book('YEARLY_ADDON', 'YEARLY');
@@ -128,6 +145,7 @@ describe('a yearly add-on beside a yearly plan', () => {
             subscriptionId: SUB,
             subscriptionBundleId: row.id,
             canceledAt: new Date('2026-09-01T00:00:00Z'),
+            plan: PLAN,
             parentEndsAt: null,
         });
         assert.equal(iso(cancelled.canceledEffectiveAt), '2027-07-23');
@@ -146,6 +164,7 @@ describe('a commitment an operator did configure', () => {
             subscriptionId: SUB,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: BOOKED_AT,
             // The plan ends: the commitment is capped there rather than
             // binding the tenant past what they can use.
@@ -162,6 +181,7 @@ describe('a commitment an operator did configure', () => {
             subscriptionId: SUB,
             subscriptionBundleId: row.id,
             canceledAt: new Date('2026-09-01T00:00:00Z'),
+            plan: PLAN,
             parentEndsAt: PLAN_PERIOD_END,
         });
         assert.equal(
