@@ -1,5 +1,5 @@
 ---
-'@saasicat/nest': patch
+'@saasicat/nest': minor
 ---
 
 Activating a plan again ends the add-ons its version on sale includes
@@ -25,3 +25,8 @@ version the tenant is on, and it reports `NO_CHANGE` only where that version sta
 `PlanChangePreviewService.versionOnSaleOf` is gone: `target.planVersionId` names that
 version. An activation in a rhythm only the older version was sold in is refused with
 `PLAN_NOT_SOLD_IN_CYCLE`, and one only the version on sale is sold in no longer is.
+
+- **Breaking:** a `TenantSubscriptionWritePort` of your own that binds plan versions has to
+  bind the one on sale at an activation, or the activation is refused with
+  `409 SUBSCRIPTION_CHANGED`. One that binds none has to set `bindsPlanVersion: false`: a port
+  that leaves it out is taken to bind.

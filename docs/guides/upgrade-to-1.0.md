@@ -6467,9 +6467,11 @@ not end before. The answer of the route does not name what ended, so a page of y
 an activation to a tenant with add-ons running says it before they confirm. A write port of your own
 that binds plan versions has to bind, in `applyOnboardingSelection` and in `changePlanImmediate`
 without `quotedPlanVersionId`, the version on sale at the start of the period: an activation it
-binds to another one is refused with `409 SUBSCRIPTION_CHANGED`.
-`PlanChangePreviewService.versionOnSaleOf` is gone; `target.planVersionId` of the preview with
-`appliedAt` names that version.
+binds to another one is refused with `409 SUBSCRIPTION_CHANGED`. A write port that binds none has to
+say so with `bindsPlanVersion: false`: one that leaves it out is taken to bind, and where the row of
+a tenant names another version than the one on sale, every activation of theirs is refused, however
+often they try. `PlanChangePreviewService.versionOnSaleOf` is gone; `target.planVersionId` of the
+preview with `appliedAt` names that version.
 
 | before                                                                                     | after                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
