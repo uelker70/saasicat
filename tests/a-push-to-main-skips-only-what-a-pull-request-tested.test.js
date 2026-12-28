@@ -9,10 +9,10 @@
 // applies the script's own `--jq` filters with jq, so the filters are tested
 // with the rest.
 
-import { test, describe } from 'node:test';
+import { after, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,9 +94,12 @@ function standInGh(directory, api) {
     chmodSync(gh, 0o755);
 }
 
+const scratch = mkdtempSync(join(tmpdir(), 'tree-tested-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
 /** Runs the script against `api`; what it wrote to its output and how it ended. */
 function decide(api) {
-    const directory = mkdtempSync(join(tmpdir(), 'tree-tested-'));
+    const directory = mkdtempSync(join(scratch, 'run-'));
     standInGh(directory, api);
     const output = join(directory, 'output');
     writeFileSync(output, '');

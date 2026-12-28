@@ -1,6 +1,6 @@
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,8 +10,11 @@ import { runSeedGateFromFile } from '../dist/catalog/index.js';
 // vs. blocking) + snapshot file handling. Exit is injected so the test can
 // observe the blocking path.
 
+const scratch = mkdtempSync(join(tmpdir(), 'seed-gate-runner-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
 function snapshotFile(features = []) {
-    const dir = mkdtempSync(join(tmpdir(), 'seed-gate-runner-'));
+    const dir = mkdtempSync(join(scratch, 'snapshot-'));
     const path = join(dir, 'discovery-snapshot.json');
     writeFileSync(
         path,

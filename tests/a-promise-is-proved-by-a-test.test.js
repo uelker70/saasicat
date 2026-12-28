@@ -10,7 +10,7 @@
 // the wrong population is worse than none — it reads as a measurement, it
 // appears in CI, and it asks for tests of things that are not true.
 
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { catalogueOf } from '../scripts/requirements/parse.mjs';
@@ -29,12 +29,15 @@ import {
     problemsIn,
 } from '../scripts/requirements/index.mjs';
 import { readCatalogue } from '../scripts/requirements/parse.mjs';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scanTests } from '../scripts/requirements/proof.mjs';
 import { provedAt, ratchet } from '../scripts/requirements/guard.mjs';
 import { execFileSync } from 'node:child_process';
+
+const scratch = mkdtempSync(join(tmpdir(), 'a-promise-is-proved-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const head = () => '---\ntitle: Title\n---\n\nIntro.\n';
 // Every entry opens with its state, so a fixture that does not name one is
@@ -370,7 +373,7 @@ describe('the command refuses an annotation that names nothing standing', () => 
     // off it and reporting success, so the mistake surfaced a suite later, in
     // a file the contributor was not looking at.
     const tree = (annotation) => {
-        const root = mkdtempSync(join(tmpdir(), 'annotations-'));
+        const root = mkdtempSync(join(scratch, 'annotations-'));
         mkdirSync(join(root, 'tests'), { recursive: true });
         writeFileSync(
             join(root, 'tests', 'one.test.js'),
@@ -536,7 +539,7 @@ describe('an annotation is read whatever it turned out to cover', () => {
     // to see *every* annotation — otherwise they read past exactly the ones
     // that went wrong. A mistyped identifier over a skipped case was invisible
     // to the check written to catch it.
-    const root = mkdtempSync(join(tmpdir(), 'annotations-'));
+    const root = mkdtempSync(join(scratch, 'annotations-'));
     mkdirSync(join(root, 'tests'), { recursive: true });
     writeFileSync(
         join(root, 'tests', 'skipped.test.js'),
@@ -564,7 +567,7 @@ describe('a revision is read for the cases that run, not the mentions', () => {
     // Reading a revision through `git grep` alone could only count mentions, so
     // a comment over a skipped suite cleared the debt without one — the strict
     // listing left it unproved and the ratchet let it through anyway.
-    const root = mkdtempSync(join(tmpdir(), 'proved-at-'));
+    const root = mkdtempSync(join(scratch, 'proved-at-'));
     const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
     mkdirSync(join(root, 'tests'), { recursive: true });
     const write = (name, lines) => writeFileSync(join(root, 'tests', name), lines.join('\n'));
@@ -604,7 +607,7 @@ describe('a revision is read for the cases that run, not the mentions', () => {
     });
 
     test('a revision with nothing annotated reads empty rather than failing', () => {
-        const bare = mkdtempSync(join(tmpdir(), 'proved-at-bare-'));
+        const bare = mkdtempSync(join(scratch, 'proved-at-bare-'));
         const there = (...args) =>
             execFileSync('git', args, { cwd: bare, encoding: 'utf8' }).trim();
         writeFileSync(join(bare, 'README.md'), 'nothing here\n');

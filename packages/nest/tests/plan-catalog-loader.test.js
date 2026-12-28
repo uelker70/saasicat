@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, unlinkSync, mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -231,7 +231,7 @@ test('loadPlanCatalogFromFile reads YAML file from disk', () => {
         assert.equal(catalog.app.name, 'Demo App');
         assert.equal(catalog.plans[0].id, 'BASIC');
     } finally {
-        unlinkSync(path);
+        rmSync(dir, { recursive: true, force: true });
     }
 });
 
