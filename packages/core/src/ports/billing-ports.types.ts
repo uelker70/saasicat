@@ -810,9 +810,10 @@ export interface SubscriptionContractRepository {
     ): Promise<SubscriptionContractRecord>;
     /**
      * Ends a contract at `data.at` with the status `superseded`, where it is
-     * still as the caller read it: `active` or `scheduled`, and ending when it
-     * ended then. `null`, with nothing written, where it has moved since —
-     * another successor took its place, or a cancellation capped or ended it.
+     * still as the caller read it: `active` or `scheduled`, or of the status
+     * `data.readStatus` names, and ending when it ended then. `null`, with
+     * nothing written, where it has moved since: another successor took its
+     * place, or a cancellation capped or ended it.
      *
      * The condition belongs to the write rather than to a read before it. Two
      * callers superseding one contract at once — a plan change and an

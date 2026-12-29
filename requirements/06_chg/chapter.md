@@ -3275,8 +3275,11 @@ before that, the contract is written first, once: from the day of the activation
 bound and the terms agreed then, with the add-ons and the code of the activation, ending where the
 subscription ends. 49 is asked for the first month as if it had been written in time, also where the
 subscription has ended since. The same goes for a tenant who was under a contract as they activated
-the plan: the one that is due takes its place from the day of the activation. A code redeemed after
-the activation is not in it, and the contract after it records that code (`SC-PROMO-033`).
+the plan: the one that is due takes its place from the day of the activation, also where it ended in
+the meantime, with the subscription or because somebody ended it alone. In that second case the one
+that is due ends on the same day, and nothing is charged after it. An end that contract had already
+as the tenant activated the plan is not taken over: they left it behind with it. A code redeemed
+after the activation is not in it, and the contract after it records that code (`SC-PROMO-033`).
 
 A code sent with the activation is one of it, also where the store cannot redeem it on the write of
 the plan (`applyOnboardingSelection`) and it is redeemed right after. Whoever comes in between waits
@@ -3309,12 +3312,11 @@ Where it stops: an installation that binds no notice store, or whose subscriptio
 records nothing, and the days until the next contract are charged by nobody. A subscription without
 a contract from before is given none (`SC-SUB-055`). The add-on booked in the meantime is charged by
 nobody for the days before its contract where the period it was booked in, the subscription or the
-add-on itself is over by then, as after any booking whose contract could not be written. A tenant
-who was under a contract and ends the subscription at once pays what that one names until the end,
-where a store that writes no contract still ends one. The tax is the one decided when the contract
-is written. A checkout offer concluded on a transaction of the application's own does not write the
-contract that is due before it: until the offer's contract, the days are charged by nobody, or at
-what the contract before the activation names.
+add-on itself is over by then, as after any booking whose contract could not be written. The tax is
+the one decided when the contract is written, and the price of an add-on the one its version names
+then. A checkout offer concluded on a transaction
+of the application's own does not write the contract that is due before it: until the offer's
+contract, the days are charged by nobody, or at what the contract before the activation names.
 
 _Source:_ #339
 
@@ -3328,6 +3330,9 @@ _Tested by:_
         - a run beside a booking: the booking waits, and its contract follows
         - a booking beside a run: refused once, and the run writes no second contract
         - a run beside a cancellation: the cancellation waits, and ends the contract
+        - the contract before it ended with the subscription: the one due takes its place from its
+          own day
+        - a run beside that end: the run waits, and takes the place of the one that ended
         - a run before the add-on of the activation: its own contract takes the place of that one
         - an activation leaves no record of a contract where ${how}
 - `packages/adapter-prisma/tests/integration/an-activations-contract-beside-another.integration.test.js`
@@ -3336,11 +3341,27 @@ _Tested by:_
         - a run beside a booking: the booking waits, and its contract follows
         - a booking beside a run: refused once, and the run writes no second contract
         - a run beside a cancellation: the cancellation waits, and ends the contract
+        - the contract before it ended with the subscription: the one due takes its place from its
+          own day
+        - a run beside that end: the run waits, and takes the place of the one that ended
         - a run before the add-on of the activation: its own contract takes the place of that one
         - an activation leaves no record of a contract where ${how}
 - `packages/core/tests/subscription-notice-mapping.test.js`
     - a notice read back
         - that the contract of an activation is due is read back as that kind, with what it holds
+- `packages/nest/tests/an-activation-takes-the-place-of-a-contract-ended-since.test.js`
+    - the contract the tenant left is ended before the activation has its own
+        - by ${who}, with ${what}: it costs what it does on time
+        - 74.50 is charged for the dearer plan and 67.05 of it credited beside the 49 of November
+        - and the tenant comes back: the return is refused until it is written, and then both are
+          charged
+        - alone ${when}, the subscription running on: it ends there, and costs what it does on time
+        - before the activation, for a later day, ${how}: the activation left that end behind
+        - and one it had before is brought forward since: it ends there
+        - while a run writes the one due, and another run writes it before its second attempt:
+          neither is refused
+        - between the activation and its own contract, with ${what}: that one takes its place all
+          the same
 - `packages/nest/tests/an-activation-whose-contract-failed-is-charged-from-its-first-day.test.js`
     - an activation whose contract the store failed to write
         - ${name}: ${isLate ? 'its contract written first' : 'on time'}

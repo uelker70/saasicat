@@ -13,7 +13,9 @@ import {
     AN_ACTIVATION_FAILS_AS,
     assertABookingFollowsTheContractOfARun,
     assertACancellationEndsTheContractOfARun,
+    assertARunFollowsTheEndOfTheOneBefore,
     assertARunLeavesTheContractOfABooking,
+    assertItTakesThePlaceOfOneEndedSince,
     assertNeitherStandsWithoutTheOther,
     assertTheActivationReplacesTheContractOfARun,
     assertTwoRunsWriteItOnce,
@@ -40,6 +42,12 @@ describe('the contract an activation still owes, against PostgreSQL', () => {
 
     test('a run beside a cancellation: the cancellation waits, and ends the contract', (t) =>
         assertACancellationEndsTheContractOfARun(t, installation));
+
+    test('the contract before it ended with the subscription: the one due takes its place from its own day', (t) =>
+        assertItTakesThePlaceOfOneEndedSince(t, installation));
+
+    test('a run beside that end: the run waits, and takes the place of the one that ended', (t) =>
+        assertARunFollowsTheEndOfTheOneBefore(t, installation));
 
     test('a run before the add-on of the activation: its own contract takes the place of that one', (t) =>
         assertTheActivationReplacesTheContractOfARun(t, installation));

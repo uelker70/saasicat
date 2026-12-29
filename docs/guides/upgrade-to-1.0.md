@@ -10694,7 +10694,11 @@ a contract, and that one then stood alone: activated at 49 on 1 November and cha
 records with itself that its contract is due, and whatever charges, changes or ends the subscription
 next writes it first, from the day of the activation (`SC-CHG-057`). So it does for a tenant who was
 under a contract before: changed or ended before the next run, they paid the plan they had left for
-the days since the activation.
+the days since the activation. Where that contract ends with the subscription first, the one due
+still takes its place from the day of the activation: on 49 a month, 99 activated on 16 November and
+ended at once on the 19th, November cost 51.45 and now costs 56.45. Where you end that contract alone
+after the activation and the subscription runs on, the one due ends on the same day and nothing is
+charged after it. An end it had before the activation is not taken over.
 
 | before                                                                                                                   | after                                                                                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10706,6 +10710,7 @@ the days since the activation.
 | the contract the account misses, asked of `ContractFreezePort`                                                           | `composeForAChange` and `writeOfAChange`, with `onlyAsSuccessor`; it was `freezeOnPlanChange`                                                            |
 | `new SubscriberChargeService(…)`                                                                                         | a last argument, the `BookingLock`, optional; without it a contract that is missing is not written                                                       |
 | `ContractFreezePort`                                                                                                     | `+ writeContractDue(tenantId): Promise<boolean>`, required                                                                                               |
+| `SubscriptionContractRepository.supersede`                                                                               | `data.readStatus`, `'terminated'` where the caller read the contract as ended: superseded only while it has that status and that end                     |
 | `SubscriptionNoticeKind`                                                                                                 | `+ 'activation-contract-due'`, recorded and never sent; an earlier version refuses to read it                                                            |
 | `recordDueCharges`, the contract of an activation still not writable                                                     | throws, and charges nothing; it charged nothing and answered                                                                                             |
 | a booking, a change of plan or an end at once before that contract is written                                            | written first, and refused once as changed (`409`); another plan or a return with `503` where it cannot be written                                       |
@@ -10738,9 +10743,15 @@ the days since the activation.
    notices, and with them its account.
 7. **A contract left open by an earlier version** stays as it is: end it with
    `SubscriptionContractService.terminate`, effective when the subscription ended.
+8. **Where you implement `SubscriptionContractRepository` yourself**, `supersede` matches
+   `data.readStatus` in the statement where it is given, in place of `active` and `scheduled`. One
+   that ignores it answers `null` for a contract that ended with its subscription; the contract an
+   activation still owes is then never written, and `recordDueCharges` throws for that tenant until
+   it is. The persistence contract checks it.
 
-**Added** in `@saasicat/nest`: `SubscriberChargeService.writeTheContractDue` and
-`SubscriptionContractService.replaceFromItsStart`.
+**Added** in `@saasicat/nest`: `SubscriberChargeService.writeTheContractDue`,
+`SubscriptionContractService.replaceFromItsStart` and `alsoOfOneEnded` of the `SuccessorOptions` that
+`SubscriptionContractService.writeSuccessor` takes.
 
 **There is no migration, and no codemod step.** **Requirement identifiers** you wrote down:
 `SC-SUB-063`, `SC-PRIC-157` and `SC-CHG-057` are new, `SC-CANC-047` supersedes `SC-CANC-041`,

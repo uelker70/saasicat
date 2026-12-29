@@ -365,9 +365,12 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
                 and(
                     eq(subscriptionContracts.id, contractId),
                     eq(subscriptionContracts.tenantId, data.tenantId),
-                    inArray(subscriptionContracts.status, [
-                        ...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
-                    ]),
+                    inArray(
+                        subscriptionContracts.status,
+                        data.readStatus
+                            ? [data.readStatus]
+                            : [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES],
+                    ),
                     data.readEffectiveUntil === null
                         ? isNull(subscriptionContracts.effectiveUntil)
                         : eq(subscriptionContracts.effectiveUntil, data.readEffectiveUntil),

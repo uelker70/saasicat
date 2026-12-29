@@ -5617,6 +5617,60 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(unchanged?.effectiveUntil, null, 'still running');
         });
 
+        // @requirement SC-CHG-057
+        test('a contract ended since is superseded where the caller read it so, and nowhere else', async (t) => {
+            // The contract an activation left may end with the subscription
+            // before the activation's own is written. Superseded without the
+            // status the caller read, one that another writer ended would be
+            // taken for the one in force.
+            const contracts = harness.adapter.subscriptionContractRepository;
+            const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+            if (!contracts || !createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            const { subscriberId } = await createSubscriber({ legalName: 'Nachtrag GmbH' });
+            const parties = partiesWith(subscriberId, 'Nachtrag GmbH');
+            const endedAt = new Date('2026-09-30T00:00:00.000Z');
+            const at = new Date('2026-08-31T00:00:00.000Z');
+            const { id, tenantId } = await contracts.create(
+                contractFromOffer('offer-ended-since', parties),
+            );
+            const running = { tenantId, at, readEffectiveUntil: null };
+            const ended = { tenantId, at, readEffectiveUntil: endedAt };
+            const asEnded = { readStatus: 'terminated' } as const;
+
+            assert.equal(
+                await contracts.supersede(id, { ...running, ...asEnded }),
+                null,
+                'it runs, and was read as ended',
+            );
+            await contracts.terminate(id, {
+                tenantId,
+                effectiveUntil: endedAt,
+                status: 'terminated',
+            });
+            assert.equal(
+                await contracts.supersede(id, ended),
+                null,
+                'it ended, and was not read so',
+            );
+            assert.equal(
+                await contracts.supersede(id, { ...running, ...asEnded }),
+                null,
+                'it was read with another end',
+            );
+
+            const superseded = await contracts.supersede(id, { ...ended, ...asEnded });
+            assert.equal(superseded?.status, 'superseded');
+            assert.equal(superseded?.effectiveUntil?.toISOString(), at.toISOString());
+            assert.equal(
+                await contracts.supersede(id, { ...ended, ...asEnded }),
+                null,
+                'another successor took its place',
+            );
+        });
+
         // @requirement SC-CANC-047
         test('an end is written into a contract that runs, earlier or later, and into none that is over', async (t) => {
             // A successor may take a contract's place after the caller that
@@ -18545,6 +18599,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         billingCycle: 'MONTHLY',
                         termsVersion: null,
                         cancellationNoticeDays: 0,
+                        contractLeftEndsAt: '2026-11-30T23:00:00.000Z',
                         codeRedeemedAt: null,
                         codeRedeemedBeside: 'TWENTY',
                     };

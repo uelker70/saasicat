@@ -290,6 +290,14 @@ export interface SupersedeSubscriptionContractData {
      */
     readEffectiveUntil: Date | null;
     /**
+     * `terminated` where the contract was over as the caller read it: one a
+     * tenant left, ended before the contract that takes its place could be
+     * written, as an activation's own may be (`SC-CHG-057`). It is superseded
+     * where it still has that status and that end. Left out for one that is `active` or
+     * `scheduled`.
+     */
+    readStatus?: Extract<SubscriptionContractStatus, 'terminated'>;
+    /**
      * `false` where the contract is replaced before it begins: in force on no
      * day (`neverInForce`), it is due no confirmation any more, and the
      * subscriber is sent the one of its successor. Written with the end, so no

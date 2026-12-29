@@ -102,14 +102,17 @@ describe('the question before the end at once, and its answer', () => {
         openPeriods?.net ?? null,
         stepStillDue,
     ];
-    /** On STANDARD at 49 since 1 November, or on nothing, and activating `plan` on the 16th. */
-    async function activatesUnwritten(t, plan, options) {
+    /**
+     * On STANDARD at 49 since 1 November, or on nothing, and activating `plan` on
+     * the 16th. While the store writes no contract, it still ends one, unless
+     * `endsNone`.
+     */
+    async function activatesUnwritten(t, plan, { endsNone = false, ...options } = {}) {
         const tenant = await aTenantWithoutAContract(t, options);
         tenant.at(CHANGE);
         tenant.store.isDown = true;
-        // The contract before it can be ended no more than the next can be written.
         const { contracts } = tenant.account;
-        for (const write of ['supersede', 'terminate']) {
+        for (const write of endsNone ? ['supersede', 'terminate'] : []) {
             const writes = contracts[write].bind(contracts);
             contracts[write] = async (...args) => {
                 if (tenant.store.isDown) throw STORE_DOWN;
@@ -125,6 +128,13 @@ describe('the question before the end at once, and its answer', () => {
     const RUNS = { underAContract: true, charged: true };
     for (const [what, plan, options, end, later] of [
         ['a dearer plan three days earlier', 'BUSINESS', RUNS, '2026-11-19', [74.5, -67.05]],
+        [
+            'the same, and the store does not end the contract before it either',
+            'BUSINESS',
+            { ...RUNS, endsNone: true },
+            '2026-11-19',
+            [74.5, -67.05],
+        ],
         ['a dearer plan over a month earlier', 'BUSINESS', RUNS, '2026-12-20', [74.5]],
         ['a first plan three days earlier', 'STANDARD', {}, '2026-11-19', [49, -44.1]],
         ['a first plan over a month earlier', 'STANDARD', {}, '2026-12-20', [49]],

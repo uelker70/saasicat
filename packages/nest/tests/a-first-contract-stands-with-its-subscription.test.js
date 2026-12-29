@@ -123,7 +123,8 @@ describe('an add-on is booked and the subscription ended at once, its contract s
             const until = new Date(CHANGE.getTime() + 3 * DAYS).toISOString();
             const ofTheBooking = [AT_THE_CHANGE, until, 'terminated', WITH_THE_ADD_ON];
             assert.deepEqual(contractsKept(contractLast).at(-1), ofTheBooking);
-            assert.deepEqual(contractsKept(contractFirst).at(-1), ofTheBooking);
+            // The one before ends as this one begins, though it had ended later by then.
+            assert.deepEqual(contractsKept(contractFirst), contractsKept(contractLast));
             assert.deepEqual(logged, []);
         });
     }

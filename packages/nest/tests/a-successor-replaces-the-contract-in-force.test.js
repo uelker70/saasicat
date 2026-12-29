@@ -287,6 +287,74 @@ describe('writing a successor', () => {
         assert.equal((await t.repo.findActiveByTenantId('t1', after)).id, first.id);
     });
 
+    describe('in place of one that ended since', () => {
+        const ENDED = new Date(LATER.getTime() + 3 * 86_400_000);
+        /** The contract ended three days past `LATER`, as `t` holds it, and its successor from `LATER`. */
+        async function endedPastIt(t) {
+            const { id, tenantId } = await inForce(t);
+            const ended = { tenantId, effectiveUntil: ENDED, status: 'terminated' };
+            const previous = await t.repo.terminate(id, ended);
+            const writes = (options) =>
+                t.service.writeSuccessor(
+                    previous,
+                    contractData({ effectiveFrom: LATER, effectiveUntil: ENDED }),
+                    LATER,
+                    options,
+                );
+            return { id, writes };
+        }
+
+        test('is refused, unless the caller says that it wants that one', async () => {
+            const t = contractsWith();
+            const { id, writes } = await endedPastIt(t);
+
+            await assert.rejects(
+                () => writes(),
+                (error) => error.getResponse().code === 'SUBSCRIPTION_CONTRACT_ALREADY_CLOSED',
+            );
+
+            const written = await writes({ alsoOfOneEnded: true });
+            assert.equal(written.effectiveFrom.toISOString(), LATER.toISOString());
+            const { status, effectiveUntil } = await t.repo.findById(id);
+            assert.deepEqual([status, effectiveUntil], ['superseded', LATER]);
+        });
+
+        test('is not written beside one that runs from then on, and leaves the ended one as it is', async () => {
+            const t = contractsWith();
+            const { id, writes } = await endedPastIt(t);
+            await t.repo.create({
+                ...contractData({ effectiveFrom: ENDED }),
+                parties: partiesNamed('Tenant One GmbH'),
+            });
+
+            assert.equal(await writes({ alsoOfOneEnded: true }), null);
+
+            assert.equal((await t.repo.findById(id)).status, 'terminated');
+            assert.equal((await t.repo.list({ tenantId: 't1' })).length, 2);
+        });
+
+        test('is not taken for one that was superseded, whose successor has its place', async () => {
+            const t = contractsWith();
+            const running = await inForce(t);
+            const previous = await t.repo.supersede(running.id, {
+                tenantId: 't1',
+                at: ENDED,
+                readEffectiveUntil: null,
+            });
+
+            await assert.rejects(
+                () =>
+                    t.service.writeSuccessor(
+                        previous,
+                        contractData({ effectiveFrom: LATER }),
+                        LATER,
+                        { alsoOfOneEnded: true },
+                    ),
+                (error) => error.getResponse().code === 'SUBSCRIPTION_CONTRACT_ALREADY_CLOSED',
+            );
+        });
+    });
+
     test('with nothing in force, it asks for a running contract on the transaction it is written on', async () => {
         const transactions = new TransactionsHeldToTheirConnection();
         const t = contractsWith({

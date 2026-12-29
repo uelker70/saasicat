@@ -1109,6 +1109,7 @@ describe('what an activation records', () => {
             billingCycle: 'MONTHLY',
             termsVersion: '2026-11',
             cancellationNoticeDays: 14,
+            contractLeftEndsAt: null,
             codeRedeemedAt: '2026-11-16T00:00:00.001Z',
             codeRedeemedBeside: null,
         });

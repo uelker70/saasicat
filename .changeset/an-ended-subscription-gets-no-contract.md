@@ -1,7 +1,9 @@
 ---
 '@saasicat/core': minor
 '@saasicat/nest': minor
-'@saasicat/persistence-testing': patch
+'@saasicat/adapter-prisma': minor
+'@saasicat/adapter-drizzle': minor
+'@saasicat/persistence-testing': minor
 ---
 
 A subscription that has ended gets no first contract
@@ -42,6 +44,13 @@ contract" in `docs/guides/upgrade-to-1.0.md`.
   names no credit and no amount for the days since, but since when they are open
   (`stepStillDue`). `SC-PRIV-035` supersedes `SC-PRIV-034`, `SC-CANC-048`
   `SC-CANC-026` and `SC-ADM-080` `SC-ADM-079`.
+- Where the contract the tenant left ends before that, the one due takes its place
+  from the day of the activation all the same, and ends where the subscription
+  does, or on the same day where somebody ended that contract alone after the
+  activation.
+  **Breaking:** `SubscriptionContractRepository.supersede` is given
+  `readStatus: 'terminated'` for it, and a store of your own has to match it; the
+  persistence contract checks that.
 - A code sent with an activation whose store redeems it afterwards is in the
   contract also where another click or a run comes in between.
 - **Breaking:** `ContractFreezePort.writeContractDue` is required, and

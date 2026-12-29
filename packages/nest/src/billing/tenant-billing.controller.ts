@@ -1074,7 +1074,7 @@ export class TenantBillingController {
     private async recordTheContractDue(
         tenantId: string,
         dto: CompleteOnboardingSubscriptionDto,
-        { sub, at, wasTrial, planVersionId }: ActivationDecided,
+        { sub, at, wasTrial, planVersionId, contractLeftEndsAt }: ActivationDecided,
         { redeemed, atomic }: ActivationWrite,
         tx: TransactionContext,
     ): Promise<void> {
@@ -1087,6 +1087,7 @@ export class TenantBillingController {
                 planVersionId,
                 billingCycle: dto.billingCycle,
                 agreement: agreementNamed(this.settings, dto.billingCycle, at),
+                contractLeftEndsAt,
                 codeRedeemedAt: redeemed?.redeemedAt ?? null,
                 codeRedeemedBeside:
                     this.promoCodes && dto.promoCode && !atomic

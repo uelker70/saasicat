@@ -1,16 +1,22 @@
 // The contract an activation still owes, written by whoever comes first while
 // another comes for it at the same moment (`SC-CHG-057`): two runs of the
-// account, a run beside a booking or a cancellation. One contract is written,
-// from the day of the activation; where that comes before the activation has booked
-// its add-ons, the activation's own takes its place from the same day. That the second waits for the first, that the
-// activation and its record of the contract stand or fall together, and that a
-// store hands the record back as it was written, only a database shows, so these
-// run over both shipped adapters against PostgreSQL in theirs, on the tenant of
-// `a-trial-in-the-database.js`.
+// account, a run beside a booking, a cancellation or an end at once. One
+// contract is written, from the day of the activation; where that comes before
+// the activation has booked its add-ons, the activation's own takes its place
+// from the same day, and where the contract before it ended with the
+// subscription in the meantime, it takes that one's place all the same. That
+// the second waits for the first, that the activation and its record of the
+// contract stand or fall together, and that a store hands the record back as it
+// was written, only a database shows, so these run over both shipped adapters
+// against PostgreSQL in theirs, on the tenant of `a-trial-in-the-database.js`.
 
 import assert from 'node:assert/strict';
 
-import { OnboardingAddOnsService, SubscriberChargeService } from '../../dist/billing/index.js';
+import {
+    CONTRACT_FREEZE_PORT_TOKEN,
+    OnboardingAddOnsService,
+    SubscriberChargeService,
+} from '../../dist/billing/index.js';
 import {
     TENANT,
     aTrialInTheDatabase,
@@ -27,7 +33,7 @@ import { ADD_ONS } from './covered-add-ons.js';
 import { valueOf } from './two-at-one-lock.js';
 
 const { calendar: CALENDAR } = ADD_ONS;
-const { standard: STANDARD } = PLANS;
+const { business: BUSINESS, standard: STANDARD } = PLANS;
 const ACTIVATED_ON = '2026-11-16';
 const PAID_UNTIL = '2026-12-16';
 const THREE_DAYS_LATER = '2026-11-19';
@@ -166,6 +172,73 @@ export async function assertACancellationEndsTheContractOfARun(t, installation) 
         [ACTIVATED_ON, day(subscription.canceledEffectiveAt), 'active', [STANDARD.id]],
     ]);
     await assertAccountHolds(world, [THE_MONTH]);
+}
+
+const CHANGED_ON = '2026-11-17';
+
+/**
+ * That tenant, charged on STANDARD since the 16th and on BUSINESS since the
+ * 17th, whose contract the database refused, and `endsItsContract`: the
+ * subscription is over at once on the 19th, and the contract they left is what
+ * there is to end with it.
+ */
+async function endedOnAPlanWithoutItsContract(t, installation) {
+    const world = await aTenantToActivate(t, installation);
+    await world.activates();
+    await world.charge();
+    world.at(CHANGED_ON);
+    const activates = () => world.activates({ plan: BUSINESS.key });
+    await withEveryRowRefused(world, 'subscription_contracts', activates);
+    world.at(THREE_DAYS_LATER);
+    const endedAt = utc(THREE_DAYS_LATER);
+    await world.pool.query(
+        `UPDATE "subscriptions" SET "status" = 'CANCELED', "canceledAt" = $2,
+         "canceledEffectiveAt" = $2 WHERE "tenantId" = $1`,
+        [TENANT, endedAt.toISOString()],
+    );
+    const freeze = world.provided(CONTRACT_FREEZE_PORT_TOKEN);
+    return { ...world, endsItsContract: () => freeze.endOnCancellation(TENANT, endedAt) };
+}
+
+/** One contract after the other: STANDARD for a day, and BUSINESS until the end. */
+async function assertOneFollowsTheOther(world) {
+    assert.deepEqual(await billedBy(world), [
+        [ACTIVATED_ON, CHANGED_ON, 'superseded', [STANDARD.id]],
+        [CHANGED_ON, THREE_DAYS_LATER, 'terminated', [BUSINESS.id]],
+    ]);
+    // BUSINESS opens a month of its own: 89 less the 29 of 30 days left of the
+    // 49 paid. Nothing is credited for the end, which the application wrote into
+    // the row itself.
+    await assertAccountHolds(world, [THE_MONTH, ['plan', 41.63, CHANGED_ON, '2026-12-17']]);
+}
+
+/** The contract the tenant left ended with the subscription: the one due takes its place from its own day. */
+export async function assertItTakesThePlaceOfOneEndedSince(t, installation) {
+    const world = await endedOnAPlanWithoutItsContract(t, installation);
+    await world.endsItsContract();
+    assert.deepEqual(await billedBy(world), [
+        [ACTIVATED_ON, THREE_DAYS_LATER, 'terminated', [STANDARD.id]],
+    ]);
+
+    await world.charge();
+
+    await assertOneFollowsTheOther(world);
+}
+
+/** That contract ended while a run comes for the one due: the run finds it ended, and takes its place. */
+export async function assertARunFollowsTheEndOfTheOneBefore(t, installation) {
+    const world = await endedOnAPlanWithoutItsContract(t, installation);
+
+    const { earlier, later } = await secondWaitsForFirst(
+        world,
+        'subscription_contracts',
+        world.endsItsContract,
+        world.charge,
+    );
+
+    await valueOf(earlier);
+    await valueOf(later);
+    await assertOneFollowsTheOther(world);
 }
 
 /**

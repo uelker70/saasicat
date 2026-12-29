@@ -224,6 +224,12 @@ export interface ActivationContractDueNotice {
     readonly termsVersion: string | null;
     readonly cancellationNoticeDays: number;
     /**
+     * The end the contract the tenant left had as they activated the plan, ISO
+     * 8601; null where it had none, or none ran. An end it has later and did not
+     * have then was written since.
+     */
+    readonly contractLeftEndsAt: string | null;
+    /**
      * When the promo code written with the activation was redeemed, ISO 8601:
      * a moment after the activation, by the store's clock. Null where none was.
      */

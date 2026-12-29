@@ -195,6 +195,13 @@ export interface SuccessorOptions {
      * left out, a first contract is written where none runs from `at` on.
      */
     onlyAsSuccessor?: boolean;
+    /**
+     * Write also in place of a contract that ran past `at` and was ended since
+     * (`wasEndedPast`), where none runs from `at` on. Any other caller is refused:
+     * it read a contract that is not in force. For one written later than it was
+     * agreed, whose predecessor ended in the meantime.
+     */
+    alsoOfOneEnded?: boolean;
 }
 
 /**
@@ -678,7 +685,11 @@ export class SubscriptionContractService implements OnModuleInit {
                     `which belongs to tenant '${previous.tenantId}'.`,
             );
         }
-        if (previous) this.assertTerminable(previous, { effectiveUntil: at, status: 'superseded' });
+        if (previous) {
+            const mayHaveEnded = options.alsoOfOneEnded && previous.status === 'terminated';
+            if (!mayHaveEnded) assertOpen(previous);
+            assertEndsAfterItsStart(previous, at);
+        }
         const write = (on?: TransactionContext) => this.succeed(previous, next, at, options, on);
         if (tx !== undefined) return write(tx);
         return this.transactions ? this.transactions.run(write) : write();
@@ -797,12 +808,15 @@ export class SubscriptionContractService implements OnModuleInit {
                   decided: await this.decidedTaxFor(next, { subscriberId: kept.subscriberId }, tx),
               }
             : await this.partyAndTaxFor(next, tx);
+        const wasEnded = previous?.status === 'terminated';
+        if (wasEnded && (await this.runsFrom(next.tenantId, at, tx))) return null;
         if (previous) {
             const end: SupersedeSubscriptionContractData = {
                 tenantId: next.tenantId,
                 at,
                 readEffectiveUntil: previous.effectiveUntil,
             };
+            if (wasEnded) end.readStatus = 'terminated';
             // Replaced before it began, it binds nobody on any day: the
             // subscriber is sent the confirmation of `next` alone.
             if (at <= previous.effectiveFrom) end.confirmationDue = false;
@@ -1080,12 +1094,7 @@ export class SubscriptionContractService implements OnModuleInit {
         data: ContractTermination,
     ): void {
         assertOpen(existing);
-        if (data.effectiveUntil <= existing.effectiveFrom) {
-            throw new UnprocessableEntityException({
-                code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_TERMINATION_BEFORE_START,
-                message: 'effectiveUntil must be after the effectiveFrom of the contract.',
-            });
-        }
+        assertEndsAfterItsStart(existing, data.effectiveUntil);
     }
 
     private cloneCreateData(data: CreateSubscriptionContractData): CreateSubscriptionContractData {
@@ -1202,6 +1211,15 @@ function assertOpen(contract: SubscriptionContractRecord): void {
     if (contract.status === 'terminated' || contract.status === 'superseded') {
         throw contractAlreadyClosed(contract.id, contract.status);
     }
+}
+
+/** Refuses an end of `contract` at `endsAt` that leaves it no moment in force. */
+function assertEndsAfterItsStart(contract: SubscriptionContractRecord, endsAt: Date): void {
+    if (endsAt > contract.effectiveFrom) return;
+    throw new UnprocessableEntityException({
+        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_TERMINATION_BEFORE_START,
+        message: 'effectiveUntil must be after the effectiveFrom of the contract.',
+    });
 }
 
 /** Refuses to replace `contract` from its own start by one of another tenant or another start. */

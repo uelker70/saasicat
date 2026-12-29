@@ -29,8 +29,31 @@ export function contractsBefore(
             contract.status === 'superseded' && sameInstant(from, contract.effectiveUntil);
         return [wasSucceeded ? { ...contract, status: 'active', effectiveUntil } : contract];
     };
+    return readingEach(contracts, asBefore);
+}
+
+/**
+ * `contracts` as they were before `ended` was, for a contract written later than
+ * it was agreed that takes its place from a moment it ran at. Read as it stands,
+ * no contract would be in force then, and the new one be refused for an add-on
+ * the ended one names already, as if it were just booked beside the plan.
+ */
+export function contractsBeforeTheEnd(
+    contracts: ContractsAmong,
+    ended: SubscriptionContractRecord,
+): ContractsAmong {
+    return readingEach(contracts, (contract) => [
+        contract.id === ended.id ? { ...contract, status: 'active' } : contract,
+    ]);
+}
+
+/** `contracts`, each read as what `asRead` makes of it, and the one in force found among those. */
+function readingEach(
+    contracts: ContractsAmong,
+    asRead: (contract: SubscriptionContractRecord) => SubscriptionContractRecord[],
+): ContractsAmong {
     const list: ContractsAmong['list'] = async (filter, tx) =>
-        (await contracts.list(filter, tx)).flatMap(asBefore);
+        (await contracts.list(filter, tx)).flatMap(asRead);
     return {
         list,
         async findActiveByTenantId(tenantId: string, at = new Date(), tx?: TransactionContext) {

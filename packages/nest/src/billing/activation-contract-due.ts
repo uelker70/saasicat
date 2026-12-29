@@ -12,7 +12,6 @@
 // contracts, and the contract freeze writes.
 
 import {
-    ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
     assertBillingCycle,
     toContractAgreement,
     type ActivationContractDueNotice,
@@ -36,6 +35,8 @@ export interface ContractOfAnActivation {
     readonly planVersionId: string | null;
     readonly billingCycle: BillingCycle;
     readonly agreement: ContractAgreement;
+    /** The end the contract the tenant left had then; null where it had none, or none ran. */
+    readonly contractLeftEndsAt: Date | null;
     /** When the promo code written with it was redeemed; null where none was. */
     readonly codeRedeemedAt: Date | null;
     /** The code its store redeems beside it, once it stands; null where none is. */
@@ -48,7 +49,7 @@ export function activationContractDueNotice(
     activation: ContractOfAnActivation,
 ): NoticeToRecord {
     const { at, planKey, planVersionId, billingCycle, agreement } = activation;
-    const { codeRedeemedAt, codeRedeemedBeside } = activation;
+    const { contractLeftEndsAt, codeRedeemedAt, codeRedeemedBeside } = activation;
     const content: ActivationContractDueNotice = {
         kind: KIND,
         tenantId,
@@ -59,6 +60,7 @@ export function activationContractDueNotice(
         billingCycle,
         termsVersion: agreement.termsVersion,
         cancellationNoticeDays: agreement.cancellationNoticeDays,
+        contractLeftEndsAt: contractLeftEndsAt?.toISOString() ?? null,
         codeRedeemedAt: codeRedeemedAt?.toISOString() ?? null,
         codeRedeemedBeside,
     };
@@ -70,9 +72,9 @@ export function activationContractDueNotice(
  * `contracts`, every one of the tenant; null where none is recorded or it is
  * settled. Any contract that begins at the activation or after it settles it,
  * also one that has ended since, so that an activation is given one contract and
- * no second. One that began before and is still open does not: it is the one the
- * activation's own takes the place of. One closed past the activation does, since
- * nothing takes its place any more and the activation's would run beside it.
+ * no second. One that began before does not, whether it still runs or ended in
+ * the meantime: it names what the tenant left, and the activation's own takes
+ * its place from the activation on.
  */
 export function contractAnActivationOwes(
     told: readonly SubscriptionNoticeRecord[],
@@ -80,18 +82,7 @@ export function contractAnActivationOwes(
 ): ContractOfAnActivation | null {
     const [latest] = activationsRecorded(told).sort((a, b) => b.at.getTime() - a.at.getTime());
     if (!latest) return null;
-    const isSettled = contracts.some(
-        (contract) => contract.effectiveFrom >= latest.at || wasClosedAfter(contract, latest.at),
-    );
-    return isSettled ? null : latest;
-}
-
-function wasClosedAfter({ status, effectiveUntil }: SubscriptionContractRecord, at: Date): boolean {
-    return (
-        !ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES.includes(status) &&
-        effectiveUntil !== null &&
-        effectiveUntil > at
-    );
+    return contracts.some(({ effectiveFrom }) => effectiveFrom >= latest.at) ? null : latest;
 }
 
 /** How long an activation may take to redeem the code sent with it; none answers after that. */
@@ -153,8 +144,9 @@ function asRecorded({ id, content }: SubscriptionNoticeRecord): ContractOfAnActi
     const held = isRecord(content) ? content : {};
     const { planKey, planVersionId = null, billingCycle } = held;
     const { termsVersion = null, cancellationNoticeDays } = held;
-    const { codeRedeemedAt = null, codeRedeemedBeside = null } = held;
+    const { contractLeftEndsAt = null, codeRedeemedAt = null, codeRedeemedBeside = null } = held;
     const at = momentIn(held.activatedAt);
+    const leftEndsAt = contractLeftEndsAt === null ? null : momentIn(contractLeftEndsAt);
     const redeemedAt = codeRedeemedAt === null ? null : momentIn(codeRedeemedAt);
     if (
         !at ||
@@ -163,6 +155,7 @@ function asRecorded({ id, content }: SubscriptionNoticeRecord): ContractOfAnActi
         !isTextOrNull(termsVersion) ||
         !isTextOrNull(codeRedeemedBeside) ||
         typeof cancellationNoticeDays !== 'number' ||
+        (contractLeftEndsAt !== null && !leftEndsAt) ||
         (codeRedeemedAt !== null && !redeemedAt)
     ) {
         throw new Error(`${where} does not hold the contract an activation owes.`);
@@ -173,8 +166,16 @@ function asRecorded({ id, content }: SubscriptionNoticeRecord): ContractOfAnActi
         where,
     );
     if (!agreement) throw new Error(`${where} does not say what an activation agreed to.`);
-    const codes = { codeRedeemedAt: redeemedAt, codeRedeemedBeside };
-    return { at, planKey, planVersionId, billingCycle, agreement, ...codes };
+    return {
+        at,
+        planKey,
+        planVersionId,
+        billingCycle,
+        agreement,
+        contractLeftEndsAt: leftEndsAt,
+        codeRedeemedAt: redeemedAt,
+        codeRedeemedBeside,
+    };
 }
 
 function isTextOrNull(value: unknown): value is string | null {

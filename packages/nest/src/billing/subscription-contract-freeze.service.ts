@@ -35,7 +35,11 @@ import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { cancellationLandsAt, subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
 import { compareBookingIds } from './booking-id-order.js';
 import { BookingLock } from './booking-lock.js';
-import { contractsBefore, type ContractsAmong } from './contracts-composed-among.js';
+import {
+    contractsBefore,
+    contractsBeforeTheEnd,
+    type ContractsAmong,
+} from './contracts-composed-among.js';
 import {
     activationsRecorded,
     awaitsItsCode,
@@ -55,6 +59,7 @@ import {
     withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import type { SuccessorAgreement } from '../subscription-contract/contract-agreement.js';
+import { wasEndedPast } from '../subscription-contract/contract-runs-from.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import {
@@ -251,11 +256,11 @@ interface ChangeAsLeft
     /** Those of them the contract has a line for, with what holds each now. */
     readonly named: readonly CoveredAddOn[];
     /**
-     * Whether it is composed long after it was agreed (`writeContractDue`):
-     * then it names no add-on booked since it took effect, and is refused for
-     * none it names.
+     * The activation it is written for, where that is long after it was agreed
+     * (`writeContractDue`): then it names no add-on booked since it took effect,
+     * and is refused for none it names.
      */
-    readonly wasAgreedBefore?: boolean;
+    readonly owed?: ContractOfAnActivation;
 }
 
 /** The bookings of a subscription, ended ones included. */
@@ -667,13 +672,18 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             addOnMoved,
             terms,
             onlyAsSuccessor,
-            wasAgreedBefore = false,
+            owed,
         }: ChangeAsLeft,
     ): Promise<Omit<ContractOfAChange, 'redemption'>> {
         const { effectiveFrom } = intended;
-        const previous = await this.contracts.findActiveByTenantId(tenantId, effectiveFrom);
+        const { previous, among } = await this.contractLeftAt(tenantId, effectiveFrom, {
+            alsoEnded: owed !== undefined,
+        });
         if (!previous && onlyAsSuccessor) throw contractNoneToSucceed(tenantId, effectiveFrom);
-        const endsAt = await this.endToWriteOver(previous, tenantId, intended.endsAt);
+        const subscriptionEndsAt = await this.endToWriteOver(previous, tenantId, intended.endsAt);
+        const endsAt = owed
+            ? endInItsPlace(previous, owed, subscriptionEndsAt)
+            : subscriptionEndsAt;
         const asLeft = { ...intended, endsAt };
         const moments = { takesEffectAt, contractFrom: effectiveFrom };
         const holdMovedAlong =
@@ -691,7 +701,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             beside: async (bound, catalog) => {
                 const read = await this.bookingsOf(tenantId);
                 const agreed = (read?.bookings ?? []).filter(
-                    ({ startedAt }) => !wasAgreedBefore || startedAt <= takesEffectAt,
+                    ({ startedAt }) => !owed || startedAt <= takesEffectAt,
                 );
                 const booked = read && {
                     ...read,
@@ -705,11 +715,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                     covered: booked
                         ? await this.linesOfEnds(tenantId, booked, effectiveFrom, cycle, {
                               ahead: named,
+                              among,
                           })
                         : [],
                     // The add-ons of one agreed before ran beside it, and nobody
                     // is left to book them otherwise.
-                    refusesWhatIsCovered: !wasAgreedBefore,
+                    refusesWhatIsCovered: !owed,
                     bookings: booked?.bookings ?? [],
                 };
             },
@@ -717,8 +728,31 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             takesEffectAt,
             holdMovedAlong,
             recordsCode,
+            among,
         });
         return { previous, next };
+    }
+
+    /**
+     * The contract one from `at` takes the place of, and the tenant's contracts
+     * as that one is composed among them: the one in force at `at` or, where
+     * `alsoEnded`, one that ran then and is over by now, with that one still
+     * running.
+     */
+    private async contractLeftAt(
+        tenantId: string,
+        at: Date,
+        { alsoEnded }: { readonly alsoEnded: boolean },
+    ): Promise<{
+        readonly previous: SubscriptionContractRecord | null;
+        readonly among: ContractsAmong;
+    }> {
+        const inForce = await this.contracts.findActiveByTenantId(tenantId, at);
+        if (inForce || !alsoEnded) return { previous: inForce, among: this.contracts };
+        const ofTheTenant = await this.contracts.list({ tenantId });
+        const ended = ofTheTenant.find((contract) => wasEndedPast(contract, at));
+        if (!ended) return { previous: null, among: this.contracts };
+        return { previous: ended, among: contractsBeforeTheEnd(this.contracts, ended) };
     }
 
     /**
@@ -975,11 +1009,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     ): Promise<void> {
         const onlyAsSuccessor = terms?.onlyAsSuccessor === true;
         const options = withComposedLines({ agreement: agreementOfChange(terms), onlyAsSuccessor });
-        const compose = (until: Date | null, replacesWhole?: SubscriptionContractRecord) =>
+        const compose = (until: Date | null, among: ContractsAmong = this.contracts) =>
             this.composeAsBound(
                 tenantId,
                 { plan: newPlan, effectiveFrom, cycle: billingCycle, endsAt: until },
-                { terms, replacesWhole },
+                { terms, among },
             );
         for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
             // The contract of an activation that still owes one comes first:
@@ -1008,14 +1042,24 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                       : await this.writeUnderTheLock(
                             tenantId,
                             { effectiveFrom, endsAt },
-                            async (until) => ({ previous: null, next: await compose(until) }),
-                            options,
-                            async (tx) =>
-                                !(await this.isWrittenForAnActivationAt(
-                                    tenantId,
-                                    effectiveFrom,
-                                    tx,
-                                )),
+                            async (until) => {
+                                // One in force as the change took effect may have
+                                // ended with the subscription in between.
+                                const left = await this.contractLeftAt(tenantId, effectiveFrom, {
+                                    alsoEnded: true,
+                                });
+                                const next = await compose(until, left.among);
+                                return { previous: left.previous, next };
+                            },
+                            { ...options, alsoOfOneEnded: true },
+                            {
+                                isStillDue: async (tx) =>
+                                    !(await this.isWrittenForAnActivationAt(
+                                        tenantId,
+                                        effectiveFrom,
+                                        tx,
+                                    )),
+                            },
                         );
             if (written) {
                 // The next read uses the new contract snapshot.
@@ -1037,11 +1081,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         written: SubscriptionContractRecord,
         compose: (
             until: Date | null,
-            replacesWhole: SubscriptionContractRecord,
+            among: ContractsAmong,
         ) => Promise<CreateSubscriptionContractData>,
         options: SuccessorOptions,
     ): Promise<SubscriptionContractRecord | null> {
-        const next = await compose(written.effectiveUntil, written);
+        const among = contractsBefore(this.contracts, written);
+        const next = await compose(written.effectiveUntil, among);
         if (namesTheSame(written, next)) return written;
         return this.contracts.replaceFromItsStart(written, next, options);
     }
@@ -1059,16 +1104,22 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 tenantId,
                 { effectiveFrom: owed.at, endsAt: null },
                 (endsAt) => this.composeOfAnActivation(tenantId, owed, endsAt),
-                withComposedLines({ agreement: owed.agreement }),
-                // One written meanwhile that has ended since runs beside none, and
-                // the write itself would not find it.
-                async (tx) => (await this.owedByAnActivation(tenantId, tx)) !== null,
+                withComposedLines({ agreement: owed.agreement, alsoOfOneEnded: true }),
+                {
+                    owed,
+                    // One written meanwhile that has ended since runs beside none,
+                    // and the write itself would not find it.
+                    isStillDue: async (tx) =>
+                        (await this.owedByAnActivation(tenantId, tx)) !== null,
+                },
             );
             if (written) {
                 this.entitlements.invalidateTenant(tenantId);
                 return true;
             }
         }
+        // The last attempt may have lost to a writer that settled it.
+        if (!(await this.owedByAnActivation(tenantId))) return false;
         throw contractChanged(tenantId);
     }
 
@@ -1150,7 +1201,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             addOnMoved: null,
             terms: null,
             onlyAsSuccessor: false,
-            wasAgreedBefore: true,
+            owed: activation,
         });
     }
 
@@ -1163,9 +1214,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * this one would run for good.
      * An end written once this has the lock waits, and ends this contract
      * (`endOnCancellation`). `endsAt` stands where the subscription records no
-     * end, or none is found. It is composed for the subscription as the lock's
-     * own store reads it before the lock, so that the two readings differ only
-     * where the row moved.
+     * end, or none is found. The one an activation still `owed` may end earlier,
+     * as the one it replaces did (`endInItsPlace`). It is composed for the subscription
+     * as the lock's own store reads it before the lock, so that the two readings
+     * differ only where the row moved.
      *
      * `null`, nothing written, where the subscription ends elsewhere under the
      * lock than the contract was composed for, another contract runs by then than
@@ -1177,7 +1229,13 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         { effectiveFrom, endsAt }: Pick<IntendedContract, 'effectiveFrom' | 'endsAt'>,
         compose: (endsAt: Date | null) => Promise<Pick<ContractOfAChange, 'previous' | 'next'>>,
         options: SuccessorOptions,
-        isStillDue: (tx: TransactionContext) => Promise<boolean>,
+        {
+            owed,
+            isStillDue,
+        }: {
+            readonly owed?: ContractOfAnActivation;
+            readonly isStillDue: (tx: TransactionContext) => Promise<boolean>;
+        },
     ): Promise<SubscriptionContractRecord | null> {
         const endOf = (subscription: SubscriptionRecord | null): Date | null => {
             if (!subscription) return endsAt;
@@ -1190,7 +1248,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             endOf(await this.subscriptionRows.findByTenantId(tenantId)),
         );
         return this.lock.writeAsItStands(tenantId, async (subscription, tx) => {
-            const end = endOf(subscription);
+            const subscriptionEnd = endOf(subscription);
+            const end = owed ? endInItsPlace(previous, owed, subscriptionEnd) : subscriptionEnd;
             if (end?.getTime() !== next.effectiveUntil?.getTime()) return null;
             if (!(await isStillDue(tx))) return null;
             const written = await this.contracts.writeSuccessor(
@@ -1200,7 +1259,14 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 options,
                 tx,
             );
-            if (!written || !subscription || !end) return written;
+            if (!written || !end) return written;
+            if (end !== subscriptionEnd) {
+                // Its end is written already; what is left to say is that it is over.
+                if (previous?.status !== 'terminated') return written;
+                const ended = { tenantId, effectiveUntil: end, status: previous.status };
+                return this.contracts.terminateAsRead(written, ended, tx);
+            }
+            if (!subscription) return written;
             return this.endWith(written, tenantId, subscription, end, tx);
         });
     }
@@ -1248,21 +1314,18 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         );
     }
 
-    /** `composeOnPlanChange`, where it takes the place of `replacesWhole` from that one's first day. */
+    /** `composeOnPlanChange` among `among`: the tenant's contracts on record, or as they were before one of them. */
     private async composeAsBound(
         tenantId: string,
         { plan, ...intended }: IntendedContract & { readonly plan: string },
         {
             terms,
-            replacesWhole,
+            among = this.contracts,
         }: {
             readonly terms: ContractChangeTerms | undefined;
-            readonly replacesWhole?: SubscriptionContractRecord;
+            readonly among?: ContractsAmong;
         },
     ): Promise<CreateSubscriptionContractData> {
-        const among = replacesWhole
-            ? contractsBefore(this.contracts, replacesWhole)
-            : this.contracts;
         assertBillingCycle(intended.cycle, `The contract for tenant ${tenantId}`);
         // What the plan line records — id, price, features, quotas — is the
         // version the subscription is bound to, from one row. After an
@@ -1899,6 +1962,24 @@ function namesTheSame(
             )
             .sort();
     return isDeepStrictEqual(said(written), said(next));
+}
+
+/**
+ * Where the contract an activation still owes ends in the place of `previous`,
+ * for a subscription that ends at `subscriptionEnd`: with `previous`, where that
+ * one was given an end since the activation and the subscription runs on past
+ * it. Somebody ended the contract alone, and written in time, this one would have
+ * been the one they ended. An end `previous` had as the tenant activated the plan
+ * is not this one's: the activation left it behind.
+ */
+function endInItsPlace(
+    previous: SubscriptionContractRecord | null,
+    { contractLeftEndsAt }: ContractOfAnActivation,
+    subscriptionEnd: Date | null,
+): Date | null {
+    const endsAt = previous?.effectiveUntil;
+    if (!endsAt || endsAt.getTime() === contractLeftEndsAt?.getTime()) return subscriptionEnd;
+    return subscriptionEnd && subscriptionEnd <= endsAt ? subscriptionEnd : endsAt;
 }
 
 /**
