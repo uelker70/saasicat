@@ -6938,11 +6938,16 @@ _Tested by:_
           feature goes
         - says without an amount that an add-on ended on the date, where nothing was paid past it
         - costs the same where nobody can remove what keeps the move from being made
+    - a change of the tenant’s own is due before the move, and nobody makes it
+        - what
+        - one made on the date of the move leaves nothing behind: the add-on runs on beside it
     - the subscription ends while the move that was due has not been made
         - at once, ${what}
         - at once on ${when.slice(0, 10)}, with DMS paid for past the date: its credit is named with
           the rest
         - an add-on ended at once charges nothing that waits for the move, and names nothing
+        - ${what} at once, where the move tried first charged what came before its date: the page
+          asks again
         - and the tenant comes back ${what}
     - a move that is made after all
         - costs the replacement from the date, where the click before it was refused

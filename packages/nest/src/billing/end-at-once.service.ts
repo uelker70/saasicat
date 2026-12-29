@@ -15,6 +15,8 @@
 // was the old plan's. Everything here is decided by the server from what the
 // subscription was told, never by what the request claims.
 
+import { isDeepStrictEqual } from 'node:util';
+
 import {
     ConflictException,
     HttpException,
@@ -175,7 +177,10 @@ export class EndAtOnceService {
         // once the subscription ended at once, so a move that is due comes first.
         @Optional()
         @Inject(RetirementMoveService)
-        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        private readonly dueMoves: Pick<
+            RetirementMoveService,
+            'makeDueMoveOf' | 'hasDueMoveOn'
+        > | null = null,
         // Present where add-ons are sold and notices kept: makes what is due on them.
         @Optional()
         @Inject(BundleVersionSwitchRunService)
@@ -249,8 +254,9 @@ export class EndAtOnceService {
      * so a step that fails there is logged instead.
      *
      * Refused with nothing ended where a change of plan, the move of a
-     * retirement or a step of an add-on was due and is made first: the credit
-     * shown was reckoned before it.
+     * retirement or a step of an add-on was due and is made first, or where the
+     * move, tried in vain, charged what came before its date: the credit shown
+     * was reckoned before it.
      */
     async end(
         tenantId: string,
@@ -267,6 +273,8 @@ export class EndAtOnceService {
             now,
         );
         const { subscription } = situation!;
+        const isMoveDue = await this.dueMoves?.hasDueMoveOn(subscription, now);
+        const shown = isMoveDue ? await this.accountOf(tenantId, told, booking, now) : null;
         if (await this.madeWhatWasDue(tenantId, subscription, booking, now)) {
             throw changedMeanwhile();
         }
@@ -278,6 +286,9 @@ export class EndAtOnceService {
         }
         if (booking) await this.assertPartyWithout(tenantId, subscription, now);
         const account = await this.accountOf(tenantId, told, booking, now);
+        // A move tried in vain leaves the subscription as it is, but may have
+        // charged what came before its date.
+        if (shown && !isDeepStrictEqual(shown, account)) throw changedMeanwhile();
         const { content: notice, subject } = await this.recordEnd(
             told,
             subscription,

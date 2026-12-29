@@ -23,6 +23,7 @@ import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catal
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import type { SubscriptionBundleSnapshot } from '../entitlement/entitlement.types.js';
+import { momentBefore } from './a-change-a-run-makes.js';
 import { planNamed } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
@@ -295,7 +296,9 @@ export class AddOnsBesideAChangeService {
             target: { name: await planNamed(this.catalogs, pendingPlan), features },
             keepsVersion: false,
             at: due.at,
-            leftBehind: await this.announcedMoves?.leftBehindOn(due.tenantId, due.at),
+            // Not a move told for the day of the change itself: from there on the
+            // change says what holds.
+            leftBehind: await this.announcedMoves?.leftBehindOn(due.tenantId, momentBefore(due.at)),
             chargeNet: 0,
             zone: due.zone,
         });

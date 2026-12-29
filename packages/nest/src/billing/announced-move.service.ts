@@ -41,7 +41,7 @@ import type {
 import { standingNamesFrom } from './coverage-by-todays-names.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
-import { dueRetirementMovesOf, toldBundleRetirementNotices } from './retirement-notices.js';
+import { movesLeftBehindBy, toldBundleRetirementNotices } from './retirement-notices.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
@@ -105,25 +105,22 @@ export class AnnouncedMoveService {
     ) {}
 
     /**
-     * The move due on `tenantId` at `now` that a change taking the tenant off
-     * the version takes the place of; null where none is.
+     * The move not made whose date has come by `by` and that a change taking
+     * `tenantId` off the version leaves behind (`movesLeftBehindBy`); null where
+     * none is.
      */
-    async leftBehindOn(tenantId: string, now: Date): Promise<PlanMoveLeftBehind | null> {
+    async leftBehindOn(tenantId: string, by: Date): Promise<PlanMoveLeftBehind | null> {
         if (!this.notices) return null;
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub?.id) return null;
-        const [due] = dueRetirementMovesOf(
-            await this.notices.listForSubscription(sub.id),
-            sub,
-            now,
-        );
-        if (!due) return null;
-        const leftBehind = await this.asLeftBehind(due);
+        const [left] = movesLeftBehindBy(await this.notices.listForSubscription(sub.id), sub, by);
+        if (!left) return null;
+        const leftBehind = await this.asLeftBehind(left);
         const missed = {
-            planVersionId: due.retired.planVersionId,
+            planVersionId: left.retired.planVersionId,
             from: leftBehind.at,
-            retirementId: due.retirementId,
-            announced: { plan: due.replacement, addOns: new Map() },
+            retirementId: left.retirementId,
+            announced: { plan: left.replacement, addOns: new Map() },
         };
         return { ...leftBehind, missed };
     }

@@ -128,6 +128,15 @@ describe('a tenant takes another plan while the move that was due has not been m
             reads: [50, 49],
         },
         {
+            what: 'in the very moment of the date: what began before it is named and charged as well',
+            replacement: 'pv-standard-3',
+            from: MID_DECEMBER,
+            renewsFrom: JANUARY,
+            steps: [['2026-12-16T00:00', takes('BUSINESS')]],
+            costs: [49, 74.81, 99, 99],
+            reads: [25.81, 49],
+        },
+        {
             what: 'where the renewal job has opened nothing since',
             replacement: 'pv-standard-3',
             addOns: [DMS],
@@ -501,6 +510,122 @@ describe('a change of the tenant’s own is due behind a move nobody can make an
 });
 
 // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+describe('a change of the tenant’s own is due before the move, and nobody makes it', () => {
+    /** The host's query names no change that is due. */
+    const unnamed = { onSale: NEWER_AT_55, names: () => [] };
+    /** The host has no such query, and nothing makes a scheduled change. */
+    const withoutTheQuery = { onSale: NEWER_AT_55, scheduledChangesAreMade: false };
+    const neverMade = (tenant) => {
+        tenant.run = async () => {};
+    };
+
+    for (const { what, costs, ends = { 'bv-dms': '2026-12-01' }, reads, ...winter } of [
+        {
+            what: 'to BUSINESS by the month: the add-on ends on the date, and December costs 49 until then',
+            costs: [64, 84.48, 99, 99],
+            reads: [35.48, 49],
+        },
+        {
+            what: 'to BUSINESS by the year',
+            take: takes('BUSINESS', 'YEARLY'),
+            costs: [64, 1004.23, 0, 0],
+            reads: [955.23, 49],
+        },
+        {
+            what: 'to BUSINESS, where the renewals are late',
+            renewsFrom: JANUARY,
+            costs: [64, 84.48, 99, 99],
+            reads: [35.48, 49],
+        },
+        {
+            what: 'to BUSINESS, where the host names no change at all: December was charged on time',
+            tenant: withoutTheQuery,
+            told: [neverMade],
+            costs: [64, 84.48, 99, 99],
+            reads: [35.48, 0],
+        },
+        {
+            what: 'to BUSINESS, with an add-on the replacement leaves out: it is paid for until the change',
+            replacement: 'pv-standard-3',
+            costs: [64, 88.83, 99, 99],
+            ends: { 'bv-dms': '2026-12-10' },
+            reads: [24.83, 64],
+        },
+        {
+            what: 'to BUSINESS, with the date in the middle of a period',
+            from: MID_DECEMBER,
+            take: takes('BUSINESS'),
+            on: '2026-12-20T09:00',
+            costs: [64, 74.45, 99, 99],
+            ends: { 'bv-dms': '2026-12-16' },
+            reads: [10.45, 64],
+        },
+        {
+            what: 'by an activation of BUSINESS',
+            take: activates('BUSINESS'),
+            costs: [64, 113.23, 99, 99],
+        },
+        {
+            what: 'by an activation of the version on sale of the same plan',
+            take: activates('STANDARD'),
+            costs: [64, 69.23, 55, 55],
+        },
+        {
+            what: 'by the end of that add-on alone, which charges it no day past the date',
+            tenant: withoutTheQuery,
+            told: [neverMade],
+            take: endsAtOnce({ endsAddOn: true }),
+            costs: [64, 49, 49, 49],
+            ends: { 'bv-dms': '2026-12-10' },
+            reads: [0, 0],
+        },
+        {
+            what: 'by the end of that add-on alone, paid for past the date: credited from the date',
+            tenant: withoutTheQuery,
+            told: [neverMade],
+            from: MID_DECEMBER,
+            take: endsAtOnce({ endsAddOn: true }),
+            on: '2026-12-20T09:00',
+            costs: [64, 56.26, 49, 49],
+            ends: { 'bv-dms': '2026-12-20' },
+            reads: [-7.74, 0],
+        },
+    ]) {
+        test(what, async (t) => {
+            const {
+                take = takes('BUSINESS'),
+                on = '2026-12-10T09:00',
+                told = [],
+                ...rest
+            } = winter;
+            const tenant = await aWinter(t, {
+                replacement: 'pv-standard-5',
+                addOns: [DMS],
+                tenant: unnamed,
+                ...rest,
+                told: [schedulesFor(DECEMBER, 'ECO', 'pv-eco'), ...told],
+                steps: [[on, take]],
+            });
+
+            assert.deepEqual(byMonth(tenant), costs);
+            assert.deepEqual(endsOf(tenant), ends);
+            assertBookedAsShown(tenant, reads);
+        });
+    }
+
+    test('one made on the date of the move leaves nothing behind: the add-on runs on beside it', async (t) => {
+        const tenant = await aWinter(t, {
+            replacement: 'pv-standard-5',
+            addOns: [DMS],
+            told: [schedulesFor(DECEMBER, 'ECO', 'pv-eco')],
+        });
+
+        assert.deepEqual(byMonth(tenant), [64, 44, 44, 44]);
+        assert.deepEqual(endsOf(tenant), {});
+    });
+});
+
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
 describe('the subscription ends while the move that was due has not been made', () => {
     for (const [what, replacement, costs, reads] of [
         [
@@ -550,6 +675,24 @@ describe('the subscription ends while the move that was due has not been made', 
         assert.deepEqual(byMonth(tenant), [64, 0, 0, 0]);
         assertBookedAsShown(tenant, [0, 0]);
     });
+
+    for (const [what, endsAddOn, costs, now] of [
+        ['the subscription', false, [64, 39.22, 0, 0], -24.78],
+        ['an add-on alone', true, [64, 58.19, 0, 0], -5.81],
+    ]) {
+        test(`${what} at once, where the move tried first charged what came before its date: the page asks again`, async (t) => {
+            const tenant = await aWinter(t, {
+                replacement: 'pv-standard-3',
+                from: MID_DECEMBER,
+                addOns: [DMS],
+                renewsFrom: NO_WINTER_NIGHT,
+                steps: [['2026-12-20T09:00', endsAtOnce({ endsAddOn })]],
+            });
+
+            assert.deepEqual(byMonth(tenant), costs);
+            assertBookedAsShown(tenant, [now, 0], [0, 0]);
+        });
+    }
 
     for (const { what, back, costs, reads, ...winter } of [
         {
