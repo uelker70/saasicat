@@ -91,12 +91,14 @@ const PAGE_SIZE = 100;
 export interface InvoiceHold {
     code: string;
     params: Record<string, unknown>;
+    /** Set where nothing recorded later lifts the hold, so no later run can. */
+    final?: true;
 }
 
 /** What a run did. */
 export interface SubscriptionInvoiceRun {
     issued: number;
-    /** Groups held back by what is missing; each is tried again by the next run. */
+    /** Groups held back by what is missing; each is asked about again by the next run. */
     held: number;
     /** Groups that failed for another reason; each is tried again by the next run. */
     failed: number;
@@ -127,6 +129,8 @@ export class SubscriptionInvoiceService implements OnModuleInit {
     private readonly logger = new Logger(SubscriptionInvoiceService.name);
     /** The holds this process wrote to the audit log; see `AuditedOnce`. */
     private readonly auditedHolds = new AuditedOnce();
+    /** The final holds this process has logged. */
+    private readonly loggedHolds = new AuditedOnce();
 
     constructor(
         @Inject(SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN)
@@ -309,6 +313,7 @@ export class SubscriptionInvoiceService implements OnModuleInit {
             throw new Held({
                 code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED,
                 params: { contractId: contract.id },
+                final: true,
             });
         }
         const { parties, origin } = await held(() =>
@@ -400,12 +405,18 @@ export class SubscriptionInvoiceService implements OnModuleInit {
 
     private async held(group: InvoiceGroup, hold: InvoiceHold): Promise<void> {
         const [first] = group.charges;
-        this.logger.warn(
+        const said =
             `The invoice for contract ${group.contractId} booked at ` +
-                `${group.bookedAt.toISOString()} is held: ${hold.code} ` +
-                `${JSON.stringify(hold.params)}. The next run tries again.`,
-        );
+            `${group.bookedAt.toISOString()} is held: ${hold.code} ${JSON.stringify(hold.params)}.`;
         const key = `${group.contractId}|${group.bookedAt.toISOString()}|${hold.code}`;
+        if (hold.final) {
+            await this.loggedHolds.record(key, async () => {
+                this.logger.warn(`${said} Nothing recorded later changes that.`);
+                return true;
+            });
+        } else {
+            this.logger.warn(`${said} The next run tries again.`);
+        }
         await this.auditedHolds.record(key, async () => {
             try {
                 await this.audit?.log({
