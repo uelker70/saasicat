@@ -21,7 +21,7 @@ import {
 import { SubscriberService } from '../../dist/subscriber/index.js';
 import { SubscriptionContractService } from '../../dist/subscription-contract/index.js';
 
-import { anAccount, utc } from './charge-journal.js';
+import { anAccount, freezeBoundLater, utc } from './charge-journal.js';
 import {
     CATALOG,
     PLAN,
@@ -138,10 +138,7 @@ export async function aTenantWithAContractAhead(
             billingAnchorDay: 16,
             ...trial,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
         contractsAhead: {
             keepInStep: (...args) => aheadOfJournal.contractsAhead.keepInStep(...args),
         },

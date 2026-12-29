@@ -15,6 +15,7 @@ import {
     toCents,
 } from '@saasicat/core';
 import {
+    BookingLock,
     SubscriberAccountService,
     SubscriberChargeService,
     computeNextBundlePeriod,
@@ -288,13 +289,62 @@ export function aJournal(rows = []) {
     };
 }
 
+/** Each transaction by itself, for a test in which nothing else writes. */
+const ONE_AT_A_TIME = { run: (work) => work({}) };
+
+/** The freeze `freezeOf()` answers once a test has composed it, for an account the freeze itself is composed over. */
+export const freezeBoundLater = (freezeOf) =>
+    Object.fromEntries(
+        [
+            'assertPartyFor',
+            'composeForAChange',
+            'contractInForceSince',
+            'freezeOnPlanChange',
+            'hasContractInForce',
+            'underContractFrom',
+            'writeOfAChange',
+        ].map((name) => [name, (...given) => freezeOf()[name](...given)]),
+    );
+
+/**
+ * `freeze` as the journal writes a missing contract through: one that knows
+ * only how to write a contract at once is asked to where the contract composed
+ * is written, with what the journal handed over for it.
+ */
+function freezeOfTheJournal(freeze, versionBound) {
+    if (!freeze || 'composeForAChange' in freeze) return freeze;
+    return {
+        async composeForAChange(tenantId, change, intended) {
+            const { effectiveFrom } = intended;
+            const originalPlanVersionId = versionBound();
+            const next = { tenantId, effectiveFrom, originalPlanVersionId, lineItems: [] };
+            return { change, intended, next };
+        },
+        async writeOfAChange({ change, intended, next }, _tx, agreed) {
+            const { cycle, effectiveFrom, endsAt } = intended;
+            const { onlyAsSuccessor } = change;
+            await freeze.freezeOnPlanChange(
+                next.tenantId,
+                change.plan,
+                cycle,
+                effectiveFrom,
+                endsAt,
+                agreed ? { agreed, onlyAsSuccessor } : { onlyAsSuccessor },
+            );
+            return true;
+        },
+    };
+}
+
 /**
  * A monthly subscription and the account behind it. `subscription` is changed
  * in place by a test to roll its window forward, the way a renewal job would.
  * `contracts` and `ledger` are where the contracts and the journal are kept,
  * and `parties` who the contracts are concluded between, where another store of
  * the test reads them too; a run takes the account's turn on `transactions`,
- * and has `contractsAhead` write a contract its bookings moved away from.
+ * and has `contractsAhead` write a contract its bookings moved away from. A
+ * contract that is missing it writes through `freeze` under `lock`, or under one
+ * over these very rows.
  * `scheduledChangesAreMade: false` is an installation without the run that
  * makes scheduled changes, `versionsAreRetired: false` one without the run that
  * makes a retirement's moves, and `timeZone` the installation's zone.
@@ -313,6 +363,7 @@ export function anAccount({
     versionsAreRetired = true,
     announcedMoves = null,
     timeZone = 'UTC',
+    lock = null,
 } = {}) {
     const subscription = {
         id: 'sub-1',
@@ -357,6 +408,22 @@ export function anAccount({
             return records.length;
         },
     };
+    const lockOverTheRows = () =>
+        new BookingLock(
+            transactions ?? ONE_AT_A_TIME,
+            {
+                findByTenantId: () => subscriptions.findForTenant(),
+                findByTenantIdLocked: () => subscriptions.findForTenant(),
+            },
+            {
+                listActiveBySubscription: async (_id, at) =>
+                    bookings
+                        .filter(({ canceledEffectiveAt: endsAt }) => endsAt === null || endsAt > at)
+                        .map((booking) => ({ ...booking })),
+            },
+            { invalidateTenant() {} },
+            contracts,
+        );
     const serviceOver = (journal) =>
         new ChargesWrittenAtTheirRun(
             journal,
@@ -367,7 +434,7 @@ export function anAccount({
                 listBySubscription: async () => bookings.map((booking) => ({ ...booking })),
                 ...openingPeriodsOf((id) => bookings.find((one) => one.id === id)),
             },
-            freeze,
+            freezeOfTheJournal(freeze, () => subscription.planVersion.id),
             notices,
             { list: async () => withdrawals },
             null,
@@ -378,6 +445,7 @@ export function anAccount({
             { timeZone },
             versionsAreRetired ? {} : null,
             announcedMoves,
+            lock ?? lockOverTheRows(),
         );
     const contractData = ({
         effectiveFrom = utc('2026-01-01'),

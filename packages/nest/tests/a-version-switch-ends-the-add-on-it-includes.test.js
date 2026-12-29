@@ -28,7 +28,7 @@ import {
     computeNextPeriod,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
-import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
+import { anAccount, freezeBoundLater, invoiceAt, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
     addOnLine,
@@ -159,10 +159,7 @@ async function aTenant(
             currentPeriodEnd: periodEnd,
             ...subscription,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
     });
     const price = (row) => Number(cycle === 'yearly' ? row.yearlyNet : row.monthlyNet);
     if (charged) {

@@ -14,7 +14,7 @@ import {
     givenPlanCatalogSource,
 } from '../../dist/billing/index.js';
 import { auditLogFailing } from './audit-log.js';
-import { anAccount, line, utc } from './charge-journal.js';
+import { anAccount, freezeBoundLater, line, utc } from './charge-journal.js';
 import {
     ADD_ONS,
     addOnLine,
@@ -152,10 +152,7 @@ export async function aTenant(
             currentPeriodEnd: DECEMBER,
             ...subscription,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
     });
     if (charged) {
         await account.contract({

@@ -1,5 +1,5 @@
 import type { Logger } from '@nestjs/common';
-import type { BillingCycle, ContractAgreement, SubscriptionUsageRecord } from '@saasicat/core';
+import type { BillingCycle, SubscriptionUsageRecord } from '@saasicat/core';
 
 import { cancellationLandsAt, type CancellationDates } from '../entitlement/landed-cancellation.js';
 import { hasContractToSucceed } from './a-change-a-run-makes.js';
@@ -7,21 +7,11 @@ import {
     isNoneToSucceed,
     type IntendedContract,
 } from '../subscription-contract/subscription-contract.service.js';
-import type { ContractChangeTerms, ContractFreezePort } from './contract-freeze.tokens.js';
+import type { ContractFreezePort } from './contract-freeze.tokens.js';
 
 /** The contract a change freezes: the plan and rhythm it leaves, from when, and until when. */
 export interface FrozenTerms extends IntendedContract {
     plan: string;
-    /**
-     * What the subscriber agreed to when they scheduled the change, for one
-     * written when it takes effect (`AgreedChangeContractTerms`).
-     */
-    agreed?: ContractAgreement;
-    /**
-     * For a contract the platform writes in nobody's place, which succeeds the
-     * one in force or is not written (`SuccessorOnlyContractTerms`).
-     */
-    onlyAsSuccessor?: boolean;
 }
 
 /**
@@ -106,12 +96,13 @@ export async function wouldWriteAFirstContract(
  * running booking, or names another plan version than the one bound or another
  * rhythm (`SC-PRIC-145`), and it stops charging a booking when the booking
  * ends, whatever the contract says. A change of plan or version is written with its
- * contract (`writeWithItsContract`), and calls of the freeze that only log go
- * through here, so that is checked from the source. Without a freeze port
- * nothing is frozen and entitlements stay resolved from the version bound.
+ * contract (`writeWithItsContract`). Calls of the freeze that only log go
+ * through here, or are the journal's own (`writeWhatTheContractMisses`), so
+ * that is checked from the source. Without a freeze port nothing is frozen and
+ * entitlements stay resolved from the version bound.
  *
  * Not logged where no contract is due: the subscription is over as this one
- * would begin, or it could only succeed one and none is in force.
+ * would begin.
  */
 export async function freezeHealedByTheJournal(
     contractFreeze: ContractFreezePort | null,
@@ -128,7 +119,6 @@ export async function freezeHealedByTheJournal(
             terms.cycle,
             terms.effectiveFrom,
             terms.endsAt,
-            ...changeTermsOf(terms),
         );
     } catch (err) {
         if (!isNoneToSucceed(err)) {
@@ -163,15 +153,4 @@ export async function endContractAfter(
             `Ending the contract for ${cancellation} failed (tenant ${tenantId}): ${String(err)}`,
         );
     }
-}
-
-/** What `terms` hands the freeze beside the plan and the moment, where anything. */
-function changeTermsOf(terms: FrozenTerms): [ContractChangeTerms] | [] {
-    const onlyAsSuccessor = terms.onlyAsSuccessor === true;
-    if (terms.agreed) {
-        return [
-            onlyAsSuccessor ? { agreed: terms.agreed, onlyAsSuccessor } : { agreed: terms.agreed },
-        ];
-    }
-    return onlyAsSuccessor ? [{ onlyAsSuccessor }] : [];
 }

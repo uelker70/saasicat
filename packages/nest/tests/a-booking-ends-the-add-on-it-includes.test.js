@@ -25,7 +25,7 @@ import {
     SubscriptionBundlesService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
-import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
+import { anAccount, freezeBoundLater, invoiceAt, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
     addOn,
@@ -133,10 +133,7 @@ async function aTenant(
             currentPeriodEnd: DECEMBER,
             ...subscription,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
     });
     if (charged) {
         await account.contract({

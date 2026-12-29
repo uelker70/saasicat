@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 56      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 47      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 156     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 157     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 962 entries: 🟢 751 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 963 entries: 🟢 752 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 188 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -349,7 +349,7 @@ Of 962 entries: 🟢 751 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 962 requirements. Do not edit by hand:
+Generated from `requirements/` — 963 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -26073,6 +26073,15 @@ _Source:_ #339 (decided 2026-12-24)
 
 _Tested by:_
 
+- `packages/nest/tests/the-account-writes-only-what-is-missing-under-the-lock.test.js`
+    - a run beside a change of the plan writes no contract over the one of the change
+        - ${what}, ${run}
+        - it charges the period the change opened in that very run
+        - nor where the change took effect a moment after the run began: the next run charges it
+        - nor does a run that began before the change and reads the account after it
+        - nor where the change that was due is made before the lock is taken: the time before it is
+          over
+        - nor where a run made the change that was due meanwhile: the account is charged up to now
 - `packages/nest/tests/the-journal-waits-for-the-contract-of-the-version-bound.test.js`
     - a plan period under a contract naming another version than the one bound
         - is not charged
@@ -26156,6 +26165,76 @@ Where it stops:
   taken off by the month.
 
 _Source:_ #339 (decided 2026-12-25)
+
+### SC-PRIC-157 — The account writes a contract only for what is missing under the lock
+
+🟢 💰 A tenant takes a newer plan version while a run brings the account up to date. The run read the
+old version, and must not write a contract over the one the change has just written: a second
+confirmation would go out, and a price held until a date could be lost. So what the account finds
+missing is read again under the lock on the subscription and written there, or not at all, and the
+account is charged from what stands then.
+
+A run that finds the contract in force naming what runs takes no lock. One that finds something
+missing writes one contract for it, whichever other run, booking or change comes beside it: where
+the contract turns out to name it already, nothing is written, and where the subscription, its
+add-ons or its contracts moved before the lock was held, what is missing is read again. Where they
+move at each of `BOOKING_ATTEMPTS` looks, or the contract to be succeeded has ended by then, nothing
+is written, and the next run looks again. Neither is logged as an error.
+
+Where it stops: a `SubscriberChargeService` an application builds itself without the `BookingLock`
+writes no contract that is missing, and charges no plan period one is missing for (`SC-PRIC-145`).
+A contract in force that is written again after an add-on moved on its date, or for what a feature
+withdrawal reduces, is written as it was read, without that lock.
+
+_Source:_ #339 (decided 2026-12-29)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/an-account-beside-a-change.integration.test.js`
+    - the contract the account finds missing, against PostgreSQL
+        - two runs at once: the second waits, and one contract is written
+        - a run first: a change into the year waits, is refused once, and made again succeeds its
+          contract
+        - no run came: a change writes it first and is refused once, without waiting for itself
+        - ${way} while a run reads the account: the contract of the change stands alone
+        - ${way} while a run of a moment later reads it: likewise
+- `packages/adapter-prisma/tests/integration/an-account-beside-a-change.integration.test.js`
+    - the contract the account finds missing, against PostgreSQL
+        - two runs at once: the second waits, and one contract is written
+        - a run first: a change into the year waits, is refused once, and made again succeeds its
+          contract
+        - no run came: a change writes it first and is refused once, without waiting for itself
+        - ${way} while a run reads the account: the contract of the change stands alone
+        - ${way} while a run of a moment later reads it: likewise
+- `packages/nest/tests/the-account-writes-only-what-is-missing-under-the-lock.test.js`
+    - a run beside a change of the plan writes no contract over the one of the change
+        - ${what}, ${run}
+        - it charges the period the change opened in that very run
+        - nor where the change took effect a moment after the run began: the next run charges it
+        - nor does a run that began before the change and reads the account after it
+        - nor where the change that was due is made before the lock is taken: the time before it is
+          over
+        - nor where a run made the change that was due meanwhile: the account is charged up to now
+    - a contract that is missing is written once
+        - from before the date of a change its subscriber withdraws meanwhile, so no period is lost
+        - how
+        - with an add-on booked before the lock is taken, which it names too
+        - where the store fails nothing of it stands, and the next run writes it
+    - where nothing is written
+        - a contract that names what runs has no lock taken
+        - an account that moves before each of three locks waits for the next run, and nothing is an
+          error
+        - a subscription that ends before the lock is taken gets no contract
+        - nor does one whose contract ran out before the lock is taken: none is concluded for the
+          subscriber
+        - nor one bound to a version that cannot be read: its contract would name the one on sale
+    - a change of the plan whose tenant misses a contract
+        - is refused once, since the account wrote the contract first, and made when it is asked for
+          again
+
+<!-- END proof -->
 
 ### SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 

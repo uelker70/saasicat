@@ -10681,6 +10681,11 @@ stands there (`SC-SUB-063`): none where that is over as the contract would begin
 that ends where the subscription ends. And a tenant that comes back looks once more for a contract
 of its own as its return is written, so that two never run beside each other.
 
+The contract the account writes where the one in force misses what runs is written under that lock
+too, and only where it is still missing there (`SC-PRIC-157`). A tenant took a newer version of the
+plan while your job charged the account: the run logged an error, or wrote a second contract over
+the one of the change, without the price it held until a date, and a second confirmation went out.
+
 | before                                                                                                                   | after                                                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | `ContractFreezePort.freezeOnPlanChange` for a tenant with no contract in force, the subscription over by `effectiveFrom` | `409 SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`, nothing written; it was an open contract                              |
@@ -10688,6 +10693,8 @@ of its own as its return is written, so that two never run beside each other.
 | the same, called inside a write under `BookingLock`                                                                      | throws at once, as every call that takes that lock again does                                                      |
 | the last argument of `SubscriptionContractFreezeService`                                                                 | also reads `findByTenantId`, which `SubscriptionRepository` has                                                    |
 | the text of `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`                                                                      | also says that the subscription may have ended                                                                     |
+| the contract the account misses, asked of `ContractFreezePort`                                                           | `composeForAChange` and `writeOfAChange`, with `onlyAsSuccessor`; it was `freezeOnPlanChange`                      |
+| `new SubscriberChargeService(…)`                                                                                         | a last argument, the `BookingLock`, optional; without it a contract that is missing is not written                 |
 | a contract of the tenant written while its return is, after the return looked for one                                    | `409 SUBSCRIPTION_CONTRACT_CHANGED`, and nothing of the return is written; two contracts ran from its first day on |
 
 1. **Where a job or a seed of yours calls `freezeOnPlanChange`** for a tenant without a contract,
@@ -10697,11 +10704,17 @@ of its own as its return is written, so that two never run beside each other.
 2. **Where you construct `SubscriptionContractFreezeService` by hand**, a stand-in for the
    subscriptions answers `findByTenantId` as well, and the `BookingLock` you pass is used by
    `freezeOnPlanChange` too.
-3. **A contract left open by an earlier version** stays as it is: end it with
+3. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —,
+   answer `composeForAChange` with the contract and write it in `writeOfAChange` on the transaction
+   it is given. One that answers only `freezeOnPlanChange` leaves the periods uncharged that a
+   contract is missing for, and the log names the tenant.
+4. **Where you construct `SubscriberChargeService` by hand**, pass the `BookingLock` last, and call
+   `recordDueCharges` outside a transaction of yours that holds the row of the subscription.
+5. **A contract left open by an earlier version** stays as it is: end it with
    `SubscriptionContractService.terminate`, effective when the subscription ended.
 
 **There is no migration, and no codemod step.** **Requirement identifiers** you wrote down:
-`SC-SUB-063` is new, and `SC-CANC-047` supersedes `SC-CANC-041`.
+`SC-SUB-063` and `SC-PRIC-157` are new, and `SC-CANC-047` supersedes `SC-CANC-041`.
 
 ## What the codemod leaves to you
 

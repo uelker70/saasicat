@@ -1532,8 +1532,9 @@ comes first, your update waits for it, and the second call charges nothing from 
 `recordDueCharges` is safe to call as often as you like, from as many places at once as you like: a
 charge is written once for its contract line, period and origin. It writes in a transaction of its
 own, in which it takes turns with the [cancellation of an invoice](#cancelling-an-invoice) over the
-subscriber's row (`SC-PRIC-136`), so call it outside a transaction of yours that has written or
-locked that row: the two would wait for each other for good. A period your job skipped is
+subscriber's row (`SC-PRIC-136`), and a contract that is missing in one that holds the
+subscription's row (`SC-PRIC-157`), so call it outside a transaction of yours that has written or
+locked either: the two would wait for each other for good. A period your job skipped is
 charged on the next call, one cycle at a time from where the account left off, at the price of the
 contract in force when it started. Nothing is charged during a trial, without a contract, before a
 period starts, or from the date a cancellation takes effect. A promo code's or a promotion's
@@ -1713,7 +1714,10 @@ Where the contract in force names another plan version than the one the subscrip
 another rhythm than the one it is billed in — such an activation, or a flow of your own that writes
 either without freezing its contract — the journal charges no plan period. It writes the contract
 for what the subscription is on itself the next time it brings the account up to date, and charges
-from then on (`SC-PRIC-145`). A flow of yours that binds a version or changes the rhythm freezes its
+from then on (`SC-PRIC-145`). It writes that contract, and the one that names a running add-on none
+names yet, under the lock on the subscription, and only where it is still missing there: a change of
+plan made while your job runs keeps the contract it wrote, and the account is charged by that one
+(`SC-PRIC-157`). A flow of yours that binds a version or changes the rhythm freezes its
 contract through `ContractFreezePort.freezeOnPlanChange` as it does so;
 otherwise its plan periods wait until the journal has written one. Every method of the port that
 takes a rhythm takes it as `BILLING_CYCLES` from `@saasicat/core` spells it, `MONTHLY` or `YEARLY`:
@@ -2341,7 +2345,8 @@ which an add-on booking, the withdrawal of a cancellation, the add-ons chosen at
 change of plan or plan version the tenant asks for, its switch of an add-on to another version, its
 end at once of an add-on or of the subscription while a feature is withdrawn, its cancellation of
 the subscription, the activation at onboarding, and the runs that make a scheduled change or switch,
-or a retirement's move, on its date are written under too, each with the ends it makes of add-ons
+or a retirement's move, on its date, or write the contract the account misses, are written under
+too, each with the ends it makes of add-ons
 held whole: one that holds the lock is committed, with those ends, before the conclusion reads, and
 one that asks for it waits for the conclusion's commit, reads what it wrote, and is decided again —
 refused where the plan concluded holds the add-on, or written and the new contract re-frozen with

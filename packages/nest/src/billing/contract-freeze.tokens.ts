@@ -203,8 +203,9 @@ export interface ContractFreezePort {
         endsAt: Date | null,
         /**
          * What the contract records beside the change: what the subscriber
-         * agreed to when they scheduled it, or that it is written in nobody's
-         * place, as the charge journal writes one. Left out, they agree now.
+         * agreed to when they scheduled it, or that it only takes the place of
+         * a contract in force, as a change nobody confirms does. Left out, they
+         * agree now.
          */
         terms?: ContractChangeTerms,
     ): Promise<void>;

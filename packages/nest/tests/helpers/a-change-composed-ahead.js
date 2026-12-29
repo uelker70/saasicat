@@ -23,7 +23,7 @@ import {
 import { EntitlementService } from '../../dist/entitlement/index.js';
 import { SubscriptionContractService } from '../../dist/subscription-contract/index.js';
 import { reductionsOver } from './a-contract-written-again.js';
-import { anAccount, line, utc } from './charge-journal.js';
+import { anAccount, freezeBoundLater, line, utc } from './charge-journal.js';
 import {
     ADD_ONS,
     addOn,
@@ -291,12 +291,10 @@ export async function aTenantAboutToChange(
             ...columnsOfPeriodOpened(window.start, window.end, 'UTC'),
             ...subscription,
         },
-        freeze: heals
-            ? {
-                  freezeOnPlanChange: (...given) => healing.freeze.freezeOnPlanChange(...given),
-                  hasContractInForce: (...given) => healing.freeze.hasContractInForce(...given),
-              }
-            : null,
+        freeze: heals ? freezeBoundLater(() => healing.freeze) : null,
+        lock: {
+            decideUntilItHolds: (...given) => healing.lock.decideUntilItHolds(...given),
+        },
         reductions: heals
             ? { recordReductions: (...given) => healing.reductions.recordReductions(...given) }
             : null,
@@ -392,6 +390,13 @@ export async function aTenantAboutToChange(
     const ledger = keepsAnAccount ? account.ledger : null;
     const promo = { redeemed };
     const reductions = await reductionsOver(account, ledger);
+    const lock = new BookingLock(
+        transactions,
+        subscriptionRows,
+        bookings,
+        entitlements,
+        account.contracts,
+    );
     const freeze = new SubscriptionContractFreezeService(
         catalogs,
         entitlements,
@@ -408,7 +413,7 @@ export async function aTenantAboutToChange(
         plans,
         notices,
         readsBookings ? bookings : null,
-        new BookingLock(transactions, subscriptionRows, bookings, entitlements, account.contracts),
+        lock,
         bundles,
         {
             ...subscriptionRows,
@@ -418,7 +423,7 @@ export async function aTenantAboutToChange(
             },
         },
     );
-    Object.assign(healing, { freeze, reductions });
+    Object.assign(healing, { freeze, lock, reductions });
 
     const tenant = {
         account,

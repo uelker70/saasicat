@@ -27,7 +27,7 @@ import {
     RetirementMoveService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
-import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
+import { anAccount, freezeBoundLater, invoiceAt, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
     LATER_VERSIONS,
@@ -167,10 +167,7 @@ async function aTenant(
             pendingChangeVersionId: null,
             ...subscription,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
     });
     const trial = account.subscription.status === 'TRIAL';
     const contracted = !trial && contractFrom !== null;
