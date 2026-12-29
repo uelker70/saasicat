@@ -1,6 +1,7 @@
 // What the tenant of `a-change-through-its-routes.js` reads before a click and
 // what the account takes at it, both in cents, at the same instant. Each click
-// that went through is kept on `tenant.clicks`.
+// that went through is kept on `tenant.clicks`, and what each page named, also
+// before a click that was asked again, on `tenant.pages`.
 
 import { ACTOR, theReturnOf } from './a-return-beside-a-due-change.js';
 import { endsAtOnceUnder } from './an-end-under-a-withdrawal.js';
@@ -15,20 +16,23 @@ const day = (moment) => new Date(moment).toISOString().slice(0, 10);
 const readThenDone = (looks, take) => async (tenant) => {
     const { rows } = tenant.account.ledger;
     const page = await looks(tenant);
-    const before = rows.length;
-    const answer = await take(tenant, page);
     const { openPeriods, blockers = [] } = page;
     const now =
         cents(page.dueNet ?? 0) +
         cents(page.earlierContractNet ?? 0) -
         cents(page.creditToAccountNet ?? page.creditNet ?? 0);
     const open = cents(openPeriods?.net ?? 0);
+    const reads = [now / 100, open / 100];
+    tenant.pages ??= [];
+    tenant.pages.push(reads);
+    const before = rows.length;
+    const answer = await take(tenant, page);
     tenant.clicks ??= [];
     tenant.clicks.push({
         blockers,
         shown: now + open,
         booked: rows.slice(before).reduce((sum, { amountNet }) => sum + cents(amountNet), 0),
-        reads: [now / 100, open / 100],
+        reads,
         since: openPeriods && [day(openPeriods.from), day(openPeriods.until)],
         addOns: openPeriods?.addOns ?? null,
     });

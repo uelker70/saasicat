@@ -48,7 +48,8 @@ export async function allRuns(tenant) {
  * from `from` on, and `move` says what becomes of it (`MOVES`). `told` are the
  * other steps scheduled in November, and `steps` what the tenant does:
  * `[moment, (tenant) => …]`, asked again a minute later where something moved.
- * `renewsFrom` is the night the renewal job works from.
+ * `renewsFrom` is the night the renewal job works from, and `runsFrom` the one
+ * the platform's runs do.
  */
 export async function aWinter(
     t,
@@ -62,6 +63,7 @@ export async function aWinter(
         told = [],
         steps = [],
         renewsFrom = DECEMBER,
+        runsFrom = DECEMBER,
     },
 ) {
     const tenant = await aTenantChangingItsPlan(t, { addOns, heals: true, ...options });
@@ -73,7 +75,7 @@ export async function aWinter(
     const moments = [
         ...steps.map(([moment, take]) => [moment, () => asksAgain(tenant, moment, take)]),
         ...NIGHTS.flatMap((night) => [
-            [`${night}T00:15`, () => allRuns(tenant)],
+            ...(utc(night) >= runsFrom ? [[`${night}T00:15`, () => allRuns(tenant)]] : []),
             ...(utc(night) >= renewsFrom
                 ? [[`${night}T03:00`, () => tenant.account.renew(new Date())]]
                 : []),

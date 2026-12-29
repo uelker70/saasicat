@@ -51,7 +51,7 @@ const WAREHOUSE_AT_8 = addOn('warehouse-8', 'Warehouse', WAREHOUSE.features, 8, 
     pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '4.00', yearlyNet: '40.00' }],
 });
 const MID_DECEMBER = utc('2026-12-16');
-/** The renewal job stands still through the winter. */
+/** A job that works from then on stands still through the winter. */
 const NO_WINTER_NIGHT = utc('2027-03-01');
 /** Its price was paid for all of December, 16 of whose 31 days follow the date. */
 const DMS_MOVED_IN = { replacement: 'pv-standard-5', from: MID_DECEMBER, addOns: [DMS] };
@@ -75,18 +75,23 @@ const booksWithoutAContract = (tenant, { id }) =>
     });
 const activates = (plan) => (tenant) => tenant.activates(plan);
 
-/** What each click read before it is what it booked, and `reads` where named: now, and for before. */
-function assertBookedAsShown({ clicks = [] }, reads) {
+/**
+ * What each click read before it is what it booked, and `reads` where named: now,
+ * and for before. `readsFirst` is what the page named before it asked again.
+ */
+function assertBookedAsShown({ clicks = [], pages = [] }, reads, readsFirst = reads) {
     assert.deepEqual(
         clicks.map(({ shown }) => shown),
         clicks.map(({ booked }) => booked),
     );
-    if (reads) assert.deepEqual(clicks.at(-1).reads, reads);
+    if (!reads) return;
+    assert.deepEqual(clicks.at(-1).reads, reads);
+    assert.deepEqual(pages[0], readsFirst);
 }
 
 // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
 describe('a tenant takes another plan while the move that was due has not been made', () => {
-    for (const { what, costs, reads, ends = {}, ...winter } of [
+    for (const { what, costs, reads, readsFirst, ends = {}, ...winter } of [
         {
             what: 'to BUSINESS by the month: December costs 49, not 52, and the change counts from 49',
             replacement: 'pv-standard-3',
@@ -316,23 +321,21 @@ describe('a tenant takes another plan while the move that was due has not been m
             ends: { 'bv-pack': '2026-12-20' },
             reads: [-3.87, 0],
         },
+        // The click tries the move once more, which charges what began before its
+        // date, and the page then asks again.
         ...[
-            ['to BUSINESS by the month', takes('BUSINESS'), [64, 74.45, 0, 0], [10.45, 64]],
-            [
-                'to BUSINESS by the year',
-                takes('BUSINESS', 'YEARLY'),
-                [64, 1027.29, 0, 0],
-                [963.29, 64],
-            ],
-            ['by the newer version', takesTheOffer, [64, 56.26, 0, 0], [-7.74, 64]],
-        ].map(([how, take, costs, reads]) => ({
+            ['to BUSINESS by the month', takes('BUSINESS'), [64, 74.45, 0, 0], 10.45],
+            ['to BUSINESS by the year', takes('BUSINESS', 'YEARLY'), [64, 1027.29, 0, 0], 963.29],
+            ['by the newer version', takesTheOffer, [64, 56.26, 0, 0], -7.74],
+        ].map(([how, take, costs, now]) => ({
             ...DMS_MOVED_IN,
             what: `${how}, where no renewal opened the period the date falls in: the add-on is named for it as well`,
             renewsFrom: NO_WINTER_NIGHT,
             steps: [['2026-12-20T09:00', take]],
             costs,
             ends: { 'bv-dms': '2026-12-16' },
-            reads,
+            readsFirst: [now, 64],
+            reads: [now, 0],
         })),
         ...[
             ['by the month', takes('BUSINESS'), [64, 56.26, 84.48, 99], [35.48, 41.26]],
@@ -354,7 +357,7 @@ describe('a tenant takes another plan while the move that was due has not been m
 
             assert.deepEqual(byMonth(tenant), costs);
             assert.deepEqual(endsOf(tenant), ends);
-            assertBookedAsShown(tenant, reads);
+            assertBookedAsShown(tenant, reads, readsFirst);
         });
     }
 
@@ -586,8 +589,9 @@ describe('the subscription ends while the move that was due has not been made', 
         },
         {
             ...DMS_MOVED_IN,
-            what: 'on ECO, where no renewal opened December or January: DMS is named up to the date',
+            what: 'on ECO, where neither a renewal nor a run came since November: DMS is named up to the date',
             renewsFrom: NO_WINTER_NIGHT,
+            runsFrom: NO_WINTER_NIGHT,
             back: ['ECO', 'MONTHLY'],
             costs: [64, 56.26, 49, 29],
             reads: [29, 105.26],
