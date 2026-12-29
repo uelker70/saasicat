@@ -190,7 +190,7 @@ describe('SubscriptionContractService', () => {
             });
         });
 
-        // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+        // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
         test('answers a contract replaced since it was read as changed, for the caller to read again, and leaves its end', async () => {
             const contract = await aContractOfTenantOne();
             const replacedAt = new Date(EFFECTIVE_FROM.getTime() + 24 * 60 * 60 * 1000);
@@ -230,7 +230,7 @@ describe('SubscriptionContractService', () => {
             );
         });
 
-        // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+        // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
         test('answers a contract another end closed since it was read as already closed, that end standing', async () => {
             const contract = await aContractOfTenantOne();
             const endedFirst = new Date(EFFECTIVE_FROM.getTime() + 24 * 60 * 60 * 1000);
@@ -315,7 +315,7 @@ describe('SubscriptionContractService', () => {
             );
         });
 
-        // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+        // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
         test('refuses a caller an end at the start, which names no moment the contract ran to', async () => {
             const contract = await aContractOfTenantOne();
 
@@ -337,7 +337,7 @@ describe('SubscriptionContractService', () => {
             assert.equal((await repo.findById(contract.id)).status, 'active');
         });
 
-        // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+        // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
         describe('as it begins, for a successor its subscription ended before', () => {
             test('ends it at its start, terminated: in force on no day', async () => {
                 const contract = await aContractOfTenantOne();

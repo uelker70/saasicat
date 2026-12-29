@@ -87,6 +87,22 @@ describe('a notice read back', () => {
         assert.equal(record.subject, subject);
     });
 
+    // @requirement SC-CHG-057 — An activation whose contract the store failed to write is charged from its first day
+    test('that the contract of an activation is due is read back as that kind, with what it holds', () => {
+        const activatedAt = '2026-11-16T00:00:00.000Z';
+        const content = { kind: 'activation-contract-due', activatedAt, planVersionId: null };
+        const record = toSubscriptionNoticeRecord({
+            ...ROW,
+            kind: 'activation-contract-due',
+            subject: activatedAt,
+            content,
+        });
+        assert.deepEqual(
+            [record.kind, record.subject, record.content],
+            ['activation-contract-due', activatedAt, content],
+        );
+    });
+
     test('of a kind the platform does not know is refused, naming the row', () => {
         assert.throws(
             () => toSubscriptionNoticeRecord({ ...ROW, kind: 'price-raised' }),

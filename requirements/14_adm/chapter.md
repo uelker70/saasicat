@@ -1316,7 +1316,7 @@ _Source:_ #339 (decided 2026-11-24 and 2026-11-25)
 
 🟢 🔒 A tenant whose deletion day has come and that only the platform holds — it is a pilot or
 suspended, or whether it is a pilot is not known (`SC-PRIV-030`), or a change of its plan is due and
-not made or its account cannot be read (`SC-PRIV-034`) — is deleted by the operator from its page or
+not made or its account cannot be read (`SC-PRIV-035`) — is deleted by the operator from its page or
 the command line, with the second factor, its name typed and the kind and text of a reason,
 confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`). That the deletion was due is a
 kind of reason of its own, taken from that day on and refused before it, where a deletion is for a
@@ -1493,13 +1493,14 @@ _Source:_ #339 (decided 2026-12-27)
 
 ### SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
 
-🟢 💰 The operator deletes a tenant without its account being charged first (`SC-PRIV-034`), and once
-its subscription is erased nothing can be charged from it any more. So the preview, on the tenant's
-page and at the command line, names what its account comes to at that moment and nobody has charged
-yet: one net sum for each currency, taken from the charges the next charging of that account would
-write. It says that the deletion loses that amount, and that it is only charged where the account is
-charged before the deletion. What is owed to the tenant is said as a credit. Where nothing is open,
-and where the installation keeps no accounts, nothing is said.
+🔵 _(Superseded on 2026-12-29 by `SC-ADM-080`.)_ 💰 The operator deletes a tenant without its account
+being charged first (`SC-PRIV-034`), and once its subscription is erased nothing can be charged from
+it any more. So the preview, on the tenant's page and at the command line, names what its account
+comes to at that moment and nobody has charged yet: one net sum for each currency, taken from the
+charges the next charging of that account would write. It says that the deletion loses that amount,
+and that it is only charged where the account is charged before the deletion. What is owed to the
+tenant is said as a credit. Where nothing is open, and where the installation keeps no accounts,
+nothing is said.
 
 Where the application's renewal is behind, that charging passes over the periods it has not opened,
 though the deletion loses them too. What they come to is named as a second amount, taken from the
@@ -1528,6 +1529,44 @@ then, the confirmation is refused with the preview as it stands.
 
 _Source:_ #339 (decided 2026-12-27 and 2026-12-28)
 
+### SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
+
+🟢 💰 The operator deletes a tenant without its account being charged first (`SC-PRIV-035`), and once
+its subscription is erased nothing can be charged from it any more. So the preview, on the tenant's
+page and at the command line, names what its account comes to at that moment and nobody has charged
+yet: one net sum for each currency, taken from the charges the next charging of that account would
+write. It says that the deletion loses that amount, and that it is only charged where the account is
+charged before the deletion. What is owed to the tenant is said as a credit. Where nothing is open,
+and where the installation keeps no accounts, nothing is said.
+
+Where the application's renewal is behind, that charging passes over the periods it has not opened,
+though the deletion loses them too. What they come to is named as a second amount, taken from the
+same charges once the renewal has caught up, with the words that a deletion by hand loses it and the
+automatic one charges it first (`SC-PRIV-035`).
+
+While a change of the plan is due and not made, nothing is charged from its date on: the amount is
+what is open for the time before it, and is named so. It holds the periods no renewal opened, since
+up to that date the charging does not wait for one. That more is lost is said beside it: by the
+hold, or, where it is not known whether the subscription is a pilot and so the hold is not named, in
+a sentence of its own. Where the account cannot be read, no amount is named; the hold says that
+nobody knows it.
+
+Where it stops: where a contract still misses something that the next charging writes first, that
+charging can come to more or less than the amounts named. It writes it only while the subscription
+runs or a change of its plan is due; after the end an add-on in no contract is lost without being
+named. The contract an activation still owes it writes after the end too (`SC-CHG-057`): what that
+time costs is not named either, and a deletion by hand loses it. In neither amount is a period no
+renewal opens any more, such as the time before an end that was made at once after the period on the
+row was over (`SC-PRIC-153`), since nothing would charge it without the deletion either, nor one
+from the date of a retirement's move that was not made, of the plan or an add-on, where the contract
+has run out since while the subscription ran on (`SC-PRIC-154`). Any other from that date is named,
+at the price the automatic deletion charges it (`SC-PRIC-156`).
+
+The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
+then, the confirmation is refused with the preview as it stands.
+
+_Source:_ #339 (decided 2026-12-27, 2026-12-28 and 2026-12-29)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
@@ -1535,6 +1574,9 @@ _Tested by:_
 - `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
     - looking at a deletion before it is begun
         - of a tenant of which nothing is open says nothing of it
+- `packages/nest/tests/an-end-leaves-the-contract-of-the-activation-to-be-written.test.js`
+    - the deletion of the tenant
+        - looking at what is not charged yet names none of those days and writes nothing
 - `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
     - a change of the tenant’s own is due before the move, and a run still makes it
         - the operator reads no credit from the date once the subscription is over, and none is
@@ -4057,7 +4099,7 @@ shown beside that change unless an attempt at the move failed: it is the change 
 
 A tenant that never had a contract was never charged, and where the platform writes the contracts, a
 scheduled change writes its first one. An application may leave that change lying until the tenant
-concludes a contract, and the deletion does not wait for it either (`SC-PRIV-034`). So where a run
+concludes a contract, and the deletion does not wait for it either (`SC-PRIV-035`). So where a run
 makes such changes and no attempt is on record, the page shows nothing of it. A failed attempt is
 shown, with the word that nothing was ever charged instead of that charging stopped.
 

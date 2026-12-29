@@ -255,7 +255,7 @@ describe('a contract row becomes a contract record', () => {
         );
     });
 
-    // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+    // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
     test('its days of notice read as they were recorded, none included', () => {
         for (const days of [0, 14, 365]) {
             assert.equal(
@@ -266,7 +266,7 @@ describe('a contract row becomes a contract record', () => {
         }
     });
 
-    // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+    // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
     for (const [what, days] of [
         ['fewer than none', -1],
         ['a part of a day', 14.5],
@@ -293,7 +293,7 @@ describe('a contract row becomes a contract record', () => {
         }
     });
 
-    // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+    // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
     test('when its terms were agreed reads as it was recorded, and a moment that is none stops the read', () => {
         assert.equal(
             toSubscriptionContractRecord(contractRow(), []).agreedAt.toISOString(),

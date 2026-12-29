@@ -391,7 +391,7 @@ describe('the reductions of a withdrawal', () => {
 });
 
 // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 describe('the successor the reductions are written into', () => {
     test('keeps the terms and the notice the subscriber agreed to, whatever the file names since', async () => {
         const settings = {

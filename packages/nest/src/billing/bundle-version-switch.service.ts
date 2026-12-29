@@ -62,6 +62,7 @@ import {
     type ContractOfAChange,
 } from './contract-freeze.tokens.js';
 import {
+    askedOfItsContract,
     composeTheContract,
     writeTheContract,
     writeWithItsContract,
@@ -211,8 +212,8 @@ export class BundleVersionSwitchService {
      */
     private async makeWhatWasDue(tenantId: string, shown: OfferShown, now: Date): Promise<void> {
         const { sub } = await this.read(tenantId, shown.subscriptionBundleId);
-        const { dueChanges, dueMoves, dueAddOnSteps } = this;
-        const makers = { dueChanges, dueMoves, dueAddOnSteps };
+        const { contractFreeze: dueContracts, dueChanges, dueMoves, dueAddOnSteps } = this;
+        const makers = { dueContracts, dueChanges, dueMoves, dueAddOnSteps };
         // One that could not be made keeps nobody from taking the version.
         if (await makesWhatWasDue(makers, tenantId, sub, now, { aheadOfItsChange: false })) {
             throw await this.refusedAfterTheRead(tenantId, shown, now);
@@ -257,9 +258,11 @@ export class BundleVersionSwitchService {
         if (offer.class === 'takes-something-away') {
             // The switch ends in a contract from its moment: its party is asked
             // now, while nothing is scheduled, rather than by the run at the date.
-            await this.contractFreeze?.assertPartyFor(
-                tenantId,
-                intendedContractOf(sub, new Date(offer.takesEffectAt)),
+            await askedOfItsContract(async () =>
+                this.contractFreeze?.assertPartyFor(
+                    tenantId,
+                    intendedContractOf(sub, new Date(offer.takesEffectAt)),
+                ),
             );
             return { sub, booking, offer, atTermEnd: true, ahead: null, contract: null };
         }
@@ -267,7 +270,9 @@ export class BundleVersionSwitchService {
         // A contract that has not begun is continued with the version moved
         // to, and asks for its party as it is read; there is none in force
         // beside it to succeed.
-        const ahead = (await this.contractsAhead?.ahead(tenantId, now)) ?? null;
+        const ahead = await askedOfItsContract(
+            async () => (await this.contractsAhead?.ahead(tenantId, now)) ?? null,
+        );
         if (ahead) return { ...decided, ahead, contract: null };
         const contract = await composeTheContract(
             this.contractFreeze,
@@ -279,6 +284,7 @@ export class BundleVersionSwitchService {
                 boundAt: now,
                 addOnsEnding: [],
                 addOnsEndAt: now,
+                addOnsLeftOut: [],
                 addOnMoved: {
                     subscriptionBundleId: booking.id,
                     to: offer.offered.bundleVersionId,

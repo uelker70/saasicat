@@ -29,6 +29,7 @@ import {
     entitlementServiceFor,
     usageRecord,
 } from './helpers/subscription-fixtures.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { noticeRecord } from './helpers/version-notices.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
@@ -131,6 +132,7 @@ async function ending({
     settings = null,
     ends = null,
     openPeriods = null,
+    stepDueSince = null,
 } = {}) {
     const subscription = usageRecord({
         id: 'sub-t1',
@@ -197,6 +199,11 @@ async function ending({
         async listBySubscription() {
             return bookings;
         },
+        async listActiveBySubscription(_subscriptionId, at) {
+            return bookings
+                .filter((one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > at)
+                .map((one) => ({ ...one }));
+        },
         async cancel(id, data) {
             calls.push(['cancelBooking', id, data]);
             Object.assign(
@@ -215,60 +222,96 @@ async function ending({
             Object.assign(row, { canceledAt: input.at, canceledEffectiveAt: input.at });
             return row;
         },
-        async restoreCancellation(id, input) {
-            calls.push(['putBookingBack', id, input]);
-            const row = bookings.find((one) => one.id === id);
-            if (
-                row?.canceledAt?.getTime() !== input.endedAt.getTime() ||
-                row.canceledEffectiveAt?.getTime() !== input.endedAt.getTime()
-            ) {
-                return null;
-            }
-            Object.assign(row, {
-                canceledAt: input.canceledAt,
-                canceledEffectiveAt: input.canceledEffectiveAt,
-            });
-            return row;
-        },
         ...bookingFields,
     };
+    const entitlements = {
+        contractFeaturesFor: async () => ({
+            planVersionId: 'pv-pro-1',
+            features: new Set(planGrants),
+        }),
+        withReplacements: (features) => new Set(features),
+        ...NAMES_AS_WRITTEN,
+        invalidateTenant: (tenantId) => calls.push(['invalidate', tenantId]),
+    };
+    const subscriptions = { findForTenant: async () => subscription };
     const service = new EndAtOnceService(
         { list: async () => withdrawals },
         notices,
-        { findForTenant: async () => subscription },
+        subscriptions,
         writes,
         givenPlanCatalogSource(CATALOG),
-        {
-            contractFeaturesFor: async () => ({
-                planVersionId: 'pv-pro-1',
-                features: new Set(planGrants),
-            }),
-            withReplacements: (features) => new Set(features),
-            ...NAMES_AS_WRITTEN,
-            invalidateTenant: (tenantId) => calls.push(['invalidate', tenantId]),
-        },
+        entitlements,
         { tell: async (content, subject) => calls.push(['tell', content.kind, subject]) },
         bookingStore,
         { findVersionById: async (id) => ({ features: versionGrants[id] ?? [] }) },
         freeze ?? {
+            writeContractDue: async () => false,
             endOnCancellation: async (tenantId, at) =>
                 calls.push(['endContract', at.toISOString()]),
             assertPartyFor: async (tenantId, intended) => calls.push(['assertParty', intended]),
-            freezeOnPlanChange: async (tenantId, plan, cycle, from) =>
-                calls.push(['refreeze', from.toISOString()]),
+            hasContractInForce: async () => false,
+            composeForAChange: async (tenantId, change, intended) => {
+                calls.push(['compose', change, intended]);
+                const { effectiveFrom } = intended;
+                return { previous: null, next: { effectiveFrom, lineItems: [] }, redemption: null };
+            },
+            writeOfAChange: async (contract, tx) => {
+                calls.push(['writeContract', contract.next.effectiveFrom, tx]);
+                return true;
+            },
             ...freezeFields,
         },
         {
             accountOfAnEndAtOnce: async (tenantId, addOn, at) => {
                 calls.push(['credit', at.toISOString()]);
-                return { creditNet: addOn ? 6.67 : 39.34, currency: 'EUR', openPeriods };
+                return {
+                    creditNet: addOn ? 6.67 : 39.34,
+                    currency: 'EUR',
+                    openPeriods,
+                    stepDueSince,
+                };
             },
             recordDueCharges: async (tenantId, at) => calls.push(['charge', at.toISOString()]),
         },
         settings,
         ends && endOfSubscriptionOver(ends, subscription, settings),
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        bookingLockOver({
+            subscriptionUsage: subscriptions,
+            bookings: bookingStore,
+            entitlements,
+            transactions: takingBack(subscription, bookings, notices),
+        }),
     );
-    return { service, subscription, bookings, notices, calls };
+    return { service, subscription, bookings, notices, writes, calls };
+}
+
+/** The transaction the lock hands out. */
+const THE_LOCKS_TX = { name: 'the transaction of the lock' };
+
+/** A runner that takes back what was written to `subscription`, `bookings` and `notices` where the work throws. */
+function takingBack(subscription, bookings, notices) {
+    return {
+        async run(work) {
+            const standing = { ...subscription };
+            const read = bookings.map((one) => ({ ...one }));
+            const recorded = new Map(notices.rows);
+            try {
+                return await work(THE_LOCKS_TX);
+            } catch (error) {
+                Object.assign(subscription, standing);
+                bookings.forEach((one, index) => Object.assign(one, read[index]));
+                notices.rows.clear();
+                for (const [key, row] of recorded) notices.rows.set(key, row);
+                throw error;
+            }
+        },
+    };
 }
 
 /** Where `ends` keeps the end of `subscription` and the days its tenant is told: thirty read-only days. */
@@ -423,7 +466,7 @@ describe('what the tenant sees of a withdrawal', () => {
 
 // @requirement SC-CANC-024 — While a feature it holds is withdrawn, a subscription may end at once
 describe('ending a subscription at once', () => {
-    test('ends it now, records it first, ends the contract and credits the unused rest', async () => {
+    test('ends it now with its record, then ends the contract and credits the unused rest', async () => {
         const { service, subscription, notices, calls } = await ending();
 
         const ended = await service.end('t1', 'fw-1', null, NOW, CONFIRMED);
@@ -436,6 +479,7 @@ describe('ending a subscription at once', () => {
             creditNet: 39.34,
             currency: 'EUR',
             openPeriods: null,
+            stepStillDue: null,
             deletion: null,
         });
         assert.equal(subscription.canceledEffectiveAt.toISOString(), NOW.toISOString());
@@ -446,8 +490,8 @@ describe('ending a subscription at once', () => {
         assert.deepEqual(kinds(calls), [
             'credit',
             'cancelSubscription',
-            'endContract',
             'invalidate',
+            'endContract',
             'charge',
             'tell',
         ]);
@@ -608,52 +652,57 @@ describe('ending a subscription at once', () => {
         );
     });
 
-    test('a second attempt after a failure ends at its own moment, not the failed one', async () => {
-        const { service, subscription, notices } = await ending({
-            writes: {
-                cancelSubscription: async () => {
-                    throw new Error('database gone');
-                },
-            },
-        });
-        await assert.rejects(service.end('t1', 'fw-1', null, NOW, CONFIRMED), /database gone/);
-        assert.equal(subscription.canceledEffectiveAt, null, 'nothing ended');
-        const retried = await ending({});
-        // The record the first attempt left behind.
-        retried.notices.rows.clear();
-        for (const [key, row] of notices.rows) retried.notices.rows.set(key, row);
-        const result = await retried.service.end('t1', 'fw-1', null, later(60_000), CONFIRMED);
-        assert.equal(result.endsAt, later(60_000).toISOString(), 'not backdated to the failure');
-        assert.equal(
-            retried.subscription.canceledEffectiveAt.toISOString(),
-            later(60_000).toISOString(),
-        );
-        assert.deepEqual(
-            [...retried.notices.rows.values()]
+    // @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    test('where the store fails, nothing of it stays, and a second attempt ends it at its own moment', async () => {
+        const { service, subscription, notices, writes, calls } = await ending();
+        const { cancelSubscription } = writes;
+        writes.cancelSubscription = async (...write) => {
+            await cancelSubscription(...write);
+            throw new Error('database gone');
+        };
+        const ends = () =>
+            [...notices.rows.values()]
                 .filter((row) => row.kind === 'ended-at-once')
-                .map((row) => row.content.endedAt)
-                .sort(),
-            [NOW.toISOString(), later(60_000).toISOString()],
-            'each attempt keeps its own record',
-        );
+                .map((row) => row.content.endedAt);
+
+        await assert.rejects(service.end('t1', 'fw-1', null, NOW, CONFIRMED), /database gone/);
+
+        assert.equal(subscription.canceledEffectiveAt, null, 'nothing ended');
+        assert.deepEqual(ends(), [], 'and no end is on record');
+        assert.deepEqual(kinds(calls), ['credit', 'cancelSubscription'], 'nor anything after it');
+
+        writes.cancelSubscription = cancelSubscription;
+        const ended = await service.end('t1', 'fw-1', null, later(60_000), CONFIRMED);
+
+        const again = later(60_000).toISOString();
+        assert.equal(ended.endsAt, again, 'not backdated to the failure');
+        assert.equal(subscription.canceledEffectiveAt.toISOString(), again);
+        assert.deepEqual(ends(), [again]);
     });
 
-    test('is refused where the cancellation moved meanwhile', async () => {
-        const declared = new Date('2027-01-01T00:00:00.000Z');
-        const { service } = await ending({
-            subscription: { canceledAt: new Date('2026-04-01'), canceledEffectiveAt: declared },
-            writes: {
-                endNow: async () => ({
-                    ended: false,
-                    canceledAt: new Date('2026-04-01'),
-                    canceledEffectiveAt: new Date('2027-02-01T00:00:00.000Z'),
-                    status: 'ACTIVE',
-                }),
+    // @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    test('is refused where the cancellation moved meanwhile, and no end is on record', async () => {
+        const { service, subscription, notices, writes } = await ending({
+            subscription: {
+                canceledAt: new Date('2026-04-01'),
+                canceledEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
             },
         });
+        const movedTo = new Date('2027-02-01T00:00:00.000Z');
+        const { endNow } = writes;
+        // Moved by a route of the application's that takes no lock.
+        writes.endNow = async (...write) => {
+            subscription.canceledEffectiveAt = movedTo;
+            return endNow(...write);
+        };
+
         assert.equal(
             (await refusalOf(service.end('t1', 'fw-1', null, NOW, CONFIRMED))).code,
             'CANCELLATION_TERMS_CHANGED',
+        );
+        assert.deepEqual(
+            [...notices.rows.values()].filter((row) => row.kind === 'ended-at-once'),
+            [],
         );
     });
 
@@ -690,6 +739,7 @@ describe('ending a subscription at once', () => {
             creditNet: 39.34,
             currency: 'EUR',
             openPeriods: null,
+            stepStillDue: null,
             deletion: null,
         });
         assert.deepEqual(kinds(calls), ['credit'], 'and changes nothing');
@@ -895,8 +945,8 @@ describe('the day its data is deleted on, where a subscription ends at once', ()
         assert.deepEqual(kinds(calls), [
             'credit',
             'cancelSubscription',
-            'endContract',
             'invalidate',
+            'endContract',
             'charge',
             'tell',
         ]);
@@ -1044,10 +1094,10 @@ describe('ending a booking at once', () => {
             { canceledAt: NOW, canceledEffectiveAt: NOW, whileOn: undefined },
         ]);
         assert.deepEqual(kinds(calls), [
-            'assertParty',
             'credit',
+            'compose',
             'cancelBooking',
-            'refreeze',
+            'writeContract',
             'invalidate',
             'charge',
             'tell',
@@ -1104,7 +1154,7 @@ describe('ending a booking at once', () => {
         const refusal = await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
 
         assert.deepEqual([refusal.status, refusal.code], [409, 'CANCELLATION_TERMS_CHANGED']);
-        assert.deepEqual(kinds(calls), ['assertParty', 'credit'], 'something followed the end');
+        assert.deepEqual(kinds(calls), ['credit', 'compose'], 'something followed the end');
     });
 
     test('is refused to look again where another request removed the booking first, and nothing follows', async () => {
@@ -1115,11 +1165,11 @@ describe('ending a booking at once', () => {
         const refusal = await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
 
         assert.deepEqual([refusal.status, refusal.code], [409, 'CANCELLATION_TERMS_CHANGED']);
-        assert.deepEqual(kinds(calls), ['assertParty', 'credit'], 'something followed the end');
+        assert.deepEqual(kinds(calls), ['credit', 'compose'], 'something followed the end');
     });
 });
 
-// @requirement SC-BUN-067 — An add-on ended at once and the contract without it are one
+// @requirement SC-BUN-117 — An add-on ended at once and the contract without it are one
 describe('an add-on ended at once, and the contract without it', () => {
     /** A refusal of the contract's own, as the freeze or its check raises it. */
     const refusedBecause = (code) => {
@@ -1179,7 +1229,7 @@ describe('an add-on ended at once, and the contract without it', () => {
         return (await service.computeLimits('t1')).features.has('EXPORT');
     }
 
-    test('asks its party first, for the contract the end writes: from now, until the subscription ends', async () => {
+    test('is composed before anything is written: from now, until the subscription ends, with no line for the add-on', async () => {
         const declared = new Date('2026-12-01T00:00:00.000Z');
         const { service, calls } = await ending({
             subscription: { canceledAt: new Date('2026-05-01'), canceledEffectiveAt: declared },
@@ -1187,50 +1237,115 @@ describe('an add-on ended at once, and the contract without it', () => {
 
         await service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED);
 
-        assert.deepEqual(calls[0], [
-            'assertParty',
-            { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: declared },
-        ]);
-        assert.ok(kinds(calls).indexOf('assertParty') < kinds(calls).indexOf('cancelBooking'));
+        const [, change, intended] = calls.find(([kind]) => kind === 'compose');
+        assert.deepEqual(intended, { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: declared });
+        assert.deepEqual(change, {
+            plan: 'PRO',
+            planVersionId: null,
+            boundAt: NOW,
+            addOnsEnding: [],
+            addOnsEndAt: NOW,
+            addOnsLeftOut: ['sb-t1'],
+            addOnMoved: null,
+            terms: null,
+            onlyAsSuccessor: false,
+        });
+        assert.ok(kinds(calls).indexOf('compose') < kinds(calls).indexOf('cancelBooking'));
     });
 
-    test('asks the subscriber alone in a trial, which commits to no period', async () => {
-        const { service, calls } = await ending({ subscription: { status: 'TRIAL' } });
+    test('is written on the transaction the end and its record are written on', async () => {
+        const { service, notices, calls } = await ending();
+        const endedIn = [];
+        const { cancel } = service.bookings;
+        service.bookings.cancel = (id, data, tx) => {
+            endedIn.push(tx);
+            return cancel(id, data);
+        };
 
         await service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED);
 
-        assert.deepEqual(calls[0], ['assertParty', null]);
+        assert.equal(notices.recordedIn.at(-1), THE_LOCKS_TX, 'the record');
+        assert.deepEqual(endedIn, [THE_LOCKS_TX], 'the end');
+        const [, , writtenIn] = calls.find(([kind]) => kind === 'writeContract');
+        assert.equal(writtenIn, THE_LOCKS_TX, 'the contract');
     });
 
-    test('whose party is refused before it is written refuses the end with that reason, and nothing is written', async () => {
-        const { service, bookings, notices, calls } = await ending({
-            contractFreeze: {
-                assertPartyFor: async () => refusedBecause('TAX_TREATMENT_NOT_SUPPORTED'),
-            },
-        });
+    test('is none in a trial that has none, where the subscriber alone is asked', async () => {
+        const { service, bookings, calls } = await ending({ subscription: { status: 'TRIAL' } });
 
+        await service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED);
+
+        assert.deepEqual(kinds(calls), [
+            'credit',
+            'assertParty',
+            'cancelBooking',
+            'invalidate',
+            'charge',
+            'tell',
+        ]);
+        assert.deepEqual(calls[1], ['assertParty', null]);
+        assert.equal(bookings[0].canceledEffectiveAt.toISOString(), NOW.toISOString());
+    });
+
+    test('is none where the installation keeps no contracts, and the add-on ends', async () => {
+        const { service, bookings, calls } = await ending();
+        service.contractFreeze = null;
+
+        await service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED);
+
+        assert.equal(bookings[0].canceledEffectiveAt.toISOString(), NOW.toISOString());
+        assert.deepEqual(kinds(calls), ['credit', 'cancelBooking', 'invalidate', 'charge', 'tell']);
+    });
+
+    for (const [asks, contractFreeze, subscription] of [
+        [
+            'the contract',
+            { composeForAChange: async () => refusedBecause('TAX_TREATMENT_NOT_SUPPORTED') },
+            {},
+        ],
+        [
+            'the subscriber of a trial',
+            { assertPartyFor: async () => refusedBecause('TAX_TREATMENT_NOT_SUPPORTED') },
+            { status: 'TRIAL' },
+        ],
+    ]) {
+        test(`where ${asks} is refused, the end and its preview are refused with that reason, and nothing is written`, async () => {
+            const { service, bookings, notices, calls } = await ending({
+                contractFreeze,
+                subscription,
+            });
+
+            const shown = await refusalOf(service.preview('t1', 'fw-1', 'sb-t1', NOW));
+            const refusal = await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
+
+            assert.equal(shown.code, 'TAX_TREATMENT_NOT_SUPPORTED');
+            assert.equal(refusal.code, 'TAX_TREATMENT_NOT_SUPPORTED');
+            assert.equal(bookings[0].canceledEffectiveAt, null, 'the booking runs on');
+            assert.deepEqual(recorded(notices), [], 'no end recorded');
+            assert.deepEqual(kinds(calls), ['credit', 'credit'], 'only read');
+        });
+    }
+
+    test('that cannot be composed refuses the end and its preview with a code of its own, and nothing is written', async () => {
+        const { service, bookings, notices, calls } = await ending({
+            contractFreeze: { composeForAChange: storeDown },
+        });
+        const logged = loggedBy(service);
+
+        const shown = await refusalOf(service.preview('t1', 'fw-1', 'sb-t1', NOW));
         const refusal = await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
 
-        assert.equal(refusal.code, 'TAX_TREATMENT_NOT_SUPPORTED');
-        assert.equal(bookings[0].canceledEffectiveAt, null, 'the booking runs on');
-        assert.deepEqual(recorded(notices), [], 'no end recorded');
-        assert.deepEqual(kinds(calls), [], 'nothing ended, credited or told');
+        for (const { status, code } of [shown, refusal]) {
+            assert.deepEqual([status, code], [503, 'FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN']);
+        }
+        assert.equal(bookings[0].canceledEffectiveAt, null);
+        assert.deepEqual(recorded(notices), []);
+        assert.deepEqual(kinds(calls), ['credit', 'credit'], 'only read');
+        assert.equal(logged.length, 2);
+        for (const line of logged) assert.match(line, /tenant t1.*database gone/s);
     });
 
-    test('whose party is refused refuses the preview the same', async () => {
-        const { service, calls } = await ending({
-            contractFreeze: {
-                assertPartyFor: async () => refusedBecause('SUBSCRIBER_REQUIRED'),
-            },
-        });
-
-        const refusal = await refusalOf(service.preview('t1', 'fw-1', 'sb-t1', NOW));
-
-        assert.equal(refusal.code, 'SUBSCRIBER_REQUIRED');
-        assert.deepEqual(kinds(calls), []);
-    });
-
-    test('of an add-on the source can no longer price is still ended, and the contract written after it names it no more', async () => {
+    test('of an add-on the source can no longer price is still ended, and the contract written with it names it no more', async () => {
         const bookings = [booking()];
         const written = [];
         const contractsWritten = {
@@ -1242,39 +1357,39 @@ describe('an add-on ended at once, and the contract without it', () => {
             async findActiveByTenantId() {
                 return null;
             },
+            list: async () => [],
         };
         const freeze = new SubscriptionContractFreezeService(
             givenPlanCatalogSource(CATALOG),
             {
                 ...NAMES_AS_WRITTEN,
                 invalidateTenant() {},
-                async computeContractLimits() {
-                    return {
-                        limits: { plan: 'PRO', quotas: {}, features: new Set() },
-                        leftOutBundleVersionIds: [],
-                    };
+                async computeLimitsAfter() {
+                    return { plan: 'PRO', quotas: {}, features: new Set() };
                 },
             },
             contractsWritten,
             {
                 findBoundPlanVersion: async () => boundPlanVersion(CATALOG.plans[0], 'pv-pro-1'),
-                // Prices every add-on running, and finds no price for this one's version any more.
                 loadBookedBundles: async () => {
-                    const running = bookings.filter((one) => one.canceledEffectiveAt === null);
-                    if (running.length > 0) {
-                        throw new Error(
-                            `No price for add-on version ${running[0].bundleVersionId}`,
-                        );
-                    }
-                    return { lineItems: [], bundleVersionIds: [] };
+                    throw new Error('The source was asked for an add-on it cannot price.');
                 },
             },
             discountsFromTheContract(contractsWritten),
             undefined,
+            { findForTenant: async () => usageRecord({ id: 'sub-t1' }) },
             null,
             null,
             null,
             null,
+            { listBySubscription: async () => bookings },
+            null,
+            {
+                findVersionById: async (id) => {
+                    throw new Error(`Version ${id} of the add-on cannot be read any more.`);
+                },
+            },
+            { findByTenantIdLocked: async () => ({ planVersionId: 'pv-pro-1' }) },
         );
         const { service } = await ending({ bookings, freeze });
 
@@ -1289,9 +1404,9 @@ describe('an add-on ended at once, and the contract without it', () => {
         );
     });
 
-    test('the store fails to write puts the booking back as it was read, and refuses the end with a code', async () => {
-        const { service, bookings, calls } = await ending({
-            contractFreeze: { freezeOnPlanChange: storeDown },
+    test('the store fails to write leaves the booking as it was read, refuses the end with a code, and tells and credits nobody', async () => {
+        const { service, bookings, notices, calls } = await ending({
+            contractFreeze: { writeOfAChange: storeDown },
         });
         const logged = loggedBy(service);
 
@@ -1301,39 +1416,25 @@ describe('an add-on ended at once, and the contract without it', () => {
             [refusal.status, refusal.code],
             [503, 'FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN'],
         );
-        assert.deepEqual(calls.at(-2), [
-            'putBookingBack',
-            'sb-t1',
-            { endedAt: NOW, canceledAt: null, canceledEffectiveAt: null },
-        ]);
-        assert.deepEqual(calls.at(-1), ['invalidate', 't1'], 'the entitlements read it again');
-        assert.equal(bookings[0].canceledAt, null);
-        assert.equal(bookings[0].canceledEffectiveAt, null, 'the booking runs on');
-        assert.ok(!kinds(calls).includes('charge'), 'nothing credited');
-        assert.ok(!kinds(calls).includes('tell'), 'nobody told of an end that did not happen');
+        assert.deepEqual(
+            [bookings[0].canceledAt, bookings[0].canceledEffectiveAt],
+            [null, null],
+            'the booking runs on',
+        );
+        assert.deepEqual(recorded(notices), [], 'and no end is on record');
+        assert.deepEqual(kinds(calls), ['credit', 'compose', 'cancelBooking']);
         assert.equal(logged.length, 1);
-        assert.match(logged[0], /sb-t1.*tenant t1.*put back.*database gone/s);
+        assert.match(logged[0], /end at once of an add-on of tenant t1.*database gone/s);
+        // The contract in force still names the add-on, and it runs.
+        assert.equal(await exportGrantedAfter(bookings), true);
     });
 
-    test('put back, it runs on, so the contract that still names it grants nothing it does not have', async () => {
-        const { service, bookings } = await ending({
-            contractFreeze: { freezeOnPlanChange: storeDown },
-        });
-        loggedBy(service);
-
-        await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
-
-        const runs = bookings[0].canceledEffectiveAt === null;
-        assert.equal(await exportGrantedAfter(bookings), runs);
-        assert.ok(runs, 'and it runs');
-    });
-
-    test('one cancelled for a later date is put back on that cancellation', async () => {
+    test('the store fails to write leaves a booking cancelled for a later date on that cancellation', async () => {
         const declaredAt = new Date('2026-06-10T00:00:00.000Z');
         const declared = new Date('2026-07-01T00:00:00.000Z');
         const { service, bookings } = await ending({
             bookings: [booking({ canceledAt: declaredAt, canceledEffectiveAt: declared })],
-            contractFreeze: { freezeOnPlanChange: storeDown },
+            contractFreeze: { writeOfAChange: storeDown },
         });
         loggedBy(service);
 
@@ -1346,46 +1447,28 @@ describe('an add-on ended at once, and the contract without it', () => {
         );
     });
 
-    test('refused after the end with a reason of its own is put back and refused with that reason', async () => {
-        const { service, bookings } = await ending({
-            contractFreeze: {
-                freezeOnPlanChange: async () => refusedBecause('SUBSCRIBER_REQUIRED'),
-            },
+    test('refused as it is written, for a reason of its own, refuses the end with that reason', async () => {
+        const { service, bookings, notices } = await ending({
+            contractFreeze: { writeOfAChange: async () => refusedBecause('SUBSCRIBER_REQUIRED') },
         });
-        loggedBy(service);
 
         const refusal = await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
 
         assert.equal(refusal.code, 'SUBSCRIBER_REQUIRED');
-        assert.equal(bookings[0].canceledEffectiveAt, null, 'put back');
+        assert.equal(bookings[0].canceledEffectiveAt, null);
+        assert.deepEqual(recorded(notices), []);
     });
 
-    describe('where the booking cannot be put back', () => {
-        /** Ends with a contract the store fails to write, over the booking store given. */
-        async function endStands(bookingStore) {
-            const { service, bookings, calls } = await ending({
-                bookingStore,
-                contractFreeze: { freezeOnPlanChange: storeDown },
-            });
-            const logged = loggedBy(service);
+    test('that finds what it was composed from moved asks the tenant to look again', async () => {
+        const { service, bookings, notices } = await ending({
+            contractFreeze: { writeOfAChange: async () => false },
+        });
 
-            const ended = await service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED);
+        const refusal = await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
 
-            assert.equal(ended.endsAt, NOW.toISOString());
-            assert.equal(bookings[0].canceledEffectiveAt.toISOString(), NOW.toISOString());
-            assert.deepEqual(kinds(calls).slice(-3), ['invalidate', 'charge', 'tell']);
-            assert.equal(logged.length, 1);
-            assert.match(logged[0], /sb-t1.*tenant t1.*without its contract.*database gone/s);
-        }
-
-        test('because it ends otherwise by now, the end stands, is credited and told, and the log names the booking', () =>
-            endStands({ restoreCancellation: async () => null }));
-
-        test('because the store fails again, the end stands, is credited and told, and the log names the booking', () =>
-            endStands({ restoreCancellation: storeDown }));
-
-        test('because the store cannot put a booking back, the end stands, is credited and told, and the log names the booking', () =>
-            endStands({ restoreCancellation: undefined }));
+        assert.deepEqual([refusal.status, refusal.code], [409, 'CANCELLATION_TERMS_CHANGED']);
+        assert.equal(bookings[0].canceledEffectiveAt, null);
+        assert.deepEqual(recorded(notices), []);
     });
 });
 

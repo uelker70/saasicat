@@ -23,6 +23,7 @@ import { initialPeriodWindow } from './billing-period.js';
 import { SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import type { ContractFreezePort } from './contract-freeze.tokens.js';
 import { agreementFromAnOffer } from '../subscription-contract/agreement-from-an-offer.js';
+import { contractInForceThen } from '../subscription-contract/contract-runs-from.js';
 import type { CompleteOnboardingSubscriptionDto } from './dto/onboarding-subscription.dto.js';
 import type { CoveredAddOn } from './end-covered-add-ons.js';
 import { makesWhatItStandsOn, type MakesWhatIsDue } from './make-what-was-due.js';
@@ -60,6 +61,8 @@ export interface ActivationDecided {
      * activation can be owed.
      */
     readonly followsAContract: boolean;
+    /** The end of the contract the tenant leaves; null where it has none, or none runs. */
+    readonly contractLeftEndsAt: Date | null;
 }
 
 /**
@@ -151,5 +154,6 @@ export async function decideActivation(
         planVersionId,
         addOnsEnding: preview.addOnsEnding,
         followsAContract: contracts.some((contract) => contract.effectiveFrom < at),
+        contractLeftEndsAt: contractInForceThen(contracts, at)?.effectiveUntil ?? null,
     };
 }

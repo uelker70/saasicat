@@ -25,7 +25,7 @@ import {
     SubscriptionBundlesService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
-import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
+import { anAccount, freezeBoundLater, invoiceAt, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
     addOn,
@@ -133,10 +133,7 @@ async function aTenant(
             currentPeriodEnd: DECEMBER,
             ...subscription,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
     });
     if (charged) {
         await account.contract({
@@ -521,7 +518,7 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
         });
     });
 
-    // @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    // @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
     // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
     test('the booking, the end of DMS and its record are written on the transaction that holds the lock, before it commits; the contract follows the commit', async (t) => {
         const { book, account, transactions } = await aTenant(t);

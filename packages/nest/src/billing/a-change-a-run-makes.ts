@@ -133,6 +133,24 @@ export function hasContractToSucceed(
 }
 
 /**
+ * Has the contract an activation still owes written before a run makes something
+ * of `tenantId` in place of a contract (`SC-CHG-057`): found missing, the step
+ * would be refused for having none to succeed, or conclude one itself from its
+ * own date on. Throws as a contract does that a run cannot conclude
+ * (`whyNotConcluded`), and the step then stays due.
+ */
+export async function writeTheContractDueFirst(
+    contractFreeze: Pick<ContractFreezePort, 'writeContractDue'> | null,
+    tenantId: string,
+): Promise<void> {
+    try {
+        await contractFreeze?.writeContractDue(tenantId);
+    } catch (error) {
+        throw error instanceof HttpException ? error : new ContractNotWritten(error);
+    }
+}
+
+/**
  * `sub` as something its tenant does leaves it, which ends it at `endsAt`, by
  * now: what is made before that succeeds the contract in force at that end. Not
  * where that contract was replaced since, as by the cancellation of an add-on
@@ -228,8 +246,8 @@ function refusalOf(error: unknown): ContractFailure {
 /**
  * Why the contract of a change a run makes was not concluded: with none in
  * force to succeed, the party it cannot name, its own refusal, or a store that
- * failed. In a trial, which ends in none, a store that failed while the party
- * was asked for fails the change.
+ * failed. So it is in a trial, which ends in none and asks for the party alone.
+ * Whatever failed beside the contract fails the change.
  */
 export function whyNotConcluded(error: unknown): NotConcluded {
     if (isNoneToSucceed(error)) return { reason: 'no-contract' };

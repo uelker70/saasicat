@@ -145,7 +145,7 @@ export interface SubscriptionContractRecord extends SubscriptionContractParties 
      * named for that rhythm when the subscriber concluded or changed the
      * contract — a successor the operator or the platform writes keeps those
      * of the contract it replaces — and never what the file names later
-     * (`SC-CANC-026`).
+     * (`SC-CANC-048`).
      */
     cancellationNoticeDays: number;
     /**
@@ -237,7 +237,7 @@ export interface NewSubscriptionContractData extends CreateSubscriptionContractD
  * days of notice `config/saas.yaml` named when they did, and when that was. A
  * change they schedule records it, and the contract written when the change
  * takes effect records the later of it and the agreement of the contract in
- * force (`SC-CFG-038`, `SC-CANC-026`): a subscriber who agreed to newer terms
+ * force (`SC-CFG-038`, `SC-CANC-048`): a subscriber who agreed to newer terms
  * in between has agreed to them for the whole contract.
  */
 export interface ContractAgreement {
@@ -289,6 +289,14 @@ export interface SupersedeSubscriptionContractData {
      * a cancellation capped it, or ended it — is not superseded.
      */
     readEffectiveUntil: Date | null;
+    /**
+     * `terminated` where the contract was over as the caller read it: one a
+     * tenant left, ended before the contract that takes its place could be
+     * written, as an activation's own may be (`SC-CHG-057`). It is superseded
+     * where it still has that status and that end. Left out for one that is `active` or
+     * `scheduled`.
+     */
+    readStatus?: Extract<SubscriptionContractStatus, 'terminated'>;
     /**
      * `false` where the contract is replaced before it begins: in force on no
      * day (`neverInForce`), it is due no confirmation any more, and the

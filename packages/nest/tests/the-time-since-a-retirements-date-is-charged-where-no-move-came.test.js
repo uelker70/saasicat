@@ -28,6 +28,7 @@ import {
     switchesTheAddOn,
 } from './helpers/a-winter-without-the-move.js';
 import { WAREHOUSE } from './helpers/a-change-composed-ahead.js';
+import { END_AT_ONCE } from './helpers/a-change-through-its-routes.js';
 import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
 import { anOfferBesideADueChange } from './helpers/an-offer-beside-a-due-change.js';
 import { discountLine, utc } from './helpers/charge-journal.js';
@@ -1007,8 +1008,8 @@ describe('a change of the tenant’s own is due before the move, and a run still
         });
     /** The store fails at every attempt to make the change before `heals`. */
     const failsUntil = (heals) => (tenant) =>
-        tenant.beforeTheLock(() => {
-            if (new Date() < at(heals)) throw new Error('the store is down');
+        tenant.beforeTheLock((_attempt, who) => {
+            if (who !== END_AT_ONCE && new Date() < at(heals)) throw new Error('the store is down');
         });
     /** What the tenant paid in all for the booking of `version`. */
     const paidFor = ({ account }, { id }) => {
@@ -1063,7 +1064,7 @@ describe('a change of the tenant’s own is due before the move, and a run still
         }
     }
 
-    // @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+    // @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
     test('the operator reads no credit from the date once the subscription is over, and none is booked', async (t) => {
         const isOver = ({ account }) =>
             void Object.assign(account.subscription, {
@@ -1197,7 +1198,7 @@ test('no run makes moves of retirements, and the tenant books an add-on that inc
     assertBookedAsShown(tenant, [1.94, 0]);
 });
 
-// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
 describe('the tenant is deleted while the move that was due has not been made', () => {
     const cents = (rows) =>
         rows.reduce((sum, { amountNet }) => sum + Math.round(Number(amountNet) * 100), 0);
@@ -1254,6 +1255,35 @@ describe('a move that is made after all', () => {
         assert.deepEqual(byMonth(tenant), [64, 67, 67, 67]);
         assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-3');
     });
+
+    for (const [ends, says, since] of [
+        ['an add-on', 'since when the move is due', '2026-12-01'],
+        ['the subscription', 'nothing of a move, since none comes any more', null],
+    ]) {
+        test(`${ends} ended at once in between: the question says ${says}`, async (t) => {
+            const shown = [];
+            await aWinter(t, {
+                replacement: 'pv-standard-3',
+                addOns: [DMS],
+                steps: [
+                    [
+                        '2026-12-10T09:00',
+                        async (one) => {
+                            const endsAddOn = since !== null;
+                            const question = endsAtOnceUnder(one, {
+                                featureKey: endsAddOn ? 'DMS' : 'EXPORT',
+                                endsAddOn,
+                                from: utc('2026-12-05'),
+                            });
+                            shown.push((await question.showsIt()).stepStillDue);
+                        },
+                    ],
+                ],
+            });
+
+            assert.equal(shown[0]?.sinceDays.from ?? null, since);
+        });
+    }
 
     test('costs the replacement from the date, where an add-on was ended at once in between', async (t) => {
         const tenant = await aWinter(t, {

@@ -28,7 +28,7 @@ import {
     computeNextPeriod,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
-import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
+import { anAccount, freezeBoundLater, invoiceAt, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
     addOnLine,
@@ -159,10 +159,7 @@ async function aTenant(
             currentPeriodEnd: periodEnd,
             ...subscription,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
     });
     const price = (row) => Number(cycle === 'yearly' ? row.yearlyNet : row.monthlyNet);
     if (charged) {
@@ -766,7 +763,7 @@ describe('a switch whose add-ons cannot end, or whose contract cannot be written
     });
 });
 
-// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 // A switch is decided before the lock on the subscription and written under
 // it, while the subscription and the add-ons running are as it read them.
 describe('a switch and what the tenant writes meanwhile in another tab', () => {

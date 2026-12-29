@@ -127,7 +127,7 @@ export function anInstallationInMemory(subscription = A_RUNNING_SUBSCRIPTION) {
                     }
                     return { ...cancellation(), alreadyCanceled: !claimed };
                 }, tx),
-            endNow: (tenantId, input) =>
+            endNow: (tenantId, input, tx) =>
                 statement(() => {
                     const ended =
                         row.canceledEffectiveAt?.getTime() ===
@@ -140,7 +140,7 @@ export function anInstallationInMemory(subscription = A_RUNNING_SUBSCRIPTION) {
                         });
                     }
                     return { ...cancellation(), ended };
-                }),
+                }, tx),
         },
         updates: (columns) =>
             statement(() => {
@@ -185,32 +185,37 @@ export function freezeOver({ ports }, contracts = ports.contracts) {
     );
 }
 
+/** The parties of a contract with the tenant's subscriber, as `subscribers` keeps it. */
+export async function partiesOf(subscribers) {
+    const { id, customerNumber, legalName } = await subscribers.findByTenantId(TENANT);
+    return {
+        subscriberId: id,
+        subscriber: {
+            customerNumber,
+            legalName,
+            vatId: null,
+            taxNumber: null,
+            addressLine1: null,
+            addressLine2: null,
+            postalCode: null,
+            city: null,
+            country: null,
+        },
+        issuer: { ...ISSUER_PARTY },
+    };
+}
+
 /**
  * The contract in force since `from`, open-ended, concluded with the tenant's
  * subscriber at fourteen days of notice — or as `overrides` says.
  */
 export async function aContractInForce({ ports, subscribers }, from, overrides = {}) {
-    const subscriber = await subscribers.findByTenantId(TENANT);
     return ports.contracts.create({
         tenantId: TENANT,
         status: 'active',
         effectiveFrom: from,
         effectiveUntil: null,
-        parties: {
-            subscriberId: subscriber.id,
-            subscriber: {
-                customerNumber: subscriber.customerNumber,
-                legalName: subscriber.legalName,
-                vatId: null,
-                taxNumber: null,
-                addressLine1: null,
-                addressLine2: null,
-                postalCode: null,
-                city: null,
-                country: null,
-            },
-            issuer: { ...ISSUER_PARTY },
-        },
+        parties: await partiesOf(subscribers),
         cancellationNoticeDays: 14,
         termsVersion: null,
         agreedAt: from,
@@ -240,17 +245,22 @@ export async function cancelled({ writes }, { declaredAt, landsAt }) {
 
 /**
  * The end at once at `endsAtOnce`, as it is made where a cancellation for
- * `landsAt` is declared: the subscription brought forward, then its contract
- * ended.
+ * `landsAt` is declared: the subscription brought forward under its lock, then
+ * its contract ended under the lock taken again.
  */
 async function endedAtOnce(
     installation,
     { endsAtOnce, landsAt },
     freeze = freezeOver(installation),
 ) {
-    const written = await installation.writes.endNow(TENANT, {
-        at: endsAtOnce,
-        expectedCanceledEffectiveAt: landsAt,
+    const { transactions, lockedSubscriptions } = installation.ports;
+    const written = await transactions.run(async (tx) => {
+        await lockedSubscriptions.findByTenantIdLocked(TENANT, tx);
+        return installation.writes.endNow(
+            TENANT,
+            { at: endsAtOnce, expectedCanceledEffectiveAt: landsAt },
+            tx,
+        );
     });
     assert.equal(written.ended, true, 'the end at once found the cancellation moved');
     await freeze.endOnCancellation(TENANT, endsAtOnce);

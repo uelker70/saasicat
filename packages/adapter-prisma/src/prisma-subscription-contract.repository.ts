@@ -392,7 +392,7 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
             where: {
                 id: contractId,
                 tenantId: data.tenantId,
-                status: { in: [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES] },
+                status: data.readStatus ?? { in: [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES] },
                 effectiveUntil: data.readEffectiveUntil,
             },
             data: {

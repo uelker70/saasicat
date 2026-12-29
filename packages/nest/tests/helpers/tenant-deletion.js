@@ -319,6 +319,7 @@ export const workedOut = (given = {}) => ({
  */
 export function accountsOwingNothing() {
     const readable = {
+        writeTheContractDue: async () => false,
         recordChargesBeforeErasing: async () => [],
         workOutDueCharges: async () => workedOut(),
     };

@@ -535,23 +535,6 @@ export interface SubscriptionBundleRepository {
         tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
     /**
-     * Writes back the cancellation the booking `subscriptionBundleId` had
-     * before it was ended at once at `input.endedAt` — none, or the one
-     * declared for a later date — provided both its cancellation fields are
-     * still `input.endedAt`, and answers it as it now stands; null where it
-     * ends otherwise meanwhile, or is gone. Nothing else of it changes.
-     *
-     * An add-on ended at once and the contract without it are one
-     * (`SC-BUN-067`): where that contract cannot be written, the booking goes
-     * back to running as it was. Optional, so a repository written before it
-     * keeps working; without it, an end whose contract cannot be written
-     * stands, and the log names the booking.
-     */
-    restoreCancellation?(
-        subscriptionBundleId: string,
-        input: RestoreCancellationInput,
-    ): Promise<SubscriptionBundleRecord | null>;
-    /**
      * Writes the first period of the booking `subscriptionBundleId`, one made
      * while its plan had none — in a trial — and answers it as it now stands.
      * Null, writing nothing, where it has either end of a period by now, its
@@ -634,16 +617,6 @@ export interface OpenFirstPeriodInput {
 export interface OpenNextPeriodInput extends OpenFirstPeriodInput {
     /** The end of the period the caller read the booking in: the write is conditional on it. */
     readonly expectedPeriodEnd: Date;
-}
-
-/** What putting back a booking ended at once is told to write. */
-export interface RestoreCancellationInput {
-    /** The moment it was ended at: the write is conditional on it. */
-    readonly endedAt: Date;
-    /** When the cancellation it had was declared, or null where it had none. */
-    readonly canceledAt: Date | null;
-    /** When that cancellation lands, or null where it had none. */
-    readonly canceledEffectiveAt: Date | null;
 }
 
 /** What ending at once something cancelled for a later date is told to write. */
@@ -837,9 +810,10 @@ export interface SubscriptionContractRepository {
     ): Promise<SubscriptionContractRecord>;
     /**
      * Ends a contract at `data.at` with the status `superseded`, where it is
-     * still as the caller read it: `active` or `scheduled`, and ending when it
-     * ended then. `null`, with nothing written, where it has moved since —
-     * another successor took its place, or a cancellation capped or ended it.
+     * still as the caller read it: `active` or `scheduled`, or of the status
+     * `data.readStatus` names, and ending when it ended then. `null`, with
+     * nothing written, where it has moved since: another successor took its
+     * place, or a cancellation capped or ended it.
      *
      * The condition belongs to the write rather than to a read before it. Two
      * callers superseding one contract at once — a plan change and an
@@ -2342,7 +2316,7 @@ export interface SubscriptionUsagePort {
      * reads it inside the RLS bypass to find the subscription of each booking
      * an add-on retirement reaches, and what keeps a tenant due for deletion:
      * a pilot (`SC-PRIV-030`), read from `isPilot`, and a change of plan that is
-     * due and not made (`SC-PRIV-034`), read from `status`, `billingCycle`, the
+     * due and not made (`SC-PRIV-035`), read from `status`, `billingCycle`, the
      * two cancellation dates and the pending plan, rhythm and moment. So each is
      * the whole record, as `findForTenant` reads it: a scheduled change left out
      * reads as none, and the tenant is deleted with what it owes uncharged.
@@ -2761,8 +2735,18 @@ export interface TenantSubscriptionWritePort {
      * `cancelSubscription` with `terminateNow`. Optional, so a port written
      * before it keeps working; without it, a subscription already cancelled
      * for a later date cannot be ended at once.
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `cancelSubscription`'s do: the caller holds the subscription's row locked
+     * there, and writes beside it the record the rest is credited from, so
+     * neither stands without the other. `ended: false` leaves the transaction
+     * usable.
      */
-    endNow?(tenantId: string, input: EndNowInput): Promise<EndSubscriptionNowResult>;
+    endNow?(
+        tenantId: string,
+        input: EndNowInput,
+        tx?: TransactionContext,
+    ): Promise<EndSubscriptionNowResult>;
 
     /**
      * Ends the trial of `tenantId` that ran out at `input.trialEndsAt`,

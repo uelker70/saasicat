@@ -25,10 +25,15 @@ import {
     RetirementSwitchService,
     SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
+    SubscriptionEndService,
     VersionOfferService,
     VersionRetirementService,
     VersionSwitchService,
 } from '../../dist/billing/index.js';
+import {
+    FakeSubscriptionEndRepository,
+    FakeTenantAccessHoldRepository,
+} from '../../dist/testing/index.js';
 import { aTenantAboutToChange } from './a-change-composed-ahead.js';
 import { auditLogFailing } from './audit-log.js';
 import {
@@ -42,7 +47,11 @@ import { movingBookings } from './moving-a-booking.js';
 import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
 import { scheduledChangeRun } from './scheduled-change-run.js';
 import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
-import { cancellationsOver, tenantBillingRoutes } from './tenant-billing-routes.js';
+import {
+    cancellationsOver,
+    onboardingAddOnsOver,
+    tenantBillingRoutes,
+} from './tenant-billing-routes.js';
 import { sendingPort } from './version-notices.js';
 
 const DAY = 86_400_000;
@@ -58,13 +67,17 @@ const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
  */
 export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
 
+/** Whoever ends the subscription or an add-on at once, as `beforeTheLock` is told of them. */
+export const END_AT_ONCE = 'end at once';
+
 /**
  * That tenant, and:
  *
  * - `beforeItComposes(work)`: `work()` runs once, when a change has read the
  *   add-ons it ends and is about to compose its contract.
- * - `beforeTheLock(work)`: `work(attempt)` runs each time a change is decided
- *   and about to take the lock, counted from 1.
+ * - `beforeTheLock(work)`: `work(attempt, who)` runs each time a change, or an end
+ *   at once, is decided and about to take the lock, counted from 1; `who` is
+ *   `END_AT_ONCE` for the second.
  * - `beforeAMoveLocks(work)`: the same for a retirement's move, counted on its own,
  *   and `beforeAnAddOnMoveLocks(work)` for the move or the end of an add-on whose
  *   version is retired, `beforeAnAddOnSwitchLocks(work)` for one whose tenant
@@ -77,7 +90,9 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * - `whileItWrites(work)`: `work(beside)` runs once, when the change has
  *   written the plan and holds the lock; `beside(write)` commits `write` on
  *   another connection.
- * - `failAt(place, error)`: the store throws `error` there, once.
+ * - `failAt(place, error)`: the store throws `error` there, once; beside
+ *   `PLACES`, at `end of the contract`, where the contract of a subscription
+ *   that ended is ended.
  * - `queryFailsOnce()`: the application's query for due changes throws, the next
  *   time it is asked.
  *
@@ -86,11 +101,18 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  *
  * `cancels(expectedEffectiveAt)` declares the cancellation of the subscription,
  * with the day its page showed where one is given, `endsAddOn(version)` that of
- * its booking, each through its route; `wouldCancelTo()` is the day the page shows. `endsAtOnce` ends the subscription, or a
- * booking, under a withdrawal it was told of.
+ * its booking, each through its route; `wouldCancelTo()` is the day the page
+ * shows. `endsAtOnce` ends the subscription, or a booking, under a withdrawal it
+ * was told of; `toldOfEnds` is what the subscriber was told of it.
+ * `bringsEndsForward: false` keeps the subscription and its bookings in stores
+ * that cannot bring a declared end forward.
+ *
+ * `recordsTheEnds(now)` is the run that records the subscriptions that ended,
+ * `endsOnRecord()` what it recorded and `heldTenants()` whom it holds to reading.
  *
  * `timeZone` is the zone the file names; left out, the routes read no file.
- * `agreedNotice` is the notice it names, which whoever changes the plan agrees to.
+ * `agreedNotice` is the notice it names, which whoever changes the plan agrees to,
+ * and `terms` the terms.
  * `noticeInTheFile` is the notice a cancellation is owed where no contract is in
  * force; none unless named.
  *
@@ -167,6 +189,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         const write = account.contracts[method].bind(account.contracts);
         account.contracts[method] = (...args) => {
             if (method === 'create' && held.size > 0) failsAt('contract');
+            if (method === 'terminate') failsAt('end of the contract');
             const onTheLock = held.size === 0 || args.some((one) => held.has(one));
             return onTheLock ? write(...args) : transactions.beside(() => write(...args));
         };
@@ -210,9 +233,9 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                         hooks.beforeABookingLocks = null;
                         await meanwhile?.();
                     }
-                    if (who === 'change') {
+                    if (who === 'change' || who === END_AT_ONCE) {
                         attempts += 1;
-                        await hooks.beforeTheLock?.(attempts);
+                        await hooks.beforeTheLock?.(attempts, who);
                     }
                     if (who === 'move') {
                         moveAttempts += 1;
@@ -263,14 +286,28 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             _tenantId,
             { canceledAt, effectiveAt: canceledEffectiveAt, minimumTermUntil, terminateNow },
         ) {
-            Object.assign(account.subscription, {
-                canceledAt,
-                canceledEffectiveAt,
-                ...(minimumTermUntil && { minimumTermUntil }),
-                ...(terminateNow && { status: 'CANCELED' }),
-            });
-            const { status } = account.subscription;
-            return { canceledAt, canceledEffectiveAt, status, alreadyCanceled: false };
+            const isFree = !cancellationOf(account).canceledEffectiveAt;
+            if (isFree) {
+                Object.assign(account.subscription, {
+                    canceledAt,
+                    canceledEffectiveAt,
+                    ...(minimumTermUntil && { minimumTermUntil }),
+                    ...(terminateNow && { status: 'CANCELED' }),
+                });
+            }
+            return { ...cancellationOf(account), alreadyCanceled: !isFree };
+        },
+        async endNow(_tenantId, { at, expectedCanceledEffectiveAt }) {
+            const { canceledEffectiveAt } = cancellationOf(account);
+            const ended = canceledEffectiveAt?.getTime() === expectedCanceledEffectiveAt.getTime();
+            if (ended) {
+                Object.assign(account.subscription, {
+                    canceledAt: at,
+                    canceledEffectiveAt: at,
+                    status: 'CANCELED',
+                });
+            }
+            return { ...cancellationOf(account), ended };
         },
     };
     const changePlanImmediate = writes.changePlanImmediate;
@@ -282,6 +319,23 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         await work?.(transactions.beside);
         return answer;
     };
+
+    const toldOfEnds = [];
+    /**
+     * `write` of an end at once, failing at `place` where told to; on another
+     * transaction than the lock's it outlives the lock's rollback. Once the
+     * booking has ended, what `whileItWrites` was handed runs.
+     */
+    const writtenByAnEndAtOnce =
+        (place, write) =>
+        async (...args) => {
+            failsAt(place);
+            const written = await onTheLockOrBeside(write, args);
+            const work = place === 'end' ? hooks.whileItWrites : null;
+            if (work) hooks.whileItWrites = null;
+            await work?.(transactions.beside);
+            return written;
+        };
 
     const { schedulePlanChange } = writes;
     writes.schedulePlanChange = async (...args) => {
@@ -493,6 +547,29 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         dueAddOnSteps,
     });
     const dueChanges = scheduledChangesAreMade ? run : null;
+    const settingsOfTheFile = options.timeZone && {
+        ...settings,
+        tenantBilling: { cancellationNoticeDays: options.agreedNotice ?? AGREED_NOTICE },
+        terms: options.terms,
+    };
+    const addOnService = new SubscriptionBundlesService(
+        {
+            ...bookings,
+            cancel: async (...args) => {
+                const meanwhile = hooks.beforeAnAddOnEnds;
+                hooks.beforeAnAddOnEnds = null;
+                await meanwhile?.();
+                return bookings.cancel(...args);
+            },
+        },
+        addOnsOnSale,
+        {},
+        null,
+        settingsOfTheFile ?? null,
+        null,
+        entitlements,
+        catalogEntries,
+    );
     const routePorts = {
         entitlements,
         planPreview,
@@ -514,24 +591,55 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         dueMoves,
         dueAddOnSteps,
         retirements: options.retirements,
-        settings: options.timeZone && {
-            ...settings,
-            tenantBilling: { cancellationNoticeDays: options.agreedNotice ?? AGREED_NOTICE },
-        },
+        notices,
+        promoCodes: options.promoCodes ?? null,
+        settings: settingsOfTheFile,
+        subscriptionBundles: addOnService,
     };
     const cancellations = cancellationsOver(routePorts);
-    const routes = tenantBillingRoutes({ ...routePorts, cancellations });
-    const endsAtOnce = new EndAtOnceService(
-        { list: async () => account.withdrawals },
-        account.notices,
-        usage,
-        writes,
+    const routes = tenantBillingRoutes({
+        ...routePorts,
+        cancellations,
+        // The add-ons chosen at onboarding are weighed against the version bound.
+        onboardingAddOns: onboardingAddOnsOver({
+            ...routePorts,
+            subscriptionUsage: usageWithTheVersion,
+        }),
+    });
+    const contractsAhead = new ContractAheadService(
+        tenant.contracts,
         catalogs,
-        entitlements,
-        { tell: async () => true },
         bookings,
         bundles,
-        freeze,
+        lock,
+        entitlements,
+        discountsOverAccount(tenant.contracts, account, charges && account.ledger),
+        notices,
+    );
+    const endsAtOnce = new EndAtOnceService(
+        { list: async () => account.withdrawals },
+        notices && { ...notices, record: writtenByAnEndAtOnce('record', notices.record) },
+        usage,
+        {
+            ...writes,
+            cancelSubscription: writtenByAnEndAtOnce('end', writes.cancelSubscription),
+            endNow:
+                options.bringsEndsForward === false
+                    ? undefined
+                    : writtenByAnEndAtOnce('end', writes.endNow),
+        },
+        catalogs,
+        entitlements,
+        { tell: async (notice, subject) => toldOfEnds.push({ notice, subject }) },
+        {
+            ...bookings,
+            cancel: writtenByAnEndAtOnce('end', bookings.cancel),
+            ...(options.bringsEndsForward === false
+                ? { endNow: undefined }
+                : { endNow: writtenByAnEndAtOnce('end', bookings.endNow) }),
+        },
+        bundles,
+        contractFreeze,
         charges,
         settings,
         null,
@@ -540,7 +648,32 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         dueChanges,
         dueMoves,
         dueAddOnSteps,
+        contractFreeze && contractsAhead,
+        lockOf(END_AT_ONCE),
     );
+    const ends = new FakeSubscriptionEndRepository();
+    const holds = new FakeTenantAccessHoldRepository();
+    const subscriptionEnds = new SubscriptionEndService(
+        {
+            ...usage,
+            listCancelled: async () => {
+                const { id: subscriptionId, tenantId } = account.subscription;
+                const cancellation = cancellationOf(account);
+                return cancellation.canceledEffectiveAt
+                    ? [{ tenantId, subscriptionId, ...cancellation }]
+                    : [];
+            },
+        },
+        ends,
+        { readOnlyDays: 30, reminderDaysBefore: [10] },
+        settings,
+        rlsBypass,
+        holds,
+        bookings,
+        contractFreeze,
+        charges,
+    );
+    subscriptionEnds.onModuleInit();
     const offers = new VersionOfferService(
         usage,
         plans,
@@ -591,24 +724,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     );
     const addOnSwitches = addOnSwitchesOver();
     const addOnPorts = {
-        service: new SubscriptionBundlesService(
-            {
-                ...bookings,
-                cancel: async (...args) => {
-                    const meanwhile = hooks.beforeAnAddOnEnds;
-                    hooks.beforeAnAddOnEnds = null;
-                    await meanwhile?.();
-                    return bookings.cancel(...args);
-                },
-            },
-            addOnsOnSale,
-            {},
-            null,
-            routePorts.settings ?? null,
-            null,
-            entitlements,
-            catalogEntries,
-        ),
+        service: addOnService,
         previewService: new SubscriptionBundlePreviewService(
             bookings,
             addOnsOnSale,
@@ -658,16 +774,6 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             settings,
             entitlements,
             planSteps,
-        );
-        const contractsAhead = new ContractAheadService(
-            tenant.contracts,
-            catalogs,
-            bookings,
-            bundles,
-            lock,
-            entitlements,
-            discountsOverAccount(tenant.contracts, account, charges && account.ledger),
-            notices,
         );
         return {
             run: dueAddOnSteps,
@@ -736,9 +842,12 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 billingCycle,
                 planVersionId: tenant.onSale(plan),
             }),
-        /** Activates `plan` through the onboarding route, at the version on sale. */
-        activates: (plan, billingCycle = 'MONTHLY') =>
-            routes.completeOnboardingSubscription(REQUEST, { plan, billingCycle }),
+        /**
+         * Activates `plan` through the onboarding route, at the version on sale,
+         * with `chosen` beside it: `promoCode`, `bundleVersionIds`.
+         */
+        activates: (plan, billingCycle = 'MONTHLY', chosen = {}) =>
+            routes.completeOnboardingSubscription(REQUEST, { plan, billingCycle, ...chosen }),
         takeTheOffer: () => switches.take('t1', tenant.onSale('STANDARD'), new Date()),
         /** The offer of the newer version as the page shows it. */
         offer: () => offers.termsFor('t1', { ...account.subscription }, new Date()),
@@ -812,6 +921,11 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             return cancellation.effectiveAt;
         },
         endsAtOnce,
+        toldOfEnds,
+        /** The run that records at `now` the subscriptions that ended, the ends it recorded and whom it holds. */
+        recordsTheEnds: (now = new Date()) => subscriptionEnds.recordEnded(now),
+        endsOnRecord: () => ends.ends,
+        heldTenants: () => holds.holds,
         endsAddOn: ({ id }, expectedEffectiveAt) =>
             addOnRoute.cancel(
                 REQUEST,
@@ -914,6 +1028,13 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         },
     };
 }
+
+/** The cancellation of the tenant's subscription as it is stored. */
+const cancellationOf = ({ subscription }) => ({
+    canceledAt: subscription.canceledAt ?? null,
+    canceledEffectiveAt: subscription.canceledEffectiveAt ?? null,
+    status: subscription.status,
+});
 
 /** A plan version as a retirement's notice names it. */
 const toldOf = ({ id, planId, version, features, quotas, monthlyNet, yearlyNet }) => ({

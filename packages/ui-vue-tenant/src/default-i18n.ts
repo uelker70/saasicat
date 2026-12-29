@@ -127,6 +127,13 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
      * `{amount}`, net. Said above the credit, which it is not set off against.
      */
     endAtOnceOpenPeriods: string;
+    /**
+     * Beside a change of the plan of `{from}` that is not complete: once it is, the time
+     * from then until the end is charged at the new price. Said of the subscription and
+     * of an add-on alike, and of a scheduled change not made as of an activation whose
+     * contract is not written yet.
+     */
+    endAtOnceStepStillDue: string;
     /** `{amount}` is credited, net. */
     endAtOnceCredit: string;
     endAtOnceNoCredit: string;
@@ -925,6 +932,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     endAtOnceBodyAddOn: '{addOn} endet sofort, am {date}. Ihr Abonnement läuft weiter.',
     endAtOnceOpenPeriods:
         'Für die Zeit vom {from} bis {lastDay} haben wir Ihnen {amount} netto noch nicht berechnet. Das holen wir mit dem Ende nach und stellen es gesondert in Rechnung.',
+    endAtOnceStepStillDue:
+        'Eine Änderung Ihres Pakets war am {from} fällig, ist aber noch nicht vollständig ausgeführt. Sobald das geschehen ist, berechnen wir die Zeit ab dem {from} bis zum Ende nach dem neuen Preis.',
     endAtOnceCredit:
         'Für die bereits bezahlte Zeit danach werden Ihrem Konto {amount} netto gutgeschrieben.',
     endAtOnceNoCredit: 'Für die Zeit danach wurde nichts berechnet; es gibt nichts gutzuschreiben.',
@@ -1462,6 +1471,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     endAtOnceBodyAddOn: '{addOn} ends at once, on {date}. Your subscription continues.',
     endAtOnceOpenPeriods:
         'We have not yet charged you {amount} net for {from} to {lastDay}. We do so as it ends and invoice it separately.',
+    endAtOnceStepStillDue:
+        'A change of your plan was due on {from} and is not complete yet. Once it is, we charge the time from {from} until the end at the new price.',
     endAtOnceCredit:
         '{amount} net for the time already paid after that is credited to your account.',
     endAtOnceNoCredit:

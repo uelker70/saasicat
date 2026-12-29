@@ -35,6 +35,7 @@ import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
 import { initialPeriodWindow } from './billing-period.js';
 import { SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import type { ChangeOfAContract, ContractFreezePort } from './contract-freeze.tokens.js';
+import { askedOfItsContract } from './contract-of-a-change.js';
 import type { ChangePlanDto } from './dto/tenant-billing.dto.js';
 import type { CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
@@ -166,9 +167,11 @@ export async function decidePlanChange(
     // is refused by the contract it is written with.
     const cycle = dto.billingCycle;
     if (!decision.isImmediate) {
-        await ports.contractFreeze?.assertPartyFor(
-            tenantId,
-            intendedContractOf(sub, scheduledAt, cycle),
+        await askedOfItsContract(async () =>
+            ports.contractFreeze?.assertPartyFor(
+                tenantId,
+                intendedContractOf(sub, scheduledAt, cycle),
+            ),
         );
     }
 
@@ -311,6 +314,7 @@ export async function decidePlanChange(
                 boundAt: period?.start ?? at,
                 addOnsEnding: decision.addOnsEnding,
                 addOnsEndAt: at,
+                addOnsLeftOut: [],
                 addOnMoved: null,
                 terms: null,
                 onlyAsSuccessor: false,

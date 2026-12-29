@@ -28,7 +28,7 @@ import { useTenantDeletionWriters } from '../../vue/use-tenant-deletion-writers.
 
 // What the operator reads before the dialog asks them for anything: what the
 // deletion does, what is lost by it — what is not charged yet, the export the
-// tenant has not fetched — and the facts to weigh (`SC-ADM-020`, `SC-ADM-079`). Pure presentation: the preview is the
+// tenant has not fetched — and the facts to weigh (`SC-ADM-020`, `SC-ADM-080`). Pure presentation: the preview is the
 // server's, and it is worded in `client/tenant-deletion-by-operator`.
 const props = defineProps<{ preview: AdminTenantDeletionPreviewAllowed }>();
 

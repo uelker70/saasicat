@@ -32,8 +32,10 @@ import {
 import {
     cancellationHasLanded,
     cancellationLandsAt,
+    subscriptionHasEnded,
 } from '../../entitlement/landed-cancellation.js';
 import { lastMomentRunning, momentAfter } from '../a-change-a-run-makes.js';
+import { activationsRecorded, contractAnActivationOwes } from '../activation-contract-due.js';
 import { AnnouncedMoveService } from '../announced-move.service.js';
 import { planStepWaitedForSince } from '../plan-steps-waited-for.js';
 import {
@@ -44,9 +46,8 @@ import {
 import type { ProrationDto } from '../proration.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from '../contract-freeze.tokens.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
-import { freezeHealedByTheJournal } from '../freeze-contract-after.js';
 import { compareBookingIds } from '../booking-id-order.js';
-import { StandingMoved } from '../booking-lock.js';
+import { BookingLock, StandingMoved } from '../booking-lock.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../subscription-bundles.tokens.js';
 import {
     dueRetirementMovesOf,
@@ -71,12 +72,10 @@ import { isOutOfStep } from '../contract-ahead.js';
 import { ContractAheadService } from '../contract-ahead.service.js';
 import { isWrittenIntoAContract, type AnnouncedPrices } from './a-move-that-comes-no-more.js';
 import {
-    bookingsTheContractMisses,
     contractInForce,
-    contractNamingAnotherPlan,
     deriveDueCharges,
     deriveDueChargesWithSetOff,
-    endsNoContractNames,
+    earlierOf,
     type ChargeDerivationInput,
 } from './charge-derivation.js';
 import { PERIOD_ORIGINS, comesOff, entryKeyOf, lineById } from './charge-entries.js';
@@ -91,9 +90,9 @@ import {
 } from './period-set-off.js';
 import { contractAsConcluded, recordsOf, type ContractNotYetWritten } from './unwritten-records.js';
 import type { EndedAt } from './unused-rest-credits.js';
+import { whatTheContractMisses, writeWhatTheContractMisses } from './what-the-contract-misses.js';
 import { lineGrantsOf, withdrawalDaysOf } from './withdrawal-days.js';
 import { coveredAddOnEndsOf, coveredAddOnLineOf } from '../covered-add-on-lines.js';
-import { latestAgreementOf } from '../../subscription-contract/contract-agreement.js';
 import { earliestRunningFrom } from '../../subscription-contract/contract-runs-from.js';
 
 const CENTS = 100;
@@ -284,6 +283,23 @@ interface ReadsTheRows {
     readonly tx?: TransactionContext;
 }
 
+/** How a run brings an account up to date. */
+interface RunOfAnAccount {
+    readonly readFor: ReadFor;
+    /** The moment the rows are read at. */
+    readonly rowsAt: Date;
+    /** Up to when the account read so is brought up to date, and its contracts name what runs. */
+    readonly upTo: (rows: AccountRows) => Date;
+    readonly readAt: Date;
+}
+
+/** An account a run charges: its rows and the contracts that name what runs in them, read together. */
+interface AccountToCharge {
+    readonly rows: AccountRows;
+    readonly contracts: readonly SubscriptionContractRecord[];
+    readonly upTo: Date;
+}
+
 /** Told a booking the account moved on to the period it charged, as it then stands. */
 export type BookingMoved = (booking: SubscriptionBundleRecord) => void;
 
@@ -344,6 +360,21 @@ export interface AccountBeforeAddOnsEnd {
 export interface AccountOfAnEndAtOnce extends CreditOfAnEnd {
     /** What is charged for the time before the end; null where nothing is. */
     readonly openPeriods: OpenPeriodsView<Date> | null;
+    /**
+     * Since when a step of the plan is due that is made after the end, and the
+     * days from then on charged by; null where the end leaves none due. An
+     * activation is one until its contract is written.
+     */
+    readonly stepDueSince: Date | null;
+}
+
+/** An account read as it stands once something has ended, and what it waits for by then. */
+interface OnceEnded {
+    readonly input: ChargeDerivationInput;
+    /** Since when the step it waits for is due, that contract included. */
+    readonly stepDueSince: Date | null;
+    /** Since when an activation owes its contract (`owedByAnActivationSince`). */
+    readonly contractOwedSince: Date | null;
 }
 
 /** What a plan period opened at a moment finds of the account before it. */
@@ -449,6 +480,12 @@ export class SubscriberChargeService {
             AnnouncedMoveService,
             'pricesOf' | 'endedBy'
         > | null = null,
+        // What a contract that is missing is written under. `TenantBillingModule`
+        // provides it beside every freeze; optional so that the service can be
+        // built without, and then it writes none.
+        @Optional()
+        @Inject(BookingLock)
+        private readonly lock: Pick<BookingLock, 'decideUntilItHolds'> | null = null,
     ) {}
 
     /**
@@ -485,8 +522,13 @@ export class SubscriberChargeService {
      * subscriber's account, which a cancellation takes as well
      * (`SC-PRIC-136`): what an end credits is the rest at what the period
      * costs once a cancellation under way has written what it corrects. It
-     * opens a transaction of its own for that, so it is not called inside one
-     * that holds the subscriber's row.
+     * opens a transaction of its own for that, and one more under the lock on
+     * the subscription where a contract is missing, so it is not called inside
+     * one that holds the subscriber's row or the subscription's.
+     *
+     * The contract an activation still owes is written first (`SC-CHG-057`), and
+     * while it cannot be, this throws and charges nothing: passed over, the job
+     * would move the window on, and the first period be charged by nobody.
      */
     async recordDueCharges(tenantId: string, now = new Date()): Promise<SubscriberChargeRecord[]> {
         return this.recordDue(tenantId, now, 'awaiting-moves');
@@ -498,17 +540,30 @@ export class SubscriberChargeService {
         now: Date,
         readFor: ReadFor,
     ): Promise<SubscriberChargeRecord[]> {
-        const rows = await this.rowsOf(tenantId, now, { readFor });
-        if (!rows) return [];
+        const account = await this.underItsContracts(tenantId, {
+            readFor,
+            rowsAt: now,
+            upTo: (rows) => this.upToAStepWaitedFor(rows, now),
+            readAt: now,
+        });
+        if (!account) return [];
+        const { rows, contracts, upTo } = account;
+        const input = { ...(await this.inputFrom(rows, contracts, upTo)), readAt: now };
         const due = this.stepHoldingTheAccount(rows, now);
-        if (!due) return this.record(rows, now, now);
+        if (!due) return this.write(input);
         this.logger.log(
             `The account of tenant ${tenantId} waits for the change of its plan of ` +
                 `${due.toISOString()}, which is due and not made yet: nothing is charged ` +
                 'from that date on until it is.',
         );
-        const charged = await this.record(rows, justBefore(due), now);
+        const charged = await this.write(input);
         return [...charged, ...(await this.recordNotRenewed(tenantId, now, { readFor }))];
+    }
+
+    /** `now`, or the last moment before the step of the plan the account of `rows` waits for by then. */
+    private upToAStepWaitedFor(rows: AccountRows, now: Date): Date {
+        const due = this.stepHoldingTheAccount(rows, now);
+        return due ? justBefore(due) : now;
     }
 
     /**
@@ -538,13 +593,18 @@ export class SubscriberChargeService {
         const untilItMoves = justBefore(movesAt);
         const isLeftToNobody = keepsVersion && !this.retirements;
         const readFor = isLeftToNobody ? 'awaiting-moves' : 'before-a-change';
-        const rows = await this.rowsOf(tenantId, untilItMoves, { readFor });
-        if (!rows) return [];
-        const before = beforeAMoveToCome(rows, untilItMoves);
         // What a contract lacks is written for the whole time before the change,
         // also where the charges stop short of it: what the change charges on its
         // own transaction finds no other moment to have it written.
-        const contracts = await this.contractsOfARun(rows, untilItMoves, readAt);
+        const account = await this.underItsContracts(tenantId, {
+            readFor,
+            rowsAt: untilItMoves,
+            upTo: () => untilItMoves,
+            readAt,
+        });
+        if (!account) return [];
+        const { rows, contracts } = account;
+        const before = beforeAMoveToCome(rows, untilItMoves);
         const charged = await this.write({
             ...(await this.inputFrom(rows, contracts, before)),
             readAt,
@@ -591,12 +651,17 @@ export class SubscriberChargeService {
                       beforeAMoveToCome(rows, untilTheyEnd),
                   );
         const readFor = 'before-a-change';
-        const found = await this.rowsOf(tenantId, untilTheyEnd, { readFor });
+        const found = await this.rowsUnderAContract(tenantId, untilTheyEnd, readFor);
         if (!found || behindOf(found).length === 0) return [];
         const readAt = new Date();
         // What a contract lacks is written before the turn is taken: it is a
         // transaction of its own.
-        await this.contractsOfARun(found, untilTheyEnd, readAt);
+        await this.contractsOfARun(found, {
+            readFor,
+            rowsAt: untilTheyEnd,
+            upTo: () => untilTheyEnd,
+            readAt,
+        });
         return this.inTheAccountsTurn(tenantId, async (tx) => {
             const rows = await this.rowsOf(tenantId, untilTheyEnd, { readFor, tx });
             const only = rows ? behindOf(rows) : [];
@@ -670,7 +735,8 @@ export class SubscriberChargeService {
      * that left the version.
      *
      * What a contract misses stays uncharged, since none is written any more once
-     * the subscription has ended (`contractsNamingWhatRuns`).
+     * the subscription has ended (`whatTheContractMisses`), other than the one an
+     * activation still owes.
      */
     async recordChargesBeforeErasing(
         tenantId: string,
@@ -792,7 +858,7 @@ export class SubscriberChargeService {
      * (`recordChargesBeforeErasing`). Rejects where that cannot be done, as
      * while a row the account is derived from cannot be read. For
      * whoever has to know it without charging anything, such as the preview of a
-     * deletion that takes the account along (`SC-PRIV-034`, `SC-ADM-079`).
+     * deletion that takes the account along (`SC-PRIV-035`, `SC-ADM-080`).
      *
      * Beside them, what waits for a renewal: but for the time before a change
      * that is due, a period is charged only once a row names it, or a later one,
@@ -801,17 +867,20 @@ export class SubscriberChargeService {
      * derivation says what a run would then write.
      *
      * The contracts are read as they stand. A contract that misses something is
-     * written by the run before it charges, so what waits for that is not here.
+     * written by the run before it charges, so what waits for that is not here,
+     * and nothing of the time since an activation whose contract is still owed.
      */
     async workOutDueCharges(tenantId: string, now: Date): Promise<DueChargesWorkedOut> {
         const rows = await this.rowsOf(tenantId, now, { readFor: 'erasing' });
         if (!rows) return NOTHING_DUE;
         const due = this.stepHoldingTheAccount(rows, now);
         const contracts = await this.contracts.list({ tenantId });
-        const upTo = due ? justBefore(due) : now;
-        const { ofTheirWindows, notRenewed } = await this.owedBy(rows, contracts, upTo, {
-            readAt: now,
-        });
+        const contractOwedSince = owedByAnActivationSince(rows, contracts);
+        const waitsSince = earlierOf(due, contractOwedSince);
+        const upTo = waitsSince ? justBefore(waitsSince) : now;
+        const owed = await this.owedBy(rows, contracts, upTo, { readAt: now });
+        const ofTheirWindows = ofTheTimeBefore(contractOwedSince, owed.ofTheirWindows);
+        const notRenewed = ofTheTimeBefore(contractOwedSince, owed.notRenewed);
         return {
             charges: due ? [...ofTheirWindows, ...notRenewed] : ofTheirWindows,
             awaitingRenewal: due ? [] : notRenewed,
@@ -1049,15 +1118,6 @@ export class SubscriberChargeService {
         return { ...asStored, bookings, moves, endedByAMove };
     }
 
-    /** Writes every charge `rows`, read at `readAt`, give rise to by `now` that is not written yet. */
-    private async record(
-        rows: AccountRows,
-        now: Date,
-        readAt: Date,
-    ): Promise<SubscriberChargeRecord[]> {
-        return this.write(await this.inputOfARun(rows, now, readAt));
-    }
-
     /** Writes the charges `input` gives rise to, its journal read again in the account's turn. */
     private async write(input: ChargeDerivationInput): Promise<SubscriberChargeRecord[]> {
         if (!this.transactions) return this.ledger.recordCharges(deriveDueCharges(input));
@@ -1170,8 +1230,9 @@ export class SubscriberChargeService {
         { chargesBefore = false }: { chargesBefore?: boolean } = {},
     ): Promise<CreditOfAnEnd> {
         const readFor = chargesBefore ? 'leaving' : readForTheEndOf(ending);
-        const input = await this.inputOnceEnded(tenantId, { ending, at }, readFor);
-        if (!input) return creditOf([]);
+        const account = await this.inputOnceEnded(tenantId, { ending, at }, readFor);
+        if (!account) return creditOf([]);
+        const { input } = account;
         const charged = chargesBefore
             ? await this.accountAsChargedBefore(tenantId, at, { ending })
             : null;
@@ -1187,6 +1248,10 @@ export class SubscriberChargeService {
      * of that add-on alone, whose other charges are the next run's. With what an
      * add-on is credited that a move nobody makes any more was to end before,
      * since the same run writes it.
+     *
+     * Of the time since an activation whose contract is still owed it says
+     * nothing, no credit either: that contract says what the time costs and what
+     * is left of it, whatever the one before names (`contractOwedSince`).
      */
     async accountOfAnEndAtOnce(
         tenantId: string,
@@ -1195,9 +1260,10 @@ export class SubscriberChargeService {
     ): Promise<AccountOfAnEndAtOnce> {
         const id = addOn?.subscriptionBundleId ?? null;
         const ends = { ending: [id], at };
-        const input = await this.inputOnceEnded(tenantId, ends, readForTheEndOf(ends.ending));
-        if (!input) return { ...creditOf([]), openPeriods: null };
-        const charges = chargesNotWritten(input);
+        const account = await this.inputOnceEnded(tenantId, ends, readForTheEndOf(ends.ending));
+        if (!account) return { ...creditOf([]), openPeriods: null, stepDueSince: null };
+        const { input, stepDueSince, contractOwedSince } = account;
+        const charges = ofTheTimeBefore(contractOwedSince, chargesNotWritten(input));
         const credited = charges.filter((charge) => isCreditedAt(charge, at));
         const others = charges.filter((charge) => !isCreditedAt(charge, at));
         const before = addOn
@@ -1209,21 +1275,24 @@ export class SubscriberChargeService {
         return {
             ...creditOf(isCredit ? [...before, ...credited] : credited),
             openPeriods: openPeriodsOf(before, addOn && [addOn.bundleName]),
+            stepDueSince,
         };
     }
 
     /**
      * What the derivation reads once what `ends` names has ended; null where
      * nothing can be charged. But for `leaving`, the account goes on waiting for
-     * a step of the plan that is due and still made, and is read up to just
-     * before it. An end of the subscription is read with the end on its row,
-     * which says whether it settles the change that was due.
+     * a step of the plan that is due and still made, or for the contract an
+     * activation still owes (`contractOwedSince`), since the earlier of the two
+     * (`stepDueSince`), and is read up to just before it. An end of the subscription
+     * is read with the end on its row, which says whether it settles the change that
+     * was due.
      */
     private async inputOnceEnded(
         tenantId: string,
         ends: EndingAt,
         readFor: ReadFor,
-    ): Promise<ChargeDerivationInput | null> {
+    ): Promise<OnceEnded | null> {
         const { ending, at } = ends;
         const stored = await this.storedRowsOf(tenantId);
         if (!stored) return null;
@@ -1231,10 +1300,14 @@ export class SubscriberChargeService {
             ? { ...stored.subscription, canceledAt: at, canceledEffectiveAt: at }
             : stored.subscription;
         const rows = await this.besideTheMoves({ ...stored, subscription }, at, { readFor });
-        const staysDue = readFor === 'leaving' ? null : this.stepHoldingTheAccount(rows, at);
+        const step = readFor === 'leaving' ? null : this.stepHoldingTheAccount(rows, at);
         const contracts = await this.contracts.list({ tenantId });
-        const upTo = staysDue ? justBefore(staysDue) : at;
-        return { ...(await this.inputFrom(rows, contracts, upTo, { ends })), readAt: at };
+        const contractOwedSince =
+            readFor === 'leaving' ? null : owedByAnActivationSince(rows, contracts);
+        const stepDueSince = earlierOf(step, contractOwedSince);
+        const upTo = stepDueSince ? justBefore(stepDueSince) : at;
+        const input = await this.inputFrom(rows, contracts, upTo, { ends });
+        return { input: { ...input, readAt: at }, stepDueSince, contractOwedSince };
     }
 
     /**
@@ -1505,28 +1578,63 @@ export class SubscriberChargeService {
         return this.inputFrom(rows, await this.contracts.list({ tenantId }), now);
     }
 
-    /** Everything the derivation reads beside `rows`, the contracts `contractsOfARun` answers. */
-    private async inputOfARun(
-        rows: AccountRows,
-        now: Date,
-        readAt: Date,
-    ): Promise<ChargeDerivationInput> {
-        const contracts = await this.contractsOfARun(rows, now, readAt);
-        return { ...(await this.inputFrom(rows, contracts, now)), readAt };
+    /**
+     * The account of `tenantId` as `run` charges it, null without a subscription
+     * or a subscriber: its contracts naming what runs, and its rows read again
+     * where one of them had to be written, or was found written meanwhile. A
+     * change that is committed while the account is read leaves rows of before
+     * it beside contracts of after it: charged from those, the plan left would
+     * be charged once more, or the plan taken not until the next run.
+     */
+    private async underItsContracts(
+        tenantId: string,
+        run: RunOfAnAccount,
+    ): Promise<AccountToCharge | null> {
+        const rows = await this.rowsUnderAContract(tenantId, run.rowsAt, run.readFor);
+        return rows && this.contractsOfARun(rows, run);
     }
 
     /**
-     * The tenant's contracts; those a booking, a reduction or a booking's end by
-     * a change lacks are written first.
+     * What the account is made of (`rowsOf`), once the contract an activation
+     * still owes is written; read again where one was. Asked of the subscription
+     * whether it runs or has ended, before anything is worked out beside a
+     * contract. Only for a run that opens its own transactions: the write takes
+     * the lock on the subscription.
+     */
+    private async rowsUnderAContract(
+        tenantId: string,
+        now: Date,
+        readFor: ReadFor,
+    ): Promise<AccountRows | null> {
+        const rows = await this.rowsOf(tenantId, now, { readFor });
+        if (!rows || activationsRecorded(rows.told).length === 0) return rows;
+        const isBehind = await this.freeze?.writeContractDue(tenantId);
+        return isBehind ? this.rowsOf(tenantId, now, { readFor }) : rows;
+    }
+
+    /**
+     * Writes the contract an activation of `tenantId` still owes, for whoever has
+     * to know every contract of the tenant before the account is brought up to
+     * date (`recordDueCharges`); throws where it cannot be written.
+     */
+    async writeTheContractDue(tenantId: string): Promise<void> {
+        await this.freeze?.writeContractDue(tenantId);
+    }
+
+    /**
+     * `rows` with the tenant's contracts; those a booking, a reduction or a
+     * booking's end by a change lacks are written first, and the rows are then
+     * those `whatRunsIsNamed` answers. Null where these are gone.
      */
     private async contractsOfARun(
         rows: AccountRows,
-        now: Date,
-        readAt: Date,
-    ): Promise<readonly SubscriptionContractRecord[]> {
-        await this.recordWithdrawalReductions(rows.tenantId, rows.told, now);
-        const contracts = await this.contractsNamingWhatRuns(rows, now, readAt);
-        return this.contractsInStep(rows, contracts, now);
+        run: RunOfAnAccount,
+    ): Promise<AccountToCharge | null> {
+        await this.recordWithdrawalReductions(rows.tenantId, rows.told, run.upTo(rows));
+        const account = await this.whatRunsIsNamed(rows, run);
+        if (!account) return null;
+        const contracts = await this.contractsInStep(account.rows, account.contracts, account.upTo);
+        return { ...account, contracts };
     }
 
     /**
@@ -1698,10 +1806,10 @@ export class SubscriberChargeService {
     }
 
     /**
-     * The tenant's contracts, written once more where the one in force misses
-     * a running booking, names another plan version than the one bound or
-     * another rhythm than the one billed in, or took effect before a booking a
-     * change ended and no contract names that end.
+     * `found` with the tenant's contracts, written once more where the one in
+     * force misses a running booking, names another plan version than the one
+     * bound or another rhythm than the one billed in, or took effect before a
+     * booking a change ended and no contract names that end.
      *
      * A booking writes its contract after it is saved, and a failure there does
      * not undo the booking; an onboarding whose contract the store failed to
@@ -1710,57 +1818,39 @@ export class SubscriberChargeService {
      * a contract line, the plan would be charged at the version left or not at
      * all (`SC-PRIC-145`), and an add-on the change ended would never be
      * credited its rest — so the journal writes the contract the way the
-     * change would have. A failure here is logged and the rest is charged: the
-     * next call tries again.
+     * change would have, under the lock on the subscription and only for what is
+     * missing there (`writeWhatTheContractMisses`). A failure there is logged
+     * and the rest is charged: the next call tries again.
      *
-     * What is bound and billed is compared as of `readAt`, when it was read,
-     * though the account may be brought up to an earlier `now`.
+     * The account is read again after it, whether the contract was written or
+     * nothing was missing any more: what runs may have moved beside `found`.
+     * Null where the subscription or its subscriber is gone by then.
      */
-    private async contractsNamingWhatRuns(
-        { tenantId, subscription, bookings, told }: AccountRows,
-        now: Date,
-        readAt: Date,
-    ): Promise<SubscriptionContractRecord[]> {
-        const contracts = await this.contracts.list({ tenantId });
-        const missed = bookingsTheContractMisses(contracts, bookings, now);
-        const stale = contractNamingAnotherPlan(
-            contracts,
-            {
-                planVersionId: subscription.planVersion?.id ?? null,
-                billingCycle: planCycleOf(subscription),
-            },
-            readAt,
-        );
-        const uncredited = endsNoContractNames(contracts, bookings, coveredAddOnEndsOf(told), now);
-        if (
-            (missed.length === 0 && !stale && uncredited.length === 0) ||
-            !this.freeze ||
-            subscription.status === 'TRIAL' ||
-            cancellationHasLanded(subscription, now)
-        ) {
-            return contracts;
+    private async whatRunsIsNamed(
+        found: AccountRows,
+        { readFor, rowsAt, upTo, readAt }: RunOfAnAccount,
+    ): Promise<AccountToCharge | null> {
+        const { tenantId } = found;
+        const withItsContracts = async (rows: AccountRows): Promise<AccountToCharge> => ({
+            rows,
+            contracts: await this.contracts.list({ tenantId }),
+            upTo: upTo(rows),
+        });
+        const readAgain = async () => {
+            const rows = await this.rowsOf(tenantId, rowsAt, { readFor });
+            return rows && withItsContracts(rows);
+        };
+        const account = await withItsContracts(found);
+        const { freeze, lock, logger } = this;
+        const moments = { at: account.upTo, readAt };
+        if (!freeze || !lock || !whatTheContractMisses(found, account.contracts, moments)) {
+            return account;
         }
-        // The contract records what the subscriber agreed to by the latest of
-        // these bookings, as the freeze of that booking would have.
-        await freezeHealedByTheJournal(
-            this.freeze,
-            tenantId,
-            {
-                plan: subscription.planVersion.planId,
-                cycle: planCycleOf(subscription),
-                effectiveFrom: stale ? changeMissedFrom(stale, subscription, readAt) : now,
-                endsAt: endOf(subscription),
-                agreed: latestAgreementOf(missed),
-                // Written in nobody's place: it heals the contract in force,
-                // and writes none where that ended since it was read.
-                onlyAsSuccessor: true,
-            },
-            `what the contract in force misses (${missed.length} booking(s)` +
-                `${stale ? ', the plan version bound or its rhythm' : ''}` +
-                `${uncredited.length > 0 ? `, ${uncredited.length} add-on(s) a change ended` : ''})`,
-            this.logger,
-        );
-        return this.contracts.list({ tenantId });
+        await writeWhatTheContractMisses({ freeze, lock, logger }, tenantId, moments, async () => {
+            const again = await readAgain();
+            return again && { runs: again.rows, contracts: again.contracts };
+        });
+        return readAgain();
     }
 
     /**
@@ -1774,9 +1864,9 @@ export class SubscriberChargeService {
      */
     private async contractsInStep(
         { tenantId, subscriptionId, subscription, bookings, told }: AccountRows,
-        contracts: SubscriptionContractRecord[],
+        contracts: readonly SubscriptionContractRecord[],
         now: Date,
-    ): Promise<SubscriptionContractRecord[]> {
+    ): Promise<readonly SubscriptionContractRecord[]> {
         const contract = earliestRunningFrom(contracts, now);
         const retired = retiredBundleVersionsOf(told);
         if (
@@ -1805,6 +1895,27 @@ export class SubscriberChargeService {
 function chargesNotWritten(input: ChargeDerivationInput): NewSubscriberCharge[] {
     const written = new Set(input.written.map(entryKeyOf));
     return deriveDueCharges(input).filter((charge) => !written.has(entryKeyOf(charge)));
+}
+
+/**
+ * Since when an activation still owes its contract, or null: a run writes it
+ * before anything else (`rowsUnderAContract`), so until then nothing is known of
+ * what that time costs. For whoever says what is open and writes nothing.
+ */
+function owedByAnActivationSince(
+    { told, subscription }: Pick<StoredRows, 'told' | 'subscription'>,
+    contracts: readonly SubscriptionContractRecord[],
+): Date | null {
+    const owed = contractAnActivationOwes(told, contracts);
+    return owed && !subscriptionHasEnded(subscription, owed.at) ? owed.at : null;
+}
+
+/** Those of `charges` for the time before `at`; all of them where it is null. */
+function ofTheTimeBefore(
+    at: Date | null,
+    charges: readonly NewSubscriberCharge[],
+): NewSubscriberCharge[] {
+    return charges.filter(({ periodStart }) => at === null || periodStart < at);
 }
 
 /** Those of `ids` that a renewal at `now` would still open a period for. */
@@ -1892,24 +2003,6 @@ function lastOnThePlanVersion(
 /** The last moment before `at`, to the millisecond the stores keep. */
 function justBefore(at: Date): Date {
     return new Date(at.getTime() - 1);
-}
-
-/**
- * When the change the contract in force misses took effect, as far as the
- * records tell: the window it opened, where that began after the contract —
- * onboarding and a scheduled change open one at the moment they are written —
- * and otherwise now. The contract written for it then prices the window the
- * change opened, at the version it bound, and not the one it left. The row still
- * holds that window at a renewal that comes late, because a renewal charges
- * before it moves the window.
- */
-function changeMissedFrom(
-    stale: Pick<SubscriptionContractRecord, 'effectiveFrom'>,
-    subscription: SubscriptionUsageRecord,
-    now: Date,
-): Date {
-    const opened = subscription.currentPeriodStart;
-    return opened !== null && opened > stale.effectiveFrom && opened <= now ? opened : now;
 }
 
 /**

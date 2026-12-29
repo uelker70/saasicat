@@ -7,7 +7,7 @@
 -- `terms_versions`. Every contract records the version and the days of notice
 -- the subscriber agreed to, and when: a change they schedule records them
 -- with it, and the contract it ends in takes the later agreement
--- (`SC-CFG-038`, `SC-CANC-026`, `SC-AUD-016`). Run it once, BEFORE `db push`:
+-- (`SC-CFG-038`, `SC-CANC-048`, `SC-AUD-016`). Run it once, BEFORE `db push`:
 --
 --   psql "$DATABASE_URL" -f 1.0-the-terms-are-a-version-and-a-file.postgres.sql
 --

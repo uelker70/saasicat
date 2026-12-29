@@ -36,6 +36,7 @@ export function cancellationsOver(ports) {
         ports.charges,
         ports.dueMoves,
         ports.dueAddOnSteps,
+        ports.notices,
     );
 }
 
@@ -63,8 +64,9 @@ export function onboardingAddOnsOver(ports) {
  * plan are written under `ports.bookingLock`, or the lock
  * `bookingLockOver(ports)` builds; `ports.contracts` is the contract store an
  * activation reads, `ports.dueChanges` the run that makes scheduled changes,
- * `ports.dueMoves` the one that makes the moves of retirements, and
- * `ports.dueAddOnSteps` the one that makes what is due on the add-ons.
+ * `ports.dueMoves` the one that makes the moves of retirements,
+ * `ports.dueAddOnSteps` the one that makes what is due on the add-ons, and
+ * `ports.notices` the store an activation records its contract as due in.
  */
 export function tenantBillingRoutes(ports) {
     const cancellations = ports.cancellations ?? cancellationsOver(ports);
@@ -96,5 +98,6 @@ export function tenantBillingRoutes(ports) {
         ports.dueChanges,
         ports.dueMoves,
         ports.dueAddOnSteps,
+        ports.notices,
     );
 }

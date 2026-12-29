@@ -8,10 +8,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
-import {
-    SubscriptionContractFreezeService,
-    givenPlanCatalogSource,
-} from '../dist/billing/index.js';
+import { givenPlanCatalogSource } from '../dist/billing/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
@@ -120,13 +118,13 @@ function freezeOver({ plan = STANDARD, lines = [], cancelled = [], inForce = () 
             };
         },
     };
-    const service = new SubscriptionContractFreezeService(
-        givenPlanCatalogSource(CATALOG),
+    const service = aContractFreeze({
+        catalogs: givenPlanCatalogSource(CATALOG),
         entitlements,
         contracts,
         source,
-        discountsFromTheContract(contracts),
-    );
+        discounts: discountsFromTheContract(contracts),
+    });
     const freeze = (terms) =>
         service.freezeOnPlanChange('t1', plan.id, 'MONTHLY', FROM, null, terms);
     return { service, freeze, written, asked };

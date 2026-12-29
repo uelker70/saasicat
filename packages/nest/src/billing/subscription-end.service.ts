@@ -29,6 +29,13 @@
 // every booking of it that runs past the end is ended there
 // (`bookings-end-with-their-subscription.ts`).
 //
+// So does its contract (`SC-CANC-046`). Whatever ends a subscription writes the
+// end first and ends the contract after it, and an end stands where the
+// contract could not be ended (`SC-CANC-019`). A contract left open is one a
+// tenant that comes back is refused over, and one its deletion waits for. So it
+// is ended here before the end is recorded, and where that fails the end is not
+// recorded: a recorded one is not looked at again.
+//
 // Platform-wide: the subscriptions are read across tenants, through
 // `RlsBypassPort`.
 
@@ -60,6 +67,9 @@ import { actorTagOf } from '../core/web-audit.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { TENANT_ACCESS_HOLDS_TOKEN } from '../tenant-access/tenant-access.tokens.js';
 import { endBookingsWithTheirSubscription } from './bookings-end-with-their-subscription.js';
+import { recordChargesAfter } from './charges/record-charges-after.js';
+import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -138,6 +148,14 @@ export class SubscriptionEndService implements OnModuleInit {
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
         private readonly bookings: SubscriptionBundleRepository | null = null,
+        // Without contracts there is none to end, and without the journal
+        // nothing is charged.
+        @Optional()
+        @Inject(CONTRACT_FREEZE_PORT_TOKEN)
+        private readonly contractFreeze: ContractFreezePort | null = null,
+        @Optional()
+        @Inject(SubscriberChargeService)
+        private readonly charges: Pick<SubscriberChargeService, 'recordDueCharges'> | null = null,
     ) {}
 
     /**
@@ -161,6 +179,10 @@ export class SubscriptionEndService implements OnModuleInit {
      * Records an end, with its deletion day, for every subscription whose
      * cancellation has landed by `now` and that has none yet, and holds its
      * tenant to reading from the moment it ended.
+     *
+     * One that cannot be recorded keeps no other from being recorded: it is
+     * logged with its tenant, the next call tries it again, and the first
+     * failure is thrown once every subscription was tried.
      */
     async recordEnded(now: Date): Promise<SubscriptionEndRun> {
         const listCancelled = this.listCancelled;
@@ -189,14 +211,29 @@ export class SubscriptionEndService implements OnModuleInit {
                 ).map((announcement) => [announcement.subscriptionId, announcement]),
             );
             let ended = 0;
+            const failures: unknown[] = [];
             for (const subscription of unrecorded) {
                 const announcement = announced.get(subscription.subscriptionId) ?? null;
-                // Another instance running at the same moment may record the
-                // end first; the store answers null then, and it is not counted.
-                if (await this.recordOne(subscription, announcement, now, SUBSCRIPTION_END_RUN)) {
-                    ended += 1;
+                try {
+                    // Another instance running at the same moment may record the
+                    // end first; the store answers null then, and it is not counted.
+                    const recordedNow = await this.recordOne(
+                        subscription,
+                        announcement,
+                        now,
+                        SUBSCRIPTION_END_RUN,
+                    );
+                    if (recordedNow) ended += 1;
+                } catch (error) {
+                    failures.push(error);
+                    this.logger.error(
+                        `The end of subscription ${subscription.subscriptionId} of tenant ` +
+                            `${subscription.tenantId} is not recorded; the next run tries again: ` +
+                            String(error),
+                    );
                 }
             }
+            if (failures.length > 0) throw failures[0];
             return { ended };
         });
     }
@@ -292,15 +329,16 @@ export class SubscriptionEndService implements OnModuleInit {
     }
 
     /**
-     * The subscription's bookings first, then the reason, then the end, and
-     * null where the end was recorded already. Where a booking cannot be
-     * ended, nothing is recorded, and the next call ends what is left and
-     * records both. A caller that stops between the reason and the end finds
-     * no end next time and records both again, where the store answers the
-     * reason already open with null; in the other order one that stopped would
-     * leave an end whose tenant nothing holds. The deletion day is the one
-     * announced where there is an `announcement` and the end landed no later
-     * than the one it was made for, and counted now otherwise.
+     * The subscription's bookings first, then its contract, then the reason,
+     * then the end, and null where the end was recorded already. Where a
+     * booking or the contract cannot be ended, nothing is recorded, and the
+     * next call ends what is left and records both. A caller that stops
+     * between the reason and the end finds no end next time and records both
+     * again, where the store answers the reason already open with null; in the
+     * other order one that stopped would leave an end whose tenant nothing
+     * holds. The deletion day is the one announced where there is an
+     * `announcement` and the end landed no later than the one it was made for,
+     * and counted now otherwise.
      *
      * An end its tenant came back from (`SC-CANC-039`) is not recorded again,
      * and holds the tenant no second time: nothing is written for it
@@ -327,6 +365,7 @@ export class SubscriptionEndService implements OnModuleInit {
                 subscription.endsAt,
             );
         }
+        await this.endContractOf(subscription);
         const held = await this.holds?.record({
             tenantId: subscription.tenantId,
             kind: 'ended',
@@ -349,6 +388,19 @@ export class SubscriptionEndService implements OnModuleInit {
             await this.holds?.lift(held.id, now, recordedBy);
         }
         return null;
+    }
+
+    /**
+     * Ends the contract of `subscription` where it still runs past the end; one
+     * that ends by then is left as it is. What is due is charged first, as a
+     * cancellation does it: a run that moved the subscription just before it
+     * ended may have written a contract that begins after that end, which prices
+     * nothing once it is ended.
+     */
+    private async endContractOf({ tenantId, endsAt }: LandedSubscription): Promise<void> {
+        if (!this.contractFreeze) return;
+        await recordChargesAfter(this.charges, tenantId, 'a subscription ended', this.logger);
+        await this.contractFreeze.endOnCancellation(tenantId, endsAt);
     }
 
     /**

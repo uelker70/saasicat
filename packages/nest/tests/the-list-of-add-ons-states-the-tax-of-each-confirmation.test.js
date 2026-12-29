@@ -162,7 +162,7 @@ function aList(
         {},
         { findForTenant: async (id) => (id === tenantId ? sub : null) },
         (req) => req.user.tenantId,
-        { hasContractInForce: async () => false },
+        { writeContractDue: async () => false, hasContractInForce: async () => false },
         null,
         { of: async () => [], inRhythmOf: async () => [] },
         { toldForSubscription: async () => told },

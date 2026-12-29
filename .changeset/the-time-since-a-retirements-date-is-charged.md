@@ -28,16 +28,19 @@ above the credit: "We have not yet charged you 49.00 net for 1 December to 31
 December. We do so as it ends and invoice it separately." An end at once beside a
 scheduled change that is due and could not be made names no credit any more for a
 period not charged yet: at 99 and 3 a month, the page and the answer said 72.39, and
-the account booked nothing (`SC-PRIC-075`). Neither names yet that the days from that
-change to the end are charged once a run makes it (`SC-CHG-051`).
+the account booked nothing (`SC-PRIC-075`). Both say in `stepStillDue` since when that
+change is due, and the question says that the time from then until the end is
+charged once it is made (`SC-CHG-051`). Where trying the change first moves
+what was shown, nothing ends, and the question is asked again.
 
 Where a scheduled change is due and its contract is refused, the page of another
 plan or of a return says so before the tenant confirms, with the reason, as the
 click does (`SC-CHG-051`).
 
 - **Breaking:** `EndAtOncePreview` requires `openPeriods`, `null` where nothing is
-  still charged for the time before. `TenantPlanSectionI18n` written in full needs
-  `endAtOnceOpenPeriods`.
+  still charged for the time before, and `stepStillDue`, `null` where no step of the
+  plan is left due. `TenantPlanSectionI18n` written in full needs
+  `endAtOnceOpenPeriods` and `endAtOnceStepStillDue`.
 - **Breaking:** `TenantPlanSectionI18n` and `PlanChangeWizardI18n` written in full
   need `addOnEndedAtRetirement` and `addOnEndedAtRetirementNothingToCredit`.
 - **Breaking:** `SubscriptionReturnService.openPeriodsBeforeAConclusion` is
@@ -57,7 +60,8 @@ click does (`SC-CHG-051`).
   `SubscriberChargeService` gains `recordWaitedOn` and `accountOfAnEndAtOnce`,
   `SubscriptionReturnService` gains `recordWhatAMoveHeld`.
 - `SC-PRIC-156` supersedes `SC-PRIC-062`, `SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079`
-  `SC-ADM-077`.
+  `SC-ADM-077`; `SC-PRIV-034` and `SC-ADM-079` are themselves superseded by
+  `SC-PRIV-035` and `SC-ADM-080`.
 
 The steps are in the upgrade guide's section "The time since a retirement's date is
 charged where its move never comes".

@@ -784,22 +784,25 @@ export function createMemoryHarness() {
             });
             return { claimed: true, endedSpecialTerms };
         },
-        async endNow(tenantId, input) {
-            const row = state.subscriptions.find((s) => s.tenantId === tenantId);
+        async endNow(tenantId, input, tx) {
+            const row = subscriptionSeenOn(tenantId, tx);
             if (!row) throw subscriptionGone(tenantId);
             const stored = row.canceledEffectiveAt ?? null;
             const ended =
                 stored !== null && stored.getTime() === input.expectedCanceledEffectiveAt.getTime();
             if (ended) {
-                row.canceledAt = input.at;
-                row.canceledEffectiveAt = input.at;
-                row.status = 'CANCELED';
+                writeSubscription(
+                    row,
+                    { canceledAt: input.at, canceledEffectiveAt: input.at, status: 'CANCELED' },
+                    tx,
+                );
             }
+            const current = subscriptionSeenOn(tenantId, tx);
             return {
                 ended,
-                canceledAt: row.canceledAt ?? null,
-                canceledEffectiveAt: row.canceledEffectiveAt ?? null,
-                status: row.status,
+                canceledAt: current.canceledAt ?? null,
+                canceledEffectiveAt: current.canceledEffectiveAt ?? null,
+                status: current.status,
             };
         },
     };
@@ -1163,18 +1166,6 @@ export function createMemoryHarness() {
             }
             return writeBooking(row, { canceledAt: at, canceledEffectiveAt: at }, tx);
         },
-        async restoreCancellation(id, { endedAt, canceledAt, canceledEffectiveAt }) {
-            const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
-            if (
-                row?.canceledAt?.getTime() !== endedAt.getTime() ||
-                row.canceledEffectiveAt?.getTime() !== endedAt.getTime()
-            ) {
-                return null;
-            }
-            row.canceledAt = canceledAt;
-            row.canceledEffectiveAt = canceledEffectiveAt;
-            return toSubscriptionBundleRecord(row);
-        },
         async openFirstPeriod(id, input, tx) {
             return openPeriodOf(
                 id,
@@ -1421,12 +1412,14 @@ export function createMemoryHarness() {
             const row = contractsSeenOn(tx).find(
                 (candidate) => candidate.id === contractId && candidate.tenantId === data.tenantId,
             );
-            // The condition the adapters put on their update: in force under
-            // an active status, and ending when the caller read it.
+            // The condition the adapters put on their update: under an active
+            // status, or the one the caller read it with, and ending when the
+            // caller read it.
+            const asRead = data.readStatus ? [data.readStatus] : ACTIVE_CONTRACT_STATUSES;
             const endedAsRead =
                 (row?.effectiveUntil?.getTime() ?? null) ===
                 (data.readEffectiveUntil?.getTime() ?? null);
-            if (!row || !ACTIVE_CONTRACT_STATUSES.includes(row.status) || !endedAsRead) {
+            if (!row || !asRead.includes(row.status) || !endedAsRead) {
                 return null;
             }
             row.effectiveUntil = data.at;

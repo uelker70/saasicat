@@ -14,7 +14,6 @@ import { columnsOfPeriodOpened, specialTermsOf } from '@saasicat/core';
 import {
     FeatureWithdrawalContractService,
     PlanChangePreviewService,
-    SubscriptionContractFreezeService,
     SubscriptionEndService,
     SubscriptionReturnService,
     TenantSubscriptionReturnController,
@@ -28,6 +27,7 @@ import {
     FakeSubscriptionContractRepository,
     FakeTransactionRunner,
 } from '../../dist/testing/index.js';
+import { aContractFreeze } from './a-contract-freeze.js';
 import { partiesNamed } from './contract-parties.js';
 import { discountsFromTheContract } from './discounts-as-charged.js';
 import { THIS_INSTALLATION } from './installation-mark.js';
@@ -428,11 +428,11 @@ export async function aTenantThatEnded({
         bookings,
         ports.ends,
     );
-    const freeze = new SubscriptionContractFreezeService(
+    const freeze = aContractFreeze({
         catalogs,
         entitlements,
         contracts,
-        {
+        source: {
             findBoundPlanVersion: async () => versionById(subscription.row.planVersionId),
             loadBookedBundles: async () => {
                 const running = await bookings.listActiveBySubscription(SUBSCRIPTION, RETURN_AT);
@@ -456,13 +456,14 @@ export async function aTenantThatEnded({
                 };
             },
         },
-        discountsFromTheContract(contracts),
-        subscription,
-        subscription,
-        null,
+        discounts: discountsFromTheContract(contracts),
+        writes: subscription,
+        subscriptions: subscription,
         reductions,
         plans,
-    );
+        subscriptionOf: (tenantId) => subscription.findForTenant(tenantId),
+        transactions: ports.transactions,
+    });
     // An installation whose write binds no version keeps no contracts: the
     // freeze, built above against the binding write, refuses to start beside
     // one, so the return is given neither.

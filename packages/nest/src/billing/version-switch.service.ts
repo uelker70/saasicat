@@ -70,6 +70,7 @@ import {
     type ContractOfAChange,
 } from './contract-freeze.tokens.js';
 import {
+    askedOfItsContract,
     composeTheContract,
     writeTheContract,
     writeWithItsContract,
@@ -218,8 +219,9 @@ export class VersionSwitchService {
         // What was shown compares that version with the one retired, or names
         // what it does to an add-on as it stood before, so the switch is asked
         // again, once for all of it.
-        const { dueChanges, dueMoves, dueAddOnSteps } = this;
-        if (await makesWhatWasDue({ dueChanges, dueMoves, dueAddOnSteps }, tenantId, sub, now)) {
+        const { contractFreeze: dueContracts, dueChanges, dueMoves, dueAddOnSteps } = this;
+        const makers = { dueContracts, dueChanges, dueMoves, dueAddOnSteps };
+        if (await makesWhatWasDue(makers, tenantId, sub, now)) {
             const moved = await this.subscriptions.findForTenant(tenantId);
             throw offerChanged(
                 planVersionId,
@@ -244,9 +246,11 @@ export class VersionSwitchService {
         const atTermEnd = offer.class === 'takes-something-away';
         if (atTermEnd) {
             await this.refuseWhatCannotWaitForTheTerm(tenantId, sub, offer, now);
-            await this.contractFreeze?.assertPartyFor(
-                tenantId,
-                intendedContractOf(sub, new Date(offer.takesEffectAt)),
+            await askedOfItsContract(async () =>
+                this.contractFreeze?.assertPartyFor(
+                    tenantId,
+                    intendedContractOf(sub, new Date(offer.takesEffectAt)),
+                ),
             );
             return { sub, offer, atTermEnd, contract: null };
         }
@@ -260,6 +264,7 @@ export class VersionSwitchService {
                 boundAt: now,
                 addOnsEnding,
                 addOnsEndAt: now,
+                addOnsLeftOut: [],
                 addOnMoved: null,
                 terms: null,
                 onlyAsSuccessor: false,

@@ -12,7 +12,7 @@ const A_MOMENT = 5;
 export const aMomentLater = (tenant) => tenant.at(new Date(Date.now() + A_MOMENT));
 
 /** Runs the account while it has read the subscription and not yet the contracts, with `work` in between. */
-async function chargedAround(tenant, work, now) {
+export async function chargedAround(tenant, work, now) {
     const { contracts } = tenant.account;
     const list = contracts.list.bind(contracts);
     let pending = work;

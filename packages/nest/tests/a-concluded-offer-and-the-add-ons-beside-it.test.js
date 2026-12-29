@@ -41,7 +41,7 @@ import {
     fakeOfferRepo,
     fakePlanRepo,
 } from './helpers/checkout-catalogue.js';
-import { anAccount, utc } from './helpers/charge-journal.js';
+import { anAccount, freezeBoundLater, utc } from './helpers/charge-journal.js';
 import { fakeSubscriberRepo } from './helpers/conclusion.js';
 import {
     ADD_ONS,
@@ -121,10 +121,7 @@ async function aTenantInItsTrial(
             // The paid month runs from the day the offer is concluded.
             billingAnchorDay: 16,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
     });
     for (const version of running) {
         // A booking of the trial, its period aligned to the plan's when the

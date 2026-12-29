@@ -10,15 +10,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-    SubscriptionContractFreezeService,
-    givenPlanCatalogSource,
-} from '../dist/billing/index.js';
+import { givenPlanCatalogSource } from '../dist/billing/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import {
     FakeSubscriptionContractRepository,
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { anAccount, line, utc } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
@@ -289,6 +287,74 @@ describe('writing a successor', () => {
         assert.equal((await t.repo.findActiveByTenantId('t1', after)).id, first.id);
     });
 
+    describe('in place of one that ended since', () => {
+        const ENDED = new Date(LATER.getTime() + 3 * 86_400_000);
+        /** The contract ended three days past `LATER`, as `t` holds it, and its successor from `LATER`. */
+        async function endedPastIt(t) {
+            const { id, tenantId } = await inForce(t);
+            const ended = { tenantId, effectiveUntil: ENDED, status: 'terminated' };
+            const previous = await t.repo.terminate(id, ended);
+            const writes = (options) =>
+                t.service.writeSuccessor(
+                    previous,
+                    contractData({ effectiveFrom: LATER, effectiveUntil: ENDED }),
+                    LATER,
+                    options,
+                );
+            return { id, writes };
+        }
+
+        test('is refused, unless the caller says that it wants that one', async () => {
+            const t = contractsWith();
+            const { id, writes } = await endedPastIt(t);
+
+            await assert.rejects(
+                () => writes(),
+                (error) => error.getResponse().code === 'SUBSCRIPTION_CONTRACT_ALREADY_CLOSED',
+            );
+
+            const written = await writes({ alsoOfOneEnded: true });
+            assert.equal(written.effectiveFrom.toISOString(), LATER.toISOString());
+            const { status, effectiveUntil } = await t.repo.findById(id);
+            assert.deepEqual([status, effectiveUntil], ['superseded', LATER]);
+        });
+
+        test('is not written beside one that runs from then on, and leaves the ended one as it is', async () => {
+            const t = contractsWith();
+            const { id, writes } = await endedPastIt(t);
+            await t.repo.create({
+                ...contractData({ effectiveFrom: ENDED }),
+                parties: partiesNamed('Tenant One GmbH'),
+            });
+
+            assert.equal(await writes({ alsoOfOneEnded: true }), null);
+
+            assert.equal((await t.repo.findById(id)).status, 'terminated');
+            assert.equal((await t.repo.list({ tenantId: 't1' })).length, 2);
+        });
+
+        test('is not taken for one that was superseded, whose successor has its place', async () => {
+            const t = contractsWith();
+            const running = await inForce(t);
+            const previous = await t.repo.supersede(running.id, {
+                tenantId: 't1',
+                at: ENDED,
+                readEffectiveUntil: null,
+            });
+
+            await assert.rejects(
+                () =>
+                    t.service.writeSuccessor(
+                        previous,
+                        contractData({ effectiveFrom: LATER }),
+                        LATER,
+                        { alsoOfOneEnded: true },
+                    ),
+                (error) => error.getResponse().code === 'SUBSCRIPTION_CONTRACT_ALREADY_CLOSED',
+            );
+        });
+    });
+
     test('with nothing in force, it asks for a running contract on the transaction it is written on', async () => {
         const transactions = new TransactionsHeldToTheirConnection();
         const t = contractsWith({
@@ -430,7 +496,7 @@ function anotherWriterFirst(t, previous, meanwhile = () => {}) {
     return written;
 }
 
-// @requirement SC-CHG-050 — A contract is composed from what runs when it is written, or not written
+// @requirement SC-CHG-056 — A contract is composed from what runs when it is written, or not written
 describe('replacing the contract in force', () => {
     const AT = new Date('2026-08-01T00:00:00.000Z');
 
@@ -487,15 +553,15 @@ const plan = {
  * where it says, and the subscription from `subscriptions` where given.
  */
 function freezeOver(t, source = {}, subscriptions = null) {
-    return new SubscriptionContractFreezeService(
-        givenPlanCatalogSource({
+    return aContractFreeze({
+        catalogs: givenPlanCatalogSource({
             schemaVersion: 1,
             app: { name: 'Demo' },
             currency: 'EUR',
             vatRate: 19,
             plans: [plan],
         }),
-        {
+        entitlements: {
             computeContractLimits: async () => ({
                 limits: { plan: 'STANDARD', quotas: {}, features: new Set() },
                 leftOutBundleVersionIds: [],
@@ -503,19 +569,18 @@ function freezeOver(t, source = {}, subscriptions = null) {
             ...NAMES_AS_WRITTEN,
             invalidateTenant() {},
         },
-        t.service,
-        {
+        contracts: t.service,
+        source: {
             findBoundPlanVersion: async () => boundPlanVersion(plan, 'pv-1'),
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
             ...source,
         },
-        discountsFromTheContract(t.service),
-        null,
+        discounts: discountsFromTheContract(t.service),
         subscriptions,
-    );
+    });
 }
 
-// @requirement SC-CHG-050 — A contract is composed from what runs when it is written, or not written
+// @requirement SC-CHG-056 — A contract is composed from what runs when it is written, or not written
 describe('a plan change beside another writer', () => {
     /** A moment after `LATER`: when the freeze that loses its first attempt takes effect. */
     const A_MOMENT_AFTER = new Date(LATER.getTime() + 5);
@@ -632,7 +697,7 @@ describe('a plan change beside another writer', () => {
         return written.effectiveUntil?.toISOString() ?? null;
     }
 
-    // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+    // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
     test('a change that read the subscription before its cancellation writes a contract that ends with it', async () => {
         assert.equal(
             await endWrittenOver(null, CANCELLED_FOR),
@@ -641,7 +706,7 @@ describe('a plan change beside another writer', () => {
         );
     });
 
-    // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+    // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
     test('and one that read a later end writes the end the subscription has', async () => {
         assert.equal(
             await endWrittenOver(new Date('2027-06-30T22:00:00.000Z'), CANCELLED_FOR),

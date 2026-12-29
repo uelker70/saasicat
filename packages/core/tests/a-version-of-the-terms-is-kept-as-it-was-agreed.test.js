@@ -146,7 +146,7 @@ describe('the archive of the terms', () => {
     }
 });
 
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 describe('what a scheduled change or a booking recorded as agreed', () => {
     const AGREED_AT = new Date('2026-10-05T09:00:00.000Z');
     const columns = (overrides = {}) => ({

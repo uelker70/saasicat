@@ -54,6 +54,7 @@ import {
     lateContractBeginsAt,
     momentBefore,
     untilItsContractHolds,
+    writeTheContractDueFirst,
     type ChangeTriedFirst,
     type ContractFailure,
     type DueMoveFirst,
@@ -584,7 +585,7 @@ export class PendingPlanMaterializationService {
      * describes otherwise than their subscription schedules them: no later run
      * makes those either (`SC-CHG-043`). Not recorded is one whose cancellation
      * settled it, nor one its subscriber scheduled anew while the run worked,
-     * which the next run makes (`SC-BUN-114`). The subscription is therefore
+     * which the next run makes (`SC-BUN-118`). The subscription is therefore
      * read on both sides of the query, and is apart from it on both only where
      * nobody moved it in between.
      */
@@ -828,6 +829,7 @@ export class PendingPlanMaterializationService {
         let lastRead: SubscriptionUsageRecord | null = null;
         let madeUnderTheLock;
         try {
+            await this.assertItHasItsContract(change.tenantId);
             madeUnderTheLock = await untilItsContractHolds(() =>
                 this.lock.decideUntilItHolds(
                     change.tenantId,
@@ -863,6 +865,15 @@ export class PendingPlanMaterializationService {
             );
         }
         return 'applied';
+    }
+
+    /** Throws `DueChangeNotMade` where the contract the change would succeed is due and cannot be written. */
+    private async assertItHasItsContract(tenantId: string): Promise<void> {
+        try {
+            await writeTheContractDueFirst(this.contractFreeze, tenantId);
+        } catch (error) {
+            throw notConcluded(null, error);
+        }
     }
 
     /**
@@ -1023,6 +1034,7 @@ export class PendingPlanMaterializationService {
                     boundAt,
                     addOnsEnding: addOns.addOnsEnding,
                     addOnsEndAt: boundAt,
+                    addOnsLeftOut: [],
                     addOnMoved: null,
                     terms: null,
                     onlyAsSuccessor: false,

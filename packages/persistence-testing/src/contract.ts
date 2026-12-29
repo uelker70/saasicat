@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, test, type TestContext } from 'node:test';
 import type {
+    ActivationContractDueNotice,
     BookingCancellationRead,
     BookingVersionRead,
     CancelSubscriptionBundleData,
@@ -816,14 +817,6 @@ const CONTRACT_GAPS: Record<
         present: ({ adapter, seed }) =>
             Boolean(
                 adapter.subscriptionBundleRepository?.endNow &&
-                typeof seed.createBundleVersion === 'function',
-            ),
-    },
-    bookingsEndPutBack: {
-        reason: 'adapter provides no SubscriptionBundleRepository that puts back a booking ended at once',
-        present: ({ adapter, seed }) =>
-            Boolean(
-                adapter.subscriptionBundleRepository?.restoreCancellation &&
                 typeof seed.createBundleVersion === 'function',
             ),
     },
@@ -3522,7 +3515,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-114
+        // @requirement SC-BUN-118
         test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.tenantSubscriptionWrite) {
@@ -3733,7 +3726,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-114
+        // @requirement SC-BUN-118
         test('the record of a subscription carries the whole change it schedules, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             const writer = adapter.tenantSubscriptionWrite;
@@ -5624,7 +5617,61 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(unchanged?.effectiveUntil, null, 'still running');
         });
 
-        // @requirement SC-CANC-041
+        // @requirement SC-CHG-057
+        test('a contract ended since is superseded where the caller read it so, and nowhere else', async (t) => {
+            // The contract an activation left may end with the subscription
+            // before the activation's own is written. Superseded without the
+            // status the caller read, one that another writer ended would be
+            // taken for the one in force.
+            const contracts = harness.adapter.subscriptionContractRepository;
+            const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+            if (!contracts || !createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            const { subscriberId } = await createSubscriber({ legalName: 'Nachtrag GmbH' });
+            const parties = partiesWith(subscriberId, 'Nachtrag GmbH');
+            const endedAt = new Date('2026-09-30T00:00:00.000Z');
+            const at = new Date('2026-08-31T00:00:00.000Z');
+            const { id, tenantId } = await contracts.create(
+                contractFromOffer('offer-ended-since', parties),
+            );
+            const running = { tenantId, at, readEffectiveUntil: null };
+            const ended = { tenantId, at, readEffectiveUntil: endedAt };
+            const asEnded = { readStatus: 'terminated' } as const;
+
+            assert.equal(
+                await contracts.supersede(id, { ...running, ...asEnded }),
+                null,
+                'it runs, and was read as ended',
+            );
+            await contracts.terminate(id, {
+                tenantId,
+                effectiveUntil: endedAt,
+                status: 'terminated',
+            });
+            assert.equal(
+                await contracts.supersede(id, ended),
+                null,
+                'it ended, and was not read so',
+            );
+            assert.equal(
+                await contracts.supersede(id, { ...running, ...asEnded }),
+                null,
+                'it was read with another end',
+            );
+
+            const superseded = await contracts.supersede(id, { ...ended, ...asEnded });
+            assert.equal(superseded?.status, 'superseded');
+            assert.equal(superseded?.effectiveUntil?.toISOString(), at.toISOString());
+            assert.equal(
+                await contracts.supersede(id, { ...ended, ...asEnded }),
+                null,
+                'another successor took its place',
+            );
+        });
+
+        // @requirement SC-CANC-047
         test('an end is written into a contract that runs, earlier or later, and into none that is over', async (t) => {
             // A successor may take a contract's place after the caller that
             // ends it read it. An end written by the id alone would land in the
@@ -18537,6 +18584,39 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
+            // @requirement SC-CHG-057
+            scenario(
+                'the contract an activation owes is read back as it was recorded, once',
+                async (notices) => {
+                    const activatedAt = '2026-10-15T09:00:00.123Z';
+                    const content: ActivationContractDueNotice = {
+                        kind: 'activation-contract-due',
+                        tenantId: NOTICE.tenantId,
+                        subscriptionId: NOTICE.subscriptionId,
+                        activatedAt,
+                        planKey: 'STANDARD',
+                        planVersionId: null,
+                        billingCycle: 'MONTHLY',
+                        termsVersion: null,
+                        cancellationNoticeDays: 0,
+                        contractLeftEndsAt: '2026-11-30T23:00:00.000Z',
+                        codeRedeemedAt: null,
+                        codeRedeemedBeside: 'TWENTY',
+                    };
+                    const { kind } = content;
+                    const due = { ...NOTICE, kind, subject: activatedAt, content };
+
+                    assert.equal(await notices.record([due], RUN_AT), 1);
+                    assert.equal(await notices.record([due], LATER), 0, 'recorded a second time');
+
+                    const kept = await notices.listForSubscription(NOTICE.subscriptionId);
+                    assert.deepEqual(
+                        kept.map((one) => [one.kind, one.subject, one.content, one.delivery]),
+                        [[kind, activatedAt, content, null]],
+                    );
+                },
+            );
+
             scenario('the first run records the notice and holds it', async (notices) => {
                 const claimed = await notices.claim(NOTICE, CONTENT, RUN_AT, LEASE_START);
                 assert.ok(claimed?.id, 'the adapter assigns the id');
@@ -20628,133 +20708,6 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     await repository.endNow(NO_SUCH_BOOKING, {
                         at,
                         expectedCanceledEffectiveAt: declaredFor,
-                    }),
-                    null,
-                );
-            });
-        });
-
-        describe('a booking ended at once, put back', () => {
-            test('has the cancellation it had, and only while it still ends where it was ended', async (t) => {
-                const repository = harness.adapter.subscriptionBundleRepository;
-                const { seed } = harness;
-                if (!repository?.restoreCancellation || !seed.createBundleVersion) {
-                    missing(t, 'bookingsEndPutBack');
-                    return;
-                }
-                const { planVersionId } = await seed.createPlanVersion({
-                    planKey: 'PUT_BACK_ADD_ON',
-                    version: 1,
-                    quotas: {},
-                    features: [],
-                    published: true,
-                });
-                const { bundleVersionId } = await seed.createBundleVersion({
-                    bundleKey: 'PUT_BACK_AT_ONCE',
-                    features: ['BANK_SYNC'],
-                });
-                const { subscriptionId } = await seed.createSubscription({
-                    tenantId: 'tenant-put-back-booking',
-                    plan: 'PUT_BACK_ADD_ON',
-                    planVersionId,
-                });
-                const booking = (startedAt: string) =>
-                    repository.add({
-                        subscriptionId,
-                        bundleVersionId,
-                        startedAt: new Date(startedAt),
-                        minimumTermEndsAt: new Date('2027-02-01T00:00:00.000Z'),
-                        agreement: null,
-                        billingCycle: 'MONTHLY',
-                        currentPeriodStart: new Date('2026-05-01T00:00:00.000Z'),
-                        currentPeriodEnd: new Date('2026-06-01T00:00:00.000Z'),
-                    });
-                const at = new Date('2026-05-12T14:30:00.250Z');
-                const endedAt = (id: string) =>
-                    repository.cancel(id, { canceledAt: at, canceledEffectiveAt: at });
-
-                const running = await booking('2026-02-01T00:00:00.000Z');
-                const ended = await endedAt(running.id);
-                assert.equal(
-                    await repository.restoreCancellation(running.id, {
-                        endedAt: new Date('2026-05-12T14:30:00.251Z'),
-                        canceledAt: null,
-                        canceledEffectiveAt: null,
-                    }),
-                    null,
-                    'a booking ended at another moment is left as it is',
-                );
-                const restored = await repository.restoreCancellation(running.id, {
-                    endedAt: at,
-                    canceledAt: null,
-                    canceledEffectiveAt: null,
-                });
-                assert.ok(restored, 'the booking is put back');
-                assert.equal(restored.canceledAt, null);
-                assert.equal(restored.canceledEffectiveAt, null);
-                /** A booking without its cancellation and the moment it was last written. */
-                const unended = ({
-                    canceledAt: _canceledAt,
-                    canceledEffectiveAt: _effectiveAt,
-                    updatedAt: _written,
-                    ...rest
-                }: typeof ended) => rest;
-                assert.deepEqual(unended(restored), unended(ended), 'nothing else of it changes');
-                assert.equal(
-                    (await repository.findById(running.id))?.canceledAt,
-                    null,
-                    'and read so afterwards',
-                );
-                assert.equal(
-                    await repository.restoreCancellation(running.id, {
-                        endedAt: at,
-                        canceledAt: null,
-                        canceledEffectiveAt: null,
-                    }),
-                    null,
-                    'a second put-back finds no end to take back',
-                );
-
-                const declaredAt = new Date('2026-04-10T00:00:00.000Z');
-                const declaredFor = new Date('2027-02-01T00:00:00.000Z');
-                const cancelled = await booking('2026-03-01T00:00:00.000Z');
-                await endedAt(cancelled.id);
-                const back = await repository.restoreCancellation(cancelled.id, {
-                    endedAt: at,
-                    canceledAt: declaredAt,
-                    canceledEffectiveAt: declaredFor,
-                });
-                assert.equal(back?.canceledAt?.toISOString(), declaredAt.toISOString());
-                assert.equal(
-                    back?.canceledEffectiveAt?.toISOString(),
-                    declaredFor.toISOString(),
-                    'a cancellation declared for a later date is declared again, as it was',
-                );
-
-                const endingLater = await booking('2026-04-01T00:00:00.000Z');
-                await repository.cancel(endingLater.id, {
-                    canceledAt: at,
-                    canceledEffectiveAt: declaredFor,
-                });
-                assert.equal(
-                    await repository.restoreCancellation(endingLater.id, {
-                        endedAt: at,
-                        canceledAt: null,
-                        canceledEffectiveAt: null,
-                    }),
-                    null,
-                    'a cancellation declared at that moment for a later one is no end at once',
-                );
-                assert.equal(
-                    (await repository.findById(endingLater.id))?.canceledEffectiveAt?.toISOString(),
-                    declaredFor.toISOString(),
-                    'and stays as declared',
-                );
-                assert.equal(
-                    await repository.restoreCancellation(NO_SUCH_BOOKING, {
-                        endedAt: at,
-                        canceledAt: null,
-                        canceledEffectiveAt: null,
                     }),
                     null,
                 );
@@ -22945,7 +22898,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 describe(opening.what, () => openingAPeriod(opening));
             }
 
-            // @requirement SC-BUN-114
+            // @requirement SC-BUN-118
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22986,7 +22939,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-114
+            // @requirement SC-BUN-118
             test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -23026,7 +22979,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-114
+            // @requirement SC-BUN-118
             test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -23162,7 +23115,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-114
+        // @requirement SC-BUN-118
         describe("a change of the subscription written on the caller's transaction", () => {
             /** What a write that does not land on its caller's transaction waits for. */
             const WAITS_FOR_ITS_CALLER =
@@ -23176,6 +23129,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const TRIAL_ENDED = PERIOD_START;
             const BOOKING_ENDED_AT = new Date('2026-03-01T00:00:00.000Z');
             const DECLARED_AT = new Date('2026-03-10T09:00:00.000Z');
+            /** When a subscription cancelled for later ends unless it is ended at once. */
+            const DECLARED_FOR = new Date('2026-05-01T00:00:00.000Z');
+            /** When one ended at once ends. */
+            const ENDED_AT_ONCE = new Date('2026-03-12T14:30:00.250Z');
 
             /**
              * A tenant on STARTER, the plan TARGET it changes to, and how its
@@ -23185,7 +23142,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             async function changeable(
                 t: TestContext,
                 tenantId: string,
-                needs: { locking?: boolean; onboarding?: boolean; trial?: boolean },
+                needs: {
+                    locking?: boolean;
+                    onboarding?: boolean;
+                    trial?: boolean;
+                    declared?: boolean;
+                },
             ) {
                 const { seed, adapter } = harness;
                 if (
@@ -23206,6 +23168,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
                 if (needs.trial && !writer.convertTrial) {
                     missing(t, 'trialsConverted');
+                    return undefined;
+                }
+                if (needs.declared && !writer.endNow) {
+                    missing(t, 'subscriptionsEndedNow');
                     return undefined;
                 }
                 const redemptions = adapter.promoCodeRedemptionRepository;
@@ -23238,6 +23204,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     planVersionId: starter.planVersionId,
                     ...(needs.trial && { status: 'TRIAL', trialEndsAt: TRIAL_ENDED }),
                 });
+                if (needs.declared) {
+                    await writer.cancelSubscription(tenantId, {
+                        canceledAt: CANCELLED_ELSEWHERE,
+                        effectiveAt: DECLARED_FOR,
+                        terminateNow: false,
+                    });
+                }
                 const promo = needs.onboarding
                     ? await seed.createPromoCode({
                           code: 'ON-ITS-TRANSACTION',
@@ -23442,12 +23415,31 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 nextStatus: 'ACTIVE',
             };
 
-            /** The writes that change a plan, each claiming the cancellation it is handed, and the one that records a cancellation. */
+            /** The cancellation of a subscription, as read; `endedAtOnce` is how an end at once leaves it. */
+            const cancellationStanding = (usage: SubscriptionUsageRecord | null) => [
+                usage?.canceledAt?.toISOString(),
+                usage?.canceledEffectiveAt?.toISOString(),
+                usage?.status,
+            ];
+            const endedAtOnce = () => [
+                ENDED_AT_ONCE.toISOString(),
+                ENDED_AT_ONCE.toISOString(),
+                'CANCELED',
+            ];
+
+            /**
+             * The writes that change a plan, each claiming the cancellation it is handed, the one
+             * that records a cancellation, and the two that end a subscription at once.
+             */
             const CHANGES: ReadonlyArray<{
                 what: string;
                 onboarding?: boolean;
                 /** Whether it is written on a trial that ran out. */
                 trial?: boolean;
+                /** Whether it is written on a subscription cancelled for later. */
+                declared?: boolean;
+                /** Whether it ends the subscription at once, beside the record its rest is credited from. */
+                endsAtOnce?: boolean;
                 /** Whether it is refused for a cancellation other than the one it is handed. */
                 refused: boolean;
                 write: (
@@ -23594,10 +23586,56 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         'ACTIVE',
                     ],
                 },
+                {
+                    what: 'an end at once',
+                    endsAtOnce: true,
+                    refused: false,
+                    write: async (given, tx) => {
+                        const { alreadyCanceled, ...answered } =
+                            await given.writer.cancelSubscription(
+                                given.tenantId,
+                                {
+                                    canceledAt: ENDED_AT_ONCE,
+                                    effectiveAt: ENDED_AT_ONCE,
+                                    terminateNow: true,
+                                },
+                                tx,
+                            );
+                        assert.equal(answered.status, 'CANCELED', 'answered from elsewhere');
+                        return { claimed: !alreadyCanceled };
+                    },
+                    standing: cancellationStanding,
+                    written: endedAtOnce,
+                },
+                {
+                    what: 'an end at once of a subscription cancelled for later',
+                    endsAtOnce: true,
+                    declared: true,
+                    refused: true,
+                    write: async (given, tx, expectedCanceledAt) => {
+                        const expectedCanceledEffectiveAt = expectedCanceledAt ?? DECLARED_FOR;
+                        const answered = await given.writer.endNow?.(
+                            given.tenantId,
+                            { at: ENDED_AT_ONCE, expectedCanceledEffectiveAt },
+                            tx,
+                        );
+                        assert.ok(answered, 'premise: the store ends one cancelled for later');
+                        const { ended, canceledEffectiveAt } = answered;
+                        assert.deepEqual(
+                            canceledEffectiveAt,
+                            ended ? ENDED_AT_ONCE : DECLARED_FOR,
+                            'answered from elsewhere',
+                        );
+                        return { claimed: ended };
+                    },
+                    standing: cancellationStanding,
+                    written: endedAtOnce,
+                },
             ];
 
             for (const change of CHANGES) {
-                const needs = { onboarding: change.onboarding, trial: change.trial };
+                const { onboarding, trial, declared } = change;
+                const needs = { onboarding, trial, declared };
 
                 test(`${change.what} written on a transaction that rolls back leaves the subscription as it was`, async (t) => {
                     const given = await changeable(t, 'tenant-change-rolled-back', needs);
@@ -23755,6 +23793,73 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         change.redeems ? given.promoCodeId : null,
                         'redeemed once, by the write that claimed',
                     );
+                });
+            }
+
+            for (const { what, write, declared, standing, written } of CHANGES.filter(
+                ({ endsAtOnce }) => endsAtOnce,
+            )) {
+                /**
+                 * The subscription of `tenantId`, and what ends it on a transaction with the
+                 * record its rest is credited from; undefined where the store keeps no notices.
+                 */
+                const endedWithItsRecord = async (t: TestContext, tenantId: string) => {
+                    const notices = harness.adapter.subscriptionNotices;
+                    if (!notices) {
+                        missing(t, 'subscriptionNotices');
+                        return undefined;
+                    }
+                    const given = await changeable(t, tenantId, { declared });
+                    if (!given) return undefined;
+                    const key: SubscriptionNoticeKey = {
+                        tenantId,
+                        subscriptionId: given.subscriptionId,
+                        kind: 'ended-at-once',
+                        subject: 'ended',
+                    };
+                    const content = { kind: key.kind, endedAt: ENDED_AT_ONCE.toISOString() };
+                    return {
+                        given,
+                        end: async (tx: TransactionContext) => {
+                            await notices.record([{ ...key, content }], ENDED_AT_ONCE, tx);
+                            await write(given, tx, null);
+                        },
+                        records: async () =>
+                            (await notices.listForSubscription(given.subscriptionId)).map(
+                                ({ kind, subject }) => [kind, subject],
+                            ),
+                    };
+                };
+
+                // @requirement SC-CANC-024
+                test(`${what} and the record of it, written under the lock on one transaction, stand together once it commits`, async (t) => {
+                    const scenario = await endedWithItsRecord(t, 'tenant-ended-with-its-record');
+                    if (!scenario) return;
+                    const { given, end, records } = scenario;
+
+                    await underItsOwnLock(given, end);
+
+                    assert.deepEqual(standing(await given.read()), written(given));
+                    assert.deepEqual(await records(), [['ended-at-once', 'ended']]);
+                });
+
+                // @requirement SC-CANC-024
+                test(`${what} and the record of it, written under the lock on one transaction, are both undone where it rolls back`, async (t) => {
+                    const scenario = await endedWithItsRecord(t, 'tenant-end-taken-back');
+                    if (!scenario) return;
+                    const { given, end, records } = scenario;
+                    const givenUp = new Error('the caller gives up after the end');
+
+                    await assert.rejects(
+                        underItsOwnLock(given, async (tx) => {
+                            await end(tx);
+                            throw givenUp;
+                        }),
+                        (error) => error === givenUp,
+                    );
+
+                    assert.deepEqual(await given.read(), given.before, 'the subscription runs on');
+                    assert.deepEqual(await records(), [], 'and no end is on record');
                 });
             }
 
@@ -24457,8 +24562,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
 
             // A deletion waits for a change of plan that is due, and one left
-            // out of this read reads as none (`SC-PRIV-034`).
-            // @requirement SC-PRIV-034
+            // out of this read reads as none (`SC-PRIV-035`).
+            // @requirement SC-PRIV-035
             test('carry the change each has scheduled and its cancellation', async (t) => {
                 const { subscriptionUsage: usage, tenantSubscriptionWrite: writer } =
                     harness.adapter;

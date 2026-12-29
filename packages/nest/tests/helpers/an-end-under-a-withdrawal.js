@@ -9,8 +9,13 @@ const CONFIRMED = { by: 'web:admin@t1.example:tenant-self-service' };
  * `tenant`, told that `featureKey` is withdrawn from `from`, January unless
  * named: `endsIt()` ends the subscription for it, or its first add-on where
  * `endsAddOn`, and `showsIt()` is what the question before it says.
+ * `reductionNet` is what the notice takes off its price: left out, a line of
+ * nothing the contract still misses, and with `null` none.
  */
-export function endsAtOnceUnder(tenant, { featureKey, endsAddOn = false, from = JANUARY }) {
+export function endsAtOnceUnder(
+    tenant,
+    { featureKey, endsAddOn = false, from = JANUARY, reductionNet },
+) {
     const { account, endsAtOnce } = tenant;
     const subscriptionBundleId = endsAddOn ? account.bookings[0].id : null;
     account.toldOfWithdrawal({
@@ -23,7 +28,7 @@ export function endsAtOnceUnder(tenant, { featureKey, endsAddOn = false, from = 
     });
     Object.assign(account.told.at(-1).content, {
         tenantId: 't1',
-        lines: [{ subscriptionBundleId }],
+        lines: [{ subscriptionBundleId, reductionNet }],
     });
     return {
         ...tenant,

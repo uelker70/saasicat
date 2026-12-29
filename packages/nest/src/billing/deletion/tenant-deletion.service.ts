@@ -20,7 +20,7 @@
 //
 // Nor while the platform holds it itself: its subscription is a pilot, the
 // operator has suspended it (`SC-PRIV-030`), or a change of its plan is due and
-// not made (`SC-PRIV-034`), so that nothing is charged from the date of the
+// not made (`SC-PRIV-035`), so that nothing is charged from the date of the
 // change on and the deletion would take what is owed along. The run keeps with
 // the end from when it first found that and by what, and the record of the
 // deletion, once nothing holds it any more, carries that finding. A deletion
@@ -361,7 +361,8 @@ export class TenantDeletionService implements OnModuleInit {
         @Optional()
         @Inject(SubscriberChargeService)
         private readonly charges:
-            | (Pick<SubscriberChargeService, 'recordChargesBeforeErasing'> & AccountsWorkedOut)
+            | (Pick<SubscriberChargeService, 'recordChargesBeforeErasing' | 'writeTheContractDue'> &
+                  AccountsWorkedOut)
             | null = null,
     ) {}
 
@@ -540,7 +541,11 @@ export class TenantDeletionService implements OnModuleInit {
      * anything holds the tenant (`heldBeforeBeginning`), and does not ask the
      * application what it keeps where that is known before; nor where what the
      * tenant still owes could not be charged: `halted` where its account cannot
-     * be read, which its page says too, and `failed` otherwise.
+     * be read, which its page says too, and `failed` otherwise. So too where the
+     * contract its activation still owes cannot be written (`SC-CHG-057`). That
+     * is tried before the second look at what holds the tenant: without the
+     * contract it can read as one that never had any, whom nothing was ever to
+     * be charged under and no change of plan holds.
      */
     private async begin(
         holds: TenantAccessHoldPort,
@@ -561,6 +566,7 @@ export class TenantDeletionService implements OnModuleInit {
         // missing and nothing holds, the deletion has begun since; named again
         // so that the subscriber is known from here on.
         if (held || !subscriber) return held;
+        if (!(await this.writesTheContractDue(end.tenantId))) return 'failed';
         const keep = await whatATenantKeeps(this.keep, end.tenantId, DELETION_STEP_TIMEOUT_MS);
         // Read again last before the transaction that begins the deletion, as
         // close to it as the stores allow: neither the contracts nor the
@@ -587,7 +593,7 @@ export class TenantDeletionService implements OnModuleInit {
             this.logger.error(
                 `What tenant ${end.tenantId} still owes could not be charged ` +
                     `(${failureCodeOf(uncharged.error)}), and once it is deleted nothing can be; ` +
-                    'its deletion does not begin, and the next run tries again (SC-PRIV-034).',
+                    'its deletion does not begin, and the next run tries again (SC-PRIV-035).',
                 stackOf(uncharged.error),
             );
             return 'failed';
@@ -617,12 +623,28 @@ export class TenantDeletionService implements OnModuleInit {
         return this.heldBeforeBeginning(end, round, { ...found, suspended: true });
     }
 
+    /** Has the contract an activation of `tenantId` still owes written; false, and said, where it cannot be. */
+    private async writesTheContractDue(tenantId: string): Promise<boolean> {
+        try {
+            await this.charges?.writeTheContractDue(tenantId);
+            return true;
+        } catch (error) {
+            this.logger.error(
+                `The contract of tenant ${tenantId}'s activation is due and could not be written ` +
+                    `(${failureCodeOf(error)}), and once it is deleted nothing can be charged ` +
+                    'under it; its deletion does not begin, and the next run tries again (SC-PRIV-035).',
+                stackOf(error),
+            );
+            return false;
+        }
+    }
+
     /**
      * Charges what the records of `tenantId` give rise to by `now` and nobody
      * has written yet, the periods no renewal has opened included; what that
      * threw, or null where it went through. Written before the deletion begins
      * because the account is derived from the subscription, which the application
-     * erases: what is left out here is never charged (`SC-PRIV-034`). A tenant
+     * erases: what is left out here is never charged (`SC-PRIV-035`). A tenant
      * that owes nothing more, has no contract, or whose subscription the
      * application does not find for it gives rise to nothing.
      */
@@ -705,7 +727,7 @@ export class TenantDeletionService implements OnModuleInit {
 
     /**
      * Keeps with `end` that the platform holds its deletion by `by` from `now`
-     * on, where nothing is kept yet (`SC-PRIV-030`, `SC-PRIV-034`). What else
+     * on, where nothing is kept yet (`SC-PRIV-030`, `SC-PRIV-035`). What else
      * holds it — a contract, a missing subscriber, a pilot that cannot be told, an
      * account that cannot be read — is no hold the platform found and is kept
      * nowhere. Where it cannot be
@@ -1146,7 +1168,7 @@ function whyItHolds(
                 'so nothing is charged from that date on and the deletion would lose it; the ' +
                 `audit log says why the change fails, under ${SCHEDULED_CHANGE_FAILED}, and where ` +
                 'it has no such entry the `pendingPlanQueryPort` does not name the change, so no ' +
-                'run makes it (SC-PRIV-034)'
+                'run makes it (SC-PRIV-035)'
             );
         case 'account-unreadable':
             return found.account?.why ?? 'what it still owes cannot be worked out';

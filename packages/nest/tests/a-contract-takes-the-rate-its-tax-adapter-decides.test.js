@@ -13,11 +13,8 @@ import {
 } from '../dist/testing/index.js';
 import { SubscriberService } from '../dist/subscriber/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
-import {
-    SubscriptionContractFreezeService,
-    TaxTreatments,
-    givenPlanCatalogSource,
-} from '../dist/billing/index.js';
+import { TaxTreatments, givenPlanCatalogSource } from '../dist/billing/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { buildOfferService } from './helpers/checkout-catalogue.js';
 import { fakeContractRepo, fakeSubscriberRepo } from './helpers/conclusion.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
@@ -610,9 +607,9 @@ const STANDARD = {
 /** The freeze a plan change runs for `tenant-1`, whose subscriber has these details. */
 async function freezingFor(details) {
     const { service: contracts, repo } = await serviceWith(details);
-    const freeze = new SubscriptionContractFreezeService(
-        givenPlanCatalogSource({ schemaVersion: 1, ...SETTINGS, plans: [STANDARD] }),
-        {
+    const freeze = aContractFreeze({
+        catalogs: givenPlanCatalogSource({ schemaVersion: 1, ...SETTINGS, plans: [STANDARD] }),
+        entitlements: {
             ...NAMES_AS_WRITTEN,
             invalidateTenant() {},
             computeContractLimits: async () => ({
@@ -621,12 +618,12 @@ async function freezingFor(details) {
             }),
         },
         contracts,
-        {
+        source: {
             findBoundPlanVersion: async () => boundPlanVersion(STANDARD),
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
         },
-        discountsFromTheContract(contracts),
-    );
+        discounts: discountsFromTheContract(contracts),
+    });
     return { freeze, repo };
 }
 

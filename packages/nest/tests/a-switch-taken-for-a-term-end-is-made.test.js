@@ -78,7 +78,7 @@ const endedAfterTheMoment = (tenantId) =>
 beforeEach((t) => t.mock.timers.enable({ apis: ['Date'], now: ON_TIME.getTime() }));
 
 // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 describe('the contract a switch taken for the end of the term is made in', () => {
     test('records what the subscriber agreed to when they took it, and the schedule goes with it', async () => {
         const agreed = {

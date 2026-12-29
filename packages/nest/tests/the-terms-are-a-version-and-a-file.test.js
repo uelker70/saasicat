@@ -271,7 +271,7 @@ describe('a contract records the version of the terms the subscriber agreed to',
         assert.equal((await repo.findById(first.id)).termsVersion, '2026-10');
     });
 
-    // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+    // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
     test('a successor the operator writes keeps the version and the days of notice of the contract it replaces', async () => {
         const { repo, contracts: before } = await contractsUnder(TERMS);
         const first = await before.create(contractFor(new Date('2026-06-01')));
@@ -294,7 +294,7 @@ describe('a contract records the version of the terms the subscriber agreed to',
         );
     });
 
-    // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+    // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
     test('and refuses to keep the days of one rhythm in a contract of another, writing nothing', async () => {
         const { repo, contracts } = await contractsUnder(TERMS);
         const first = await contracts.create(contractFor(new Date('2026-06-01')));

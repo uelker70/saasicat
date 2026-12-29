@@ -23,7 +23,7 @@ import {
 import { EntitlementService } from '../../dist/entitlement/index.js';
 import { SubscriptionContractService } from '../../dist/subscription-contract/index.js';
 import { reductionsOver } from './a-contract-written-again.js';
-import { anAccount, line, utc } from './charge-journal.js';
+import { anAccount, freezeBoundLater, line, utc } from './charge-journal.js';
 import {
     ADD_ONS,
     addOn,
@@ -151,13 +151,29 @@ const IN_AUSTRIA = {
 
 /**
  * The contract service over the account's contracts, its rates decided by a tax
- * adapter with `taxAdapter`, and the store its subscribers are kept in.
+ * adapter with `taxAdapter`, and the store its subscribers are kept in. With
+ * `terms`, a contract records what the file names: those and `agreedNotice`.
  */
-async function contractServiceOver(account, transactions, taxAdapter) {
+async function contractServiceOver(
+    account,
+    transactions,
+    { taxAdapter, terms, agreedNotice, timeZone },
+) {
     if (!taxAdapter) {
         const { service, repository } = await subscribersFor(['t1'], CATALOG);
+        const file = terms && {
+            timeZone,
+            terms,
+            tenantBilling: { cancellationNoticeDays: agreedNotice },
+        };
         return {
-            contracts: new SubscriptionContractService(account.contracts, service, transactions),
+            contracts: new SubscriptionContractService(
+                account.contracts,
+                service,
+                transactions,
+                null,
+                file ?? null,
+            ),
             subscribers: repository,
             subscriberService: service,
         };
@@ -240,7 +256,8 @@ const sourceOver = (account, bookings, { alsoSold, priceOf }) => ({
  * installation, and `noticeDays` the notice its contract agreed. `discovery`
  * is what the code says of its features, none unless named; `plannedOnly` names
  * those the catalogue marks as without code, and `withdrawals` the features the
- * operator has withdrawn.
+ * operator has withdrawn. `underAContract: false` is a subscription that has
+ * none and never had one.
  */
 export async function aTenantAboutToChange(
     t,
@@ -267,10 +284,13 @@ export async function aTenantAboutToChange(
         scheduledChangesAreMade = true,
         versionsAreRetired = true,
         timeZone = 'UTC',
+        terms,
+        agreedNotice,
         noticeDays,
         discovery = null,
         plannedOnly = [],
         withdrawals = [],
+        underAContract = true,
         prepare = () => {},
     } = {},
 ) {
@@ -291,12 +311,10 @@ export async function aTenantAboutToChange(
             ...columnsOfPeriodOpened(window.start, window.end, 'UTC'),
             ...subscription,
         },
-        freeze: heals
-            ? {
-                  freezeOnPlanChange: (...given) => healing.freeze.freezeOnPlanChange(...given),
-                  hasContractInForce: (...given) => healing.freeze.hasContractInForce(...given),
-              }
-            : null,
+        freeze: heals ? freezeBoundLater(() => healing.freeze) : null,
+        lock: {
+            decideUntilItHolds: (...given) => healing.lock.decideUntilItHolds(...given),
+        },
         reductions: heals
             ? { recordReductions: (...given) => healing.reductions.recordReductions(...given) }
             : null,
@@ -317,7 +335,8 @@ export async function aTenantAboutToChange(
             createdAt: startedAt,
         });
     }
-    await account.contract({
+    const concludes = underAContract ? account.contract : async () => null;
+    await concludes({
         effectiveFrom: startedAt,
         until: account.subscription.canceledEffectiveAt,
         noticeDays,
@@ -361,9 +380,10 @@ export async function aTenantAboutToChange(
         features: plannedOnly.map((key) => ({ key, name: key, plannedOnly: true })),
     });
     const reads = async () => entitledTo(account);
+    const subscriptionRows = { findByTenantId: reads, findByTenantIdLocked: reads };
     const entitlements = new EntitlementService(
         catalogs,
-        { findByTenantId: reads, findByTenantIdLocked: reads },
+        subscriptionRows,
         { findActive: async (planKey) => PLAN_VERSIONS[onSale[planKey]] },
         transactions,
         null,
@@ -386,11 +406,18 @@ export async function aTenantAboutToChange(
     const { contracts, subscribers, subscriberService } = await contractServiceOver(
         account,
         transactions,
-        taxAdapter,
+        { taxAdapter, terms, agreedNotice, timeZone },
     );
     const ledger = keepsAnAccount ? account.ledger : null;
     const promo = { redeemed };
     const reductions = await reductionsOver(account, ledger);
+    const lock = new BookingLock(
+        transactions,
+        subscriptionRows,
+        bookings,
+        entitlements,
+        account.contracts,
+    );
     const freeze = new SubscriptionContractFreezeService(
         catalogs,
         entitlements,
@@ -407,27 +434,23 @@ export async function aTenantAboutToChange(
         plans,
         notices,
         readsBookings ? bookings : null,
-        new BookingLock(
-            transactions,
-            { findByTenantIdLocked: reads },
-            bookings,
-            entitlements,
-            account.contracts,
-        ),
+        lock,
         bundles,
         {
+            ...subscriptionRows,
             findByTenantIdLocked: async () => {
                 const { planVersionId, ...record } = await reads();
                 return saysWhatIsBound ? { ...record, planVersionId } : record;
             },
         },
     );
-    Object.assign(healing, { freeze, reductions });
+    Object.assign(healing, { freeze, lock, reductions });
 
     const tenant = {
         account,
         contracts,
         freeze,
+        reductions,
         transactions,
         /** What the services of a change are composed over, beside the freeze. */
         platform: {
@@ -469,6 +492,7 @@ export async function aTenantAboutToChange(
                     boundAt: change.effectiveFrom,
                     addOnsEnding: change.ends,
                     addOnsEndAt: endsAddOnsAt(change),
+                    addOnsLeftOut: [],
                     addOnMoved: change.moves ?? null,
                     terms: change.terms ?? null,
                     onlyAsSuccessor: change.isMadeByARun ?? false,

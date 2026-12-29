@@ -23,6 +23,39 @@ export function contractRunsFrom(
     );
 }
 
+/**
+ * Whether `contract` ran past `at` and was ended since: with its subscription,
+ * or by an operator or the application. `contractRunsFrom` does not find it,
+ * since it runs no more; but it was in force at `at`, and a contract written
+ * later from that moment takes its place. One that was superseded is none such:
+ * its successor took its place already.
+ */
+export function wasEndedPast(
+    { status, effectiveFrom, effectiveUntil }: SubscriptionContractRecord,
+    at: Date,
+): boolean {
+    return (
+        status === 'terminated' &&
+        effectiveFrom < at &&
+        effectiveUntil !== null &&
+        effectiveUntil > at
+    );
+}
+
+/** The one of `contracts` in force at `at`, or the one that was and is ended since (`wasEndedPast`). */
+export function contractInForceThen(
+    contracts: readonly SubscriptionContractRecord[],
+    at: Date,
+): SubscriptionContractRecord | null {
+    return (
+        contracts.find(
+            (contract) => contract.effectiveFrom <= at && contractRunsFrom(contract, at),
+        ) ??
+        contracts.find((contract) => wasEndedPast(contract, at)) ??
+        null
+    );
+}
+
 /** The earliest of `contracts` in force at `at` or beginning after it, or null where none is. */
 export function earliestRunningFrom(
     contracts: readonly SubscriptionContractRecord[],

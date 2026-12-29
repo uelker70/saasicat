@@ -10,7 +10,7 @@
 // A deletion cannot be taken back, so it takes two steps. The preview says which
 // tenant it is, the day its end announced, what holds the deletion, what its
 // account comes to that nobody has charged yet and the deletion takes along
-// (`SC-ADM-079`), what the tenant has to keep itself and whether it took its
+// (`SC-ADM-080`), what the tenant has to keep itself and whether it took its
 // export, with a fingerprint of all of it; or why the tenant cannot be deleted
 // by hand (`operatorDeletionRefusal`). The confirmation names that fingerprint,
 // the tenant's name as typed, the kind of reason and its text. It is weighed

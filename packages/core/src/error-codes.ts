@@ -270,17 +270,20 @@ export const BILLING_ERROR_CODES = {
      * What the reader was shown before confirming the end of a subscription is
      * no longer what would apply — the date of a cancellation or the deletion
      * day it announces moved, the deletion day an end at once announces moved,
-     * or the cancellation changed while ending at once was being decided —, so
-     * the confirmation is refused rather than silently applied, and nothing is
-     * written. Each route carries what it can say would apply now, so the page
-     * can re-ask instead of guessing:
+     * or, between the decision of an end at once and its write, the
+     * subscription, a cancellation of it or of the add-on, the add-ons booked
+     * or the contracts moved —, so the confirmation is refused rather than
+     * silently applied, and nothing is written. So is an end at once that first
+     * made a change that was due: its credit was reckoned before it. Each route
+     * carries what it can say would apply now, so the page can re-ask instead of
+     * guessing:
      *
      * - a cancellation: `effectiveAt`, `termEndsAt`, `noticeDeadline` and
      *   `afterNoticeDeadline` (the last three null on a repeat, which explains
      *   no decision), and as `deletion` the read-only period, the last readable
      *   day and the deletion day, or null where no day is announced;
-     * - an end at once: `params: {}`, and `deletion` where the deletion day is
-     *   what moved. No dates: it ends now.
+     * - an end at once, of the subscription or of an add-on: `params: {}`, and
+     *   `deletion` where the deletion day is what moved. No dates: it ends now.
      */
     CANCELLATION_TERMS_CHANGED: 'CANCELLATION_TERMS_CHANGED',
     /**
@@ -617,11 +620,12 @@ export const BILLING_ERROR_CODES = {
      */
     FEATURE_WITHDRAWAL_END_NOW_UNSUPPORTED: 'FEATURE_WITHDRAWAL_END_NOW_UNSUPPORTED',
     /**
-     * An add-on was ended at once and the contract without it could not be
-     * written: the store failed. The booking was put back as it was, so it runs
-     * on and nothing is credited; the caller may try again (`SC-BUN-067`). A
-     * contract refused for a reason of its own — the subscriber, the tax — is
-     * answered with that reason's code instead.
+     * An add-on was to be ended at once, and a store failed while the end or the
+     * contract without it was composed or written. Nothing of it stands: the
+     * add-on runs on as it did, nothing is credited and nobody is told of an
+     * end; the caller may try again (`SC-BUN-117`). A contract refused for a
+     * reason of its own — the subscriber, the tax — is answered with that
+     * reason's code instead.
      */
     FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN: 'FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN',
 
@@ -962,11 +966,13 @@ export const CONTRACT_ERROR_CODES = {
      */
     SUBSCRIPTION_CONTRACT_CHANGED: 'SUBSCRIPTION_CONTRACT_CHANGED',
     /**
-     * A run of the platform would have written the tenant's first contract:
-     * no contract is in force at `params.at` for the one it writes to succeed,
-     * and a run concludes none in the subscriber's place (`SC-SUB-055`,
-     * `SC-BUN-092`). Nothing was written. A change the subscriber confirms
-     * writes a first contract; a run that meets this leaves its change undone.
+     * The tenant's first contract is not written, for one of two reasons. A run
+     * of the platform would have written it: no contract is in force at
+     * `params.at` for its own to succeed, and a run concludes none in the
+     * subscriber's place (`SC-SUB-055`, `SC-BUN-092`), so it leaves its change
+     * undone. Or the subscription is over at `params.at`, whoever asked
+     * (`SC-SUB-063`): nothing is owed under it from then on. Nothing was
+     * written.
      */
     SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED: 'SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED',
     /**

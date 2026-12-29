@@ -16,7 +16,6 @@ import {
     type EndNowInput,
     type OpenFirstPeriodInput,
     type OpenNextPeriodInput,
-    type RestoreCancellationInput,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
     type TransactionContext,
@@ -220,28 +219,6 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
             where: { id: subscriptionBundleId },
         });
         return row ? toSubscriptionBundleRecord(row) : null;
-    }
-
-    /**
-     * One guarded `UPDATE`: the moment it was ended at is in the `WHERE`, so a
-     * booking that ends otherwise by now is left as it is.
-     */
-    async restoreCancellation(
-        subscriptionBundleId: string,
-        input: RestoreCancellationInput,
-    ): Promise<SubscriptionBundleRecord | null> {
-        const { count } = await this.db().subscriptionBundle.updateMany({
-            where: {
-                id: subscriptionBundleId,
-                canceledAt: input.endedAt,
-                canceledEffectiveAt: input.endedAt,
-            },
-            data: {
-                canceledAt: input.canceledAt,
-                canceledEffectiveAt: input.canceledEffectiveAt,
-            },
-        });
-        return count === 0 ? null : this.findById(subscriptionBundleId);
     }
 
     async findById(

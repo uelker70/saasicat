@@ -21,6 +21,7 @@ import type {
     PlanCatalogSettings,
     PromoCodeRedemptionRecord,
     SubscriptionContractRepository,
+    SubscriptionNoticeRepository,
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
     TenantSubscriptionWritePort,
@@ -57,6 +58,7 @@ import { RetirementMoveService } from './retirement-move.service.js';
 import { RetirementSwitchService } from './retirement-switch.service.js';
 import {
     SUBSCRIPTION_USAGE_PORT_TOKEN,
+    SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_WRITE_PORT_TOKEN,
     TENANT_ID_RESOLVER_TOKEN,
     TRIAL_PROJECTION_PORT_TOKEN,
@@ -85,7 +87,7 @@ import {
     SwitchToReplacementDto,
 } from './dto/tenant-billing.dto.js';
 import { CompleteOnboardingSubscriptionDto } from './dto/onboarding-subscription.dto.js';
-import { PromoCodesService } from '../promo/promo.service.js';
+import { codeAsStored, PromoCodesService } from '../promo/promo.service.js';
 import { OnboardingAddOnsService } from './onboarding-add-ons.service.js';
 import type {
     AdminActor,
@@ -137,7 +139,11 @@ import {
     type ActivationDeciders,
 } from './activation-decision.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
-import { type AgreementSettings } from '../subscription-contract/contract-agreement.js';
+import {
+    agreementNamed,
+    type AgreementSettings,
+} from '../subscription-contract/contract-agreement.js';
+import { activationContractDueNotice } from './activation-contract-due.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { Leaves, WritesNothing } from '../tenant-access/tenant-access-marks.js';
 import {
@@ -174,6 +180,15 @@ type UsagePlanVersion = Omit<SubscriptionUsageRecord['planVersion'], 'features'>
 function usagePlanVersion(version: SubscriptionUsageRecord['planVersion']): UsagePlanVersion {
     const { id, planId, version: number, publishedAt, supersededAt, changeNote } = version;
     return { id, planId, version: number, publishedAt, supersededAt, changeNote };
+}
+
+/** What writing an activation did, with the code redeemed on that write. */
+interface ActivationWrite {
+    readonly plan: string;
+    readonly billingCycle: string;
+    readonly redeemed: PromoCodeRedemptionRecord | null;
+    /** Whether the store can redeem a code on that write; else it is redeemed beside it. */
+    readonly atomic: boolean;
 }
 
 /** What `GET /billing/usage` reads, before the days of its moments are put beside them. */
@@ -395,6 +410,11 @@ export class TenantBillingController {
             BundleVersionSwitchRunService,
             'makeDueStepsOf'
         > | null = null,
+        // Appended last for the same reason. An activation records there that its
+        // contract is due; without it, one the store fails to write is missed.
+        @Optional()
+        @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
+        private readonly notices: Pick<SubscriptionNoticeRepository, 'record'> | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -804,6 +824,7 @@ export class TenantBillingController {
     /** Who makes what was due before a plan is changed or activated. */
     private makersOfWhatIsDue(): MakesWhatIsDue {
         return {
+            dueContracts: this.contractFreeze,
             dueChanges: this.dueChanges,
             dueMoves: this.dueMoves,
             dueAddOnSteps: this.dueAddOnSteps,
@@ -913,6 +934,7 @@ export class TenantBillingController {
                     },
                     { tx, running },
                 )) ?? { ended: [], changed: [] };
+                await this.recordTheContractDue(tenantId, dto, decision, activated, tx);
                 return { ...activated, ends };
             },
         );
@@ -992,8 +1014,11 @@ export class TenantBillingController {
         // the add-ons: the contract names what is booked when it is written.
         // What it could refuse was asked above; a store that fails now leaves
         // the onboarding standing — plan, add-ons and a code redeemed are
-        // riskier to take back than the contract is to write late — and the
-        // journal charges no plan period until it writes it (`SC-PRIC-145`).
+        // riskier to take back than the contract is to write late. The
+        // activation recorded that its contract is due, and whatever charges or
+        // changes the subscription next writes it first (`SC-CHG-057`). So may
+        // another click or a run that comes before this: what it wrote without
+        // the code or the add-ons beside it is replaced here.
         // A trial commits to no period; its contract is frozen when it converts.
         if (!wasTrial) {
             await freezeHealedByTheJournal(
@@ -1039,6 +1064,41 @@ export class TenantBillingController {
     }
 
     /**
+     * Records on `tx`, with the activation `decided` and `activated` there, that
+     * its contract is due, and what it says (`SC-CHG-057`). Beside a contract
+     * that runs too, whose place it takes: the account can tell that this one
+     * names another plan, but not what the activation agreed to, and no longer
+     * once the subscription has ended or something else is written in its place.
+     * Not in a trial, whose contract is written when it converts.
+     */
+    private async recordTheContractDue(
+        tenantId: string,
+        dto: CompleteOnboardingSubscriptionDto,
+        { sub, at, wasTrial, planVersionId, contractLeftEndsAt }: ActivationDecided,
+        { redeemed, atomic }: ActivationWrite,
+        tx: TransactionContext,
+    ): Promise<void> {
+        if (wasTrial || !sub.id || !this.contractFreeze || !this.notices) return;
+        const notice = activationContractDueNotice(
+            { tenantId, subscriptionId: sub.id },
+            {
+                at,
+                planKey: dto.plan,
+                planVersionId,
+                billingCycle: dto.billingCycle,
+                agreement: agreementNamed(this.settings, dto.billingCycle, at),
+                contractLeftEndsAt,
+                codeRedeemedAt: redeemed?.redeemedAt ?? null,
+                codeRedeemedBeside:
+                    this.promoCodes && dto.promoCode && !atomic
+                        ? codeAsStored(dto.promoCode)
+                        : null,
+            },
+        );
+        await this.notices.record([notice], at, tx);
+    }
+
+    /**
      * Writes the activation `decided` on `tx`: the plan and the code
      * redeemed with it in one write where the store can
      * (`applyOnboardingSelection`, `atomic`), otherwise the plan alone, and
@@ -1053,12 +1113,7 @@ export class TenantBillingController {
         zone: string,
         userEmail: string | null,
         tx: TransactionContext,
-    ): Promise<{
-        plan: string;
-        billingCycle: string;
-        redeemed: PromoCodeRedemptionRecord | null;
-        atomic: boolean;
-    }> {
+    ): Promise<ActivationWrite> {
         const input = {
             planId: dto.plan,
             cycle: dto.billingCycle,

@@ -19,7 +19,8 @@ import { describe, test } from 'node:test';
 import { Logger, UnprocessableEntityException } from '@nestjs/common';
 
 import { WAREHOUSE } from './helpers/a-change-composed-ahead.js';
-import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
+import { END_AT_ONCE, aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
+import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
 import { utc } from './helpers/charge-journal.js';
 import { refusedWith } from './helpers/covered-add-ons.js';
 import { SOLD, chargedFor } from './helpers/nights-around-a-change.js';
@@ -324,7 +325,7 @@ describe('a cancellation while a change is due', () => {
         ['cancelled', [WAREHOUSE], (tenant) => tenant.endsAddOn(WAREHOUSE)],
         ['booked', [], (tenant) => tenant.booksPastWhatIsDue(WAREHOUSE)],
     ]) {
-        // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+        // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
         test(`with an add-on ${what} since its date, it owes the notice of the contract the change leaves`, async (t) => {
             const tenant = await withAChangeDue(t, {
                 planVersionId: 'pv-business',
@@ -352,7 +353,7 @@ describe('a cancellation while a change is due', () => {
         ['less than the contract it leaves names', 14, 0, '2027-01-01'],
         ['more than that', 0, 14, '2027-02-01'],
     ]) {
-        // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+        // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
         test(`having agreed to ${what} as they scheduled it, it owes that`, async (t) => {
             const tenant = await withAChangeDue(t, {
                 planVersionId: 'pv-business',
@@ -570,6 +571,7 @@ describe('an end at once while a change is due', () => {
             warehouse,
             creditShown: async () => (await asks()).creditNet,
             openPeriodsShown: async () => (await asks()).openPeriods,
+            stepStillDueShown: async () => (await asks()).stepStillDue,
             endsIt: () => endsAtOnce.end('t1', withdrawalId, bookingId, new Date(), CONFIRMED),
             credited: () =>
                 account.ledger.rows
@@ -621,12 +623,19 @@ describe('an end at once while a change is due', () => {
         });
     }
 
-    test('the run that makes it after the end charges the days between them, which the question before the end does not name', async (t) => {
+    const SINCE_DUE = {
+        since: DUE.toISOString(),
+        sinceDays: { until: '2026-11-30', from: '2026-12-01' },
+    };
+
+    test('the run that makes it after the end charges the days between them, and the question before the end says since when', async (t) => {
         const tenant = await toldOfAWithdrawal(t);
         const [[, place, error]] = REASONS;
         tenant.failAt(place, error());
         assert.equal(await tenant.openPeriodsShown(), null);
-        await tenant.endsIt();
+        assert.deepEqual(await tenant.stepStillDueShown(), SINCE_DUE);
+        const { stepStillDue } = await tenant.endsIt();
+        assert.deepEqual(stepStillDue, SINCE_DUE, 'and so does the answer');
 
         tenant.at(utc('2026-12-11'));
         await tenant.run(new Date());
@@ -636,6 +645,43 @@ describe('an end at once while a change is due', () => {
             plan: 99 + 14.23,
             'bv-warehouse': 3 + 1.45,
         });
+    });
+
+    // @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
+    test('where the change was due inside a month already charged, the period the run opens after the end is credited from the end as well', async (t) => {
+        const tenant = await aTenantChangingItsPlan(t, { addOns: [], heals: true });
+        tenant.at(DUE);
+        await tenant.account.renew(DUE);
+        const theEleventh = utc('2026-12-11');
+        tenant.schedule({ plan: 'BUSINESS', names: 'pv-business', at: theEleventh });
+        tenant.beforeTheLock((_attempt, who) => {
+            if (who !== END_AT_ONCE && new Date() < utc('2027-01-05'))
+                throw new Error('connection reset');
+        });
+        const theTwentieth = utc('2026-12-20');
+        tenant.at(theTwentieth);
+        await endsAtOnceUnder(tenant, { featureKey: 'EXPORT', from: DUE }).endsIt();
+        for (const day of ['2027-01-05', '2027-01-06']) {
+            tenant.at(utc(day));
+            await tenant.run(new Date());
+            await tenant.account.charge(new Date());
+        }
+
+        const { rows } = tenant.account.ledger;
+        const credits = rows.filter(({ origin }) => origin === 'credit');
+        assert.deepEqual(
+            credits.map(({ periodStart, periodEnd }) => [periodStart, periodEnd]),
+            [
+                [theTwentieth, utc('2027-01-01')],
+                [theTwentieth, utc('2027-01-11')],
+            ],
+        );
+        // 12 of 31 days of December at 49, and 22 of the 31 days of the period opened late.
+        const { amountNet } = rows.find(({ origin }) => origin === 'planChange');
+        assert.deepEqual(
+            credits.map((credit) => credit.amountNet),
+            [-18.97, -Number(((amountNet * 22) / 31).toFixed(2))],
+        );
     });
 
     // @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
@@ -648,6 +694,7 @@ describe('an end at once while a change is due', () => {
         const [[, place, error]] = REASONS;
         tenant.failAt(place, error());
         const { net } = await tenant.openPeriodsShown();
+        assert.equal(await tenant.stepStillDueShown(), null);
         const credit = await tenant.creditShown();
         await tenant.endsIt();
         const byTheEnd = chargedFor(tenant.account);
@@ -662,23 +709,58 @@ describe('an end at once while a change is due', () => {
         assert.deepEqual(chargedFor(tenant.account), byTheEnd, 'and the run charges nothing');
     });
 
+    test('where no renewal came since the period before it, what trying it charges is asked about again', async (t) => {
+        const tenant = await aTenantChangingItsPlan(t, { addOns: [WAREHOUSE], heals: true });
+        tenant.schedule({
+            plan: 'STANDARD',
+            cycle: 'YEARLY',
+            names: 'pv-standard',
+            at: utc('2026-12-10'),
+        });
+        tenant.beforeTheLock((_attempt, who) => {
+            if (who !== END_AT_ONCE) throw new Error('connection reset');
+        });
+        tenant.at(utc('2026-12-20'));
+        const ends = endsAtOnceUnder(tenant, { featureKey: 'EXPORT', from: DUE });
+        const { rows } = tenant.account.ledger;
+        const before = rows.length;
+
+        assert.equal((await ends.showsIt()).creditNet, 0);
+        await assert.rejects(ends.endsIt(), refusedWith('CANCELLATION_TERMS_CHANGED'));
+        assert.equal(tenant.account.subscription.canceledAt, null, 'nothing has ended');
+
+        // December at 49 and 5 is charged by now, and 12 of its 31 days come back: 18.97 and 1.94.
+        assert.equal((await ends.showsIt()).creditNet, 20.91);
+        assert.equal((await ends.endsIt()).creditNet, 20.91);
+        const cents = rows
+            .slice(before)
+            .reduce((sum, { amountNet }) => sum + Math.round(amountNet * 100), 0);
+        assert.equal(cents / 100, 33.09);
+    });
+
     test('where it is refused, the add-on ends all the same, and nothing uncharged is credited', async (t) => {
         const tenant = await toldOfAWithdrawal(t, { ends: 'the add-on' });
         const [[, place, error]] = REASONS;
         tenant.failAt(place, error());
 
         const shown = await tenant.creditShown();
-        const { creditNet } = await tenant.endsIt();
+        const { creditNet, stepStillDue } = await tenant.endsIt();
 
         assert.deepEqual([shown, creditNet, tenant.credited()], [0, 0, 0]);
+        assert.deepEqual(stepStillDue, SINCE_DUE);
         assert.deepEqual(tenant.warehouse.canceledEffectiveAt, THE_TENTH);
     });
 
     test('one the port does not name, or that nothing makes, stands in no end’s way', async (t) => {
-        for (const options of [{ names: () => [] }, { scheduledChangesAreMade: false }]) {
+        // The account waits for one the port may name later, and for none that no run makes.
+        for (const [options, due] of [
+            [{ names: () => [] }, SINCE_DUE],
+            [{ scheduledChangesAreMade: false }, null],
+        ]) {
             t.mock.timers.reset();
             const tenant = await toldOfAWithdrawal(t, options);
-            await tenant.endsIt();
+            const { stepStillDue } = await tenant.endsIt();
+            assert.deepEqual(stepStillDue, due);
             assert.deepEqual(tenant.subscription.canceledEffectiveAt, THE_TENTH);
             assert.deepEqual(tenant.changesWritten, []);
         }

@@ -20,6 +20,7 @@ import {
 } from './helpers/a-return-over-its-account.js';
 import { line } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import {
     ADMIN,
     CATALOG,
@@ -136,6 +137,15 @@ function endingsOf({ tenant, told, withdrawals, keepsContracts }, { recordsEnds 
         null,
         keepsContracts ? tenant.contractService : null,
         recordsEnds ? tenant.ends : null,
+        null,
+        null,
+        null,
+        null,
+        bookingLockOver({
+            subscriptionUsage: tenant.subscription,
+            bookings: tenant.bookings,
+            entitlements: tenant.entitlements,
+        }),
     );
     return {
         service,

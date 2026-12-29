@@ -17,6 +17,7 @@ import type {
     BundleVersionRetiredNotice,
     BundleVersionRetirementReminder,
 } from './bundle-version-retirement.types.js';
+import type { BillingCycle } from './promo-code.types.js';
 import type { VersionOfferView } from './version-offer.js';
 import type {
     VersionRetiredNotice,
@@ -35,6 +36,7 @@ export type SubscriptionNoticeKind =
     | 'feature-withdrawal-lifted'
     | 'ended-at-once'
     | 'add-on-ended-by-change'
+    | 'activation-contract-due'
     | 'collection-failed'
     | 'collection-announced'
     | 'collection-reversed'
@@ -63,7 +65,9 @@ export interface SubscriptionNoticeKey {
      * told of each once. For `ended-at-once`, the id of what ended — the
      * subscription, or the booking — which ends once. For
      * `add-on-ended-by-change`, `addOnEndedByChangeSubjectOf`'s
-     * `<booking id>@<moment>`: a booking ends once. For `collection-failed`,
+     * `<booking id>@<moment>`: a booking ends once. For
+     * `activation-contract-due`, the moment of the activation as ISO 8601: a
+     * subscription is activated once at a moment. For `collection-failed`,
      * the key of the attempt that failed; for `collection-announced`, the key
      * of the attempt announced; for `collection-reversed`, the key of the
      * attempt whose payment was reversed, or of the page it was made on: each
@@ -197,6 +201,45 @@ export interface AddOnEndedByChangeNotice {
  */
 export function addOnEndedByChangeSubjectOf(subscriptionBundleId: string, at: Date): string {
     return `${subscriptionBundleId}@${at.toISOString()}`;
+}
+
+/**
+ * A plan was activated and its contract is written after it. Recorded with the
+ * activation, on its transaction: whatever writes the contract later writes the
+ * one agreed then (`SC-CHG-057`). Settled by any contract of the tenant that
+ * begins at the activation or after it, whatever became of that one. Kept, and
+ * never handed to the application to send: the contract says it.
+ */
+export interface ActivationContractDueNotice {
+    readonly kind: 'activation-contract-due';
+    readonly tenantId: string;
+    readonly subscriptionId: string;
+    /** When the plan was activated, ISO 8601: from then on the contract counts. */
+    readonly activatedAt: string;
+    readonly planKey: string;
+    /** The version the activation bound; null where nothing in the installation reads plan versions. */
+    readonly planVersionId: string | null;
+    readonly billingCycle: BillingCycle;
+    /** The version of the terms and the days of notice agreed by activating. */
+    readonly termsVersion: string | null;
+    readonly cancellationNoticeDays: number;
+    /**
+     * The end the contract the tenant left had as they activated the plan, ISO
+     * 8601; null where it had none, or none ran. An end it has later and did not
+     * have then was written since.
+     */
+    readonly contractLeftEndsAt: string | null;
+    /**
+     * When the promo code written with the activation was redeemed, ISO 8601:
+     * a moment after the activation, by the store's clock. Null where none was.
+     */
+    readonly codeRedeemedAt: string | null;
+    /**
+     * The promo code sent with the activation where its store cannot redeem one
+     * on the same write: it is redeemed right after, and is the activation's all
+     * the same. Null where none was sent, or it was redeemed with the activation.
+     */
+    readonly codeRedeemedBeside: string | null;
 }
 
 /** A notice handed to the application to send. */

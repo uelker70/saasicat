@@ -41,7 +41,13 @@ import {
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
-import { chargeOf, lineById, type AccountEntry, type ContractCharged } from './charge-entries.js';
+import {
+    chargeOf,
+    freeMoveRefOf,
+    lineById,
+    type AccountEntry,
+    type ContractCharged,
+} from './charge-entries.js';
 
 const CENTS = 100;
 
@@ -138,7 +144,7 @@ export function unusedRestCredits(
         if (!ending) continue;
         for (const period of periodsCutShort(periods, ending.at)) {
             const credit = restToSetOff(period, ending.at, entries, input);
-            if (credit > 0) credits.push(...creditEntry(input, period, ending, credit));
+            if (credit > 0) credits.push(...creditEntry(input, period, ending, credit, entries));
         }
     }
     return credits;
@@ -210,22 +216,30 @@ export function unusedRestOf(
  * The credit of `credit` cents for `period`, from the end — or from the
  * period's start where it starts after it — booked at the end, under the line
  * the end names or else the one that charged the period.
+ *
+ * The account may hold a credit from that moment already: a change made after
+ * the end opens a period inside the one the end credited. Both start at the
+ * end, and the account keeps one entry per key (`entryKeyOf`), so each further
+ * one is numbered (`freeMoveRefOf`).
  */
 function creditEntry(
     input: ChargeDerivationInput,
     period: LinePeriod,
     ending: EndedAt,
     credit: number,
+    entries: readonly AccountEntry[],
 ): NewSubscriberCharge[] {
     const under =
         creditedUnderOf(input, ending, period.charge.currency) ?? chargedUnder(input, period);
     if (!under) return [];
+    const { source, sourceRef } = period.charge;
+    const start = laterOf(period.start, ending.at);
     return [
         chargeOf(input, under.contract, under.line, {
             origin: 'credit',
-            source: period.charge.source,
-            sourceRef: period.charge.sourceRef,
-            period: { start: laterOf(period.start, ending.at), end: period.end },
+            source,
+            sourceRef: freeMoveRefOf(sourceRef, { origin: 'credit', source, start }, entries),
+            period: { start, end: period.end },
             amountNet: -credit / CENTS,
             bookedAt: ending.at,
         }),

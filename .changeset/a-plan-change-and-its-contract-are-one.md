@@ -36,10 +36,9 @@ change is refused where its contract cannot be written" in
   while the row is still as the change left it, so a change another request
   made since is not written over. A `TenantSubscriptionWritePort` of your own
   writes and claims it too; the persistence contract checks it.
-- An add-on ended at once is put back and refused with
+- An add-on ended at once is refused with
   `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` where the contract without
-  it cannot be written (`SC-BUN-067`); `SubscriptionBundleRepository` gains
-  the optional `restoreCancellation`, which both shipped adapters write.
+  it cannot be written, and runs on (`SC-BUN-117`).
 - `@saasicat/nest`: `PendingPlanMaterializationService` takes
   `AdminAuditService` as an optional last argument, and
   `PlanChangePreviewService` gains `versionOnSaleOf`.

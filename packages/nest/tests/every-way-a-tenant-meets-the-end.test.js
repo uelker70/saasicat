@@ -247,6 +247,7 @@ describe('what else ends when the subscription does', () => {
             tenantIdResolver: () => 't1',
             userIdResolver: () => 'u1',
             contractFreeze: {
+                writeContractDue: async () => false,
                 async assertPartyFor() {},
                 async freezeOnPlanChange() {},
                 async endOnCancellation(tenantId, effectiveAt) {
@@ -289,6 +290,7 @@ describe('what else ends when the subscription does', () => {
             tenantIdResolver: () => 't1',
             userIdResolver: () => 'u1',
             contractFreeze: {
+                writeContractDue: async () => false,
                 async assertPartyFor() {},
                 async freezeOnPlanChange() {},
                 async endOnCancellation(tenantId, effectiveAt) {

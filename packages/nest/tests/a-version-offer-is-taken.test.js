@@ -259,7 +259,7 @@ describe('one that takes something away is taken at the end of the term', () => 
     });
 
     // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-    // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+    // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
     test('with what taking it agrees to: the terms named and the notice of its rhythm, now', async () => {
         const { calls, take } = aSwitch({
             live: TAKES_AWAY,

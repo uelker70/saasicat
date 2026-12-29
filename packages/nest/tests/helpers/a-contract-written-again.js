@@ -174,13 +174,16 @@ export async function reductionsOver(account, ledger) {
     );
 }
 
+/** The freeze of a tenant whose activations have their contracts. */
+const OWES_NONE = { writeContractDue: async () => false };
+
 /**
  * The operator writes the contract in force at `at` again, in `mode`: with a
  * renamed feature carried into it, or composed in full by `freeze`.
  */
 export async function askedToRefresh(
     account,
-    { at, ledger, renamed = 'EXPORT_ALL', mode = 'features', freeze = {} },
+    { at, ledger, renamed = 'EXPORT_ALL', mode = 'features', freeze = OWES_NONE },
 ) {
     const contracts = await contractsOver(account);
     const { subscription } = account;

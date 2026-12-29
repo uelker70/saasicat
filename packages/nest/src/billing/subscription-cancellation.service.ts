@@ -48,6 +48,7 @@ import {
     type PlanCatalogSettings,
     type SubscriptionBundleRepository,
     type SubscriptionContractRepository,
+    type SubscriptionNoticeRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
     type TenantSubscriptionWritePort,
@@ -60,8 +61,12 @@ import { actorTagOf } from '../core/web-audit.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
-import { successorAgreement } from '../subscription-contract/contract-agreement.js';
+import {
+    successorAgreement,
+    type AgreedBefore,
+} from '../subscription-contract/contract-agreement.js';
 import { inForceOrSucceededSince } from '../subscription-contract/contract-runs-from.js';
+import { contractOwedAmong } from './activation-contract-due.js';
 import { BookingLock, StandingMoved, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import {
     decideCancellationFor,
@@ -98,6 +103,7 @@ import {
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
     CANCELLATION_NOTICE_DAYS_TOKEN,
+    SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
     SUBSCRIPTION_WRITE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
@@ -304,6 +310,14 @@ export class SubscriptionCancellationService {
         private readonly dueAddOnSteps: Pick<
             BundleVersionSwitchRunService,
             'makeDueStepsOf'
+        > | null = null,
+        // Where notices are kept, an activation whose contract is not written
+        // yet says the notice it agreed to.
+        @Optional()
+        @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
+        private readonly notices: Pick<
+            SubscriptionNoticeRepository,
+            'listForSubscription'
         > | null = null,
     ) {}
 
@@ -516,6 +530,7 @@ export class SubscriptionCancellationService {
         const isSettled = pendingEffectiveAt && landsBy(decision, pendingEffectiveAt, now);
         const endsAt = decision.effectiveAt <= now ? decision.effectiveAt : null;
         const makers = {
+            dueContracts: this.contractFreeze,
             dueChanges: isSettled ? null : this.dueChanges,
             dueMoves: endsAt ? this.dueMoves : null,
             dueAddOnSteps: endsAt ? this.dueAddOnSteps : null,
@@ -658,11 +673,11 @@ export class SubscriptionCancellationService {
         // Repairing rather than merely reporting. A cancellation can stand
         // with its contract still open: the contract call after the
         // cancellation write is non-fatal, and a row can be written by a
-        // path that never makes the call. Nothing else will ever cap that
-        // contract, because only the request that wins the cancellation
-        // write reaches the call below, so a repeat ends it. Ending it again
-        // changes nothing: the lookup asks as of the effective date, and a
-        // contract already capped there is gone. What is due and not made yet
+        // path that never makes the call. The run that records the end ends
+        // such a contract only once the cancellation has landed
+        // (`SC-CANC-046`), and only where ends are recorded, so a repeat ends
+        // it now. Ending it again changes nothing: the lookup asks as of the
+        // effective date, and a contract already capped there is gone. What is due and not made yet
         // stays with its runs: they make it under the contract ended here as
         // under any other that ended with its subscription, and in the order of
         // the dates (`SC-CHG-052`).
@@ -844,12 +859,14 @@ export class SubscriptionCancellationService {
     /**
      * The notice a cancellation declared at `now` is owed: what the contract
      * in force recorded when the subscriber concluded or changed it
-     * (`SC-CANC-026`), and never what the file names since. Where a change of
+     * (`SC-CANC-048`), and never what the file names since. Where a change of
      * plan was due and has just been made for this cancellation, its contract
      * may begin a moment after `now` (`madeWhatWasDue`), and it is the one that
-     * counts all the same. Without a contract in force — an
-     * installation that keeps none, or a subscription nothing was confirmed
-     * for — the file's, for the rhythm of the subscription rather than of the
+     * counts all the same. An activation whose contract is not written yet
+     * counts before the one it takes the place of: the contract written later
+     * records what it agreed to (`SC-CHG-057`). Without either — an
+     * installation that keeps no contracts, or a subscription nothing was
+     * confirmed for — the file's, for the rhythm of the subscription rather than of the
      * plan somebody is looking at: a customer on a yearly subscription is owed
      * the yearly notice even where the same plan is also sold monthly.
      *
@@ -867,17 +884,34 @@ export class SubscriptionCancellationService {
         if (!this.contracts) {
             return { asItStands: named(sub.billingCycle), onceTheDueChangeIsMade: named(cycle) };
         }
-        const contract = await inForceOrSucceededSince(this.contracts, tenantId, now);
+        const agreed =
+            (await this.agreedByAnActivation(this.contracts, tenantId, sub.id)) ??
+            (await inForceOrSucceededSince(this.contracts, tenantId, now));
         const ofTheChange = successorAgreement(
-            contract,
+            agreed,
             { priceSnapshot: { billingCycle: cycle } },
             sub.pendingAgreement ?? undefined,
             { termsVersion: null, cancellationNoticeDays: named(cycle), agreedAt: now },
         );
         return {
-            asItStands: contract?.cancellationNoticeDays ?? named(sub.billingCycle),
+            asItStands: agreed?.cancellationNoticeDays ?? named(sub.billingCycle),
             onceTheDueChangeIsMade: ofTheChange.cancellationNoticeDays,
         };
+    }
+
+    /** What the activation of the subscription agreed to whose contract is not written yet, or null. */
+    private async agreedByAnActivation(
+        contracts: Pick<SubscriptionContractRepository, 'list'>,
+        tenantId: string,
+        subscriptionId: string | undefined,
+    ): Promise<AgreedBefore | null> {
+        if (!this.notices || !subscriptionId) return null;
+        const told = await this.notices.listForSubscription(subscriptionId);
+        const owed = await contractOwedAmong(told, () => contracts.list({ tenantId }));
+        if (!owed) return null;
+        const billingCycle = owed.billingCycle === 'YEARLY' ? 'yearly' : 'monthly';
+        const id = `the activation at ${owed.at.toISOString()}`;
+        return { ...owed.agreement, id, priceSnapshot: { billingCycle } };
     }
 
     /** The retirement of `planVersion` reaching the subscription that has not taken effect yet, or null. */

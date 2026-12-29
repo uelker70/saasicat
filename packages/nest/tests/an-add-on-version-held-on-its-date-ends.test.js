@@ -36,7 +36,7 @@ import {
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../dist/catalog/index.js';
 import { TRANSACTION_RUNNER_TOKEN } from '../dist/entitlement/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
-import { anAccount, line, utc } from './helpers/charge-journal.js';
+import { anAccount, freezeBoundLater, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
     addOnLine,
@@ -238,10 +238,7 @@ async function aTenant(
             pendingChangeVersionId: null,
             ...subscription,
         },
-        freeze: {
-            freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
-            hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
-        },
+        freeze: freezeBoundLater(() => freezeOfJournal.freeze),
     });
     const trial = account.subscription.status === 'TRIAL';
     const addOns = [ADD_ONS.archive, ...others];

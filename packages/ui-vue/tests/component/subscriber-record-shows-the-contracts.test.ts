@@ -486,7 +486,7 @@ describe("the subscriber's record shows its contracts", () => {
         expect(entry).not.toContain('In force on');
     });
 
-    // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+    // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
     test('a contract ended as it began, its subscription over before it, says why it was never in force', async () => {
         const { wrapper } = await mountPage({
             contracts: {

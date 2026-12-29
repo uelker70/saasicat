@@ -83,7 +83,7 @@ export const emptied = (pool) =>
     pool.query(
         'TRUNCATE subscribers, subscriptions, subscription_contracts, plan_versions, bundles, ' +
             'promo_codes, audit_logs, subscription_notices, subscription_ends, ' +
-            'subscription_end_announcements, tenant_access_holds CASCADE',
+            'subscription_end_announcements, tenant_access_holds, feature_withdrawals CASCADE',
     );
 
 const onSaleFrom = (day) => ({ publishedAt: day, validFrom: day, updatedAt: day });
@@ -144,6 +144,9 @@ function contractSourceOf({ entitlement, catalog, tenantBilling }) {
     };
 }
 
+/** How the application says a message went out. */
+const DELIVERED = { recipients: ['anna@kundin.example'], channel: 'email' };
+
 /** The scheduled plan changes that are due, read as an application reads its own table. */
 const changesDueIn = (pool) => ({
     async findDuePendingPlanChanges(now) {
@@ -200,7 +203,7 @@ async function started(persistence, pendingPlanQueryPort, retiresVersions) {
                     },
                     chargeJournal: { ledgerRepository: entitlement.subscriberLedgerRepository },
                     pendingPlanQueryPort,
-                    notices: { port: { deliver: async () => ({ recipients: [] }) } },
+                    notices: { port: { deliver: async () => DELIVERED } },
                     versionNotices: retiresVersions ? { includeCron: false } : undefined,
                     subscriptionEnds: {
                         export: anExport(),
@@ -433,16 +436,17 @@ const REFUSES_THE_COMMIT = 'refuses_the_commit';
 
 /**
  * Runs `work` while the database refuses to commit any transaction that
- * changed a subscription: every write in it goes through, and what refuses it
- * is asked only as it commits. A write made beside that transaction stands.
+ * changed a row of `table`, a subscription unless named: every write in it goes
+ * through, and what refuses it is asked only as it commits. A write made beside
+ * that transaction stands.
  */
-export async function withEveryCommitRefused({ pool }, work) {
+export async function withEveryCommitRefused({ pool }, work, table = 'subscriptions') {
     await pool.query(
         `CREATE FUNCTION ${REFUSES_THE_COMMIT}() RETURNS trigger LANGUAGE plpgsql AS
          $$ BEGIN RAISE EXCEPTION '${REFUSES_THE_COMMIT}'; END $$`,
     );
     await pool.query(
-        `CREATE CONSTRAINT TRIGGER ${REFUSES_THE_COMMIT} AFTER UPDATE ON "subscriptions"
+        `CREATE CONSTRAINT TRIGGER ${REFUSES_THE_COMMIT} AFTER UPDATE ON "${table}"
          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${REFUSES_THE_COMMIT}()`,
     );
     try {

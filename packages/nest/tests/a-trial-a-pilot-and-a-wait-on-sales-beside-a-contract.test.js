@@ -237,6 +237,7 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
         tenantIdResolver: (req) => req.user?.tenantId ?? null,
         // The real freeze, recording what the routes ask the party about.
         contractFreeze: {
+            writeContractDue: (...args) => freeze.writeContractDue(...args),
             assertPartyFor: (tenantId, intended) => {
                 askedAbout.push(intended);
                 return freeze.assertPartyFor(tenantId, intended);

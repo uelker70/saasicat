@@ -1,6 +1,6 @@
 // What a contract records as agreed: the version of the operator's terms and
 // the days of notice the subscriber agreed to, and when (`ContractAgreement`,
-// `SC-CFG-038`, `SC-CANC-026`). One rule for every writer of a contract and
+// `SC-CFG-038`, `SC-CANC-048`). One rule for every writer of a contract and
 // for every place that schedules a change: a change the subscriber makes reads
 // the file at that moment; a successor the operator or the platform writes
 // keeps what the contract it replaces records; and a change the subscriber
@@ -38,8 +38,18 @@ export function agreementNamed(
     };
 }
 
+/**
+ * What was agreed before a change, and for which rhythm: by the contract it
+ * follows, or by an activation whose own is not written yet.
+ */
+export interface AgreedBefore extends ContractAgreement {
+    /** What an error names it by. */
+    readonly id: string;
+    readonly priceSnapshot: Pick<SubscriptionContractRecord['priceSnapshot'], 'billingCycle'>;
+}
+
 /** What `contract` records as agreed. */
-export function agreementOf(contract: SubscriptionContractRecord): ContractAgreement {
+export function agreementOf(contract: ContractAgreement): ContractAgreement {
     return {
         termsVersion: contract.termsVersion,
         cancellationNoticeDays: contract.cancellationNoticeDays,
@@ -67,7 +77,7 @@ export type SuccessorAgreement = 'kept' | ContractAgreement;
  * the contract in force records are those of the rhythm it leaves.
  */
 export function successorAgreement(
-    previous: SubscriptionContractRecord | null,
+    previous: AgreedBefore | null,
     next: { readonly priceSnapshot: { readonly billingCycle: string } },
     source: SuccessorAgreement | undefined,
     named: ContractAgreement,

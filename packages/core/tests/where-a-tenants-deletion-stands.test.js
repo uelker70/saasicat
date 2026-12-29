@@ -231,7 +231,7 @@ describe('what holds a due deletion before it begins', () => {
 });
 
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
-// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
 describe('the platform itself holds the deletion of a pilot, of a suspended tenant and over a due change', () => {
     for (const { name, held, heldBy } of [
         { name: 'a pilot', held: { isPilot: true }, heldBy: ['pilot'] },
@@ -312,7 +312,7 @@ describe('the platform itself holds the deletion of a pilot, of a suspended tena
     });
 });
 
-// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
 describe('whether a tenant is told its deletion day', () => {
     for (const { name, held, withheld } of [
         { name: 'one nothing holds', held: {}, withheld: false },

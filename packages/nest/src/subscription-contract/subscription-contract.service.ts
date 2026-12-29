@@ -96,8 +96,9 @@ export function contractChanged(tenantId: string): ConflictException {
 }
 
 /**
- * The refusal of a run's contract where no contract of the tenant is in force
- * at `at` for it to succeed: written, it would be one nobody concluded.
+ * The refusal of a tenant's first contract, which would begin at `at`: a run's,
+ * which has none in force to succeed and would be one nobody concluded, or
+ * anybody's where the subscription is over by then.
  */
 export function contractNoneToSucceed(tenantId: string, at: Date): ConflictException {
     return new ConflictException(
@@ -194,6 +195,13 @@ export interface SuccessorOptions {
      * left out, a first contract is written where none runs from `at` on.
      */
     onlyAsSuccessor?: boolean;
+    /**
+     * Write also in place of a contract that ran past `at` and was ended since
+     * (`wasEndedPast`), where none runs from `at` on. Any other caller is refused:
+     * it read a contract that is not in force. For one written later than it was
+     * agreed, whose predecessor ended in the meantime.
+     */
+    alsoOfOneEnded?: boolean;
 }
 
 /**
@@ -246,7 +254,7 @@ export class SubscriptionContractService implements OnModuleInit {
      * version whose file nobody could hand out (`SC-CFG-038`).
      * Every module that writes contracts provides this service, and every
      * contract is concluded with an issuer (`SC-AUD-020`) and its notice
-     * period (`SC-CANC-026`): found out at the first sign-up, the missing
+     * period (`SC-CANC-048`): found out at the first sign-up, the missing
      * block would refuse a customer rather than a deploy.
      */
     onModuleInit(): void {
@@ -677,7 +685,11 @@ export class SubscriptionContractService implements OnModuleInit {
                     `which belongs to tenant '${previous.tenantId}'.`,
             );
         }
-        if (previous) this.assertTerminable(previous, { effectiveUntil: at, status: 'superseded' });
+        if (previous) {
+            const mayHaveEnded = options.alsoOfOneEnded && previous.status === 'terminated';
+            if (!mayHaveEnded) assertOpen(previous);
+            assertEndsAfterItsStart(previous, at);
+        }
         const write = (on?: TransactionContext) => this.succeed(previous, next, at, options, on);
         if (tx !== undefined) return write(tx);
         return this.transactions ? this.transactions.run(write) : write();
@@ -706,17 +718,34 @@ export class SubscriptionContractService implements OnModuleInit {
         const next = asHandedOver(handedOver, options);
         const at = contract.effectiveFrom;
         this.assertCreateData(next);
-        if (next.tenantId !== contract.tenantId || next.effectiveFrom.getTime() !== at.getTime()) {
-            throw new Error(
-                `Contract '${contract.id}' is replaced before it begins by one of the same tenant ` +
-                    'and the same start only.',
-            );
-        }
+        assertStartsWith(contract, next);
         assertOpen(contract);
         const written =
             at > new Date() ? await this.succeed(contract, next, at, options, tx) : null;
         if (!written) throw contractChanged(contract.tenantId);
         return written;
+    }
+
+    /**
+     * Writes `next` in place of `contract` from the contract's own start, though
+     * that has passed: `contract` ends as it begins, in force on no day
+     * (`neverInForce`), the subscriber is sent the confirmation of `next` alone,
+     * and what was charged under it counts under `next`. For the contract of an
+     * activation, which another writer wrote before the activation had all of it.
+     * `null` where `contract` moved since it was read.
+     */
+    async replaceFromItsStart(
+        contract: SubscriptionContractRecord,
+        handedOver: CreateSubscriptionContractData,
+        options: Pick<SuccessorOptions, 'agreement'> = {},
+    ): Promise<SubscriptionContractRecord | null> {
+        const next = asHandedOver(handedOver, options);
+        this.assertCreateData(next);
+        assertStartsWith(contract, next);
+        assertOpen(contract);
+        const write = (tx?: TransactionContext) =>
+            this.succeed(contract, next, contract.effectiveFrom, options, tx);
+        return this.transactions ? this.transactions.run(write) : write();
     }
 
     /**
@@ -779,12 +808,15 @@ export class SubscriptionContractService implements OnModuleInit {
                   decided: await this.decidedTaxFor(next, { subscriberId: kept.subscriberId }, tx),
               }
             : await this.partyAndTaxFor(next, tx);
+        const wasEnded = previous?.status === 'terminated';
+        if (wasEnded && (await this.runsFrom(next.tenantId, at, tx))) return null;
         if (previous) {
             const end: SupersedeSubscriptionContractData = {
                 tenantId: next.tenantId,
                 at,
                 readEffectiveUntil: previous.effectiveUntil,
             };
+            if (wasEnded) end.readStatus = 'terminated';
             // Replaced before it began, it binds nobody on any day: the
             // subscriber is sent the confirmation of `next` alone.
             if (at <= previous.effectiveFrom) end.confirmationDue = false;
@@ -1062,12 +1094,7 @@ export class SubscriptionContractService implements OnModuleInit {
         data: ContractTermination,
     ): void {
         assertOpen(existing);
-        if (data.effectiveUntil <= existing.effectiveFrom) {
-            throw new UnprocessableEntityException({
-                code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_TERMINATION_BEFORE_START,
-                message: 'effectiveUntil must be after the effectiveFrom of the contract.',
-            });
-        }
+        assertEndsAfterItsStart(existing, data.effectiveUntil);
     }
 
     private cloneCreateData(data: CreateSubscriptionContractData): CreateSubscriptionContractData {
@@ -1184,6 +1211,28 @@ function assertOpen(contract: SubscriptionContractRecord): void {
     if (contract.status === 'terminated' || contract.status === 'superseded') {
         throw contractAlreadyClosed(contract.id, contract.status);
     }
+}
+
+/** Refuses an end of `contract` at `endsAt` that leaves it no moment in force. */
+function assertEndsAfterItsStart(contract: SubscriptionContractRecord, endsAt: Date): void {
+    if (endsAt > contract.effectiveFrom) return;
+    throw new UnprocessableEntityException({
+        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_TERMINATION_BEFORE_START,
+        message: 'effectiveUntil must be after the effectiveFrom of the contract.',
+    });
+}
+
+/** Refuses to replace `contract` from its own start by one of another tenant or another start. */
+function assertStartsWith(
+    contract: SubscriptionContractRecord,
+    next: CreateSubscriptionContractData,
+): void {
+    const isOfTheTenant = next.tenantId === contract.tenantId;
+    if (isOfTheTenant && next.effectiveFrom.getTime() === contract.effectiveFrom.getTime()) return;
+    throw new Error(
+        `Contract '${contract.id}' is replaced from its own start by one of the same tenant and ` +
+            'the same start only.',
+    );
 }
 
 /** Whether the store refused an end because the contract is over since it was read. */

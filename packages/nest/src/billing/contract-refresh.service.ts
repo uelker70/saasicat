@@ -246,6 +246,11 @@ export class ContractRefreshService {
         }
         let written: SubscriptionContractRecord | null;
         try {
+            // An activation that still owes its contract has it written first:
+            // this one would settle it (`SC-CHG-057`).
+            if (await this.freeze.writeContractDue(target.contract.tenantId)) {
+                return { ...unwritten, moved: true };
+            }
             written = await this.contracts.writeSuccessor(
                 target.contract,
                 successor,

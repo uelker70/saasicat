@@ -212,7 +212,7 @@ describe('a scheduled change records the version it was quoted at', () => {
 });
 
 // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 describe('a scheduled change records what scheduling it agrees to', () => {
     test('the version of the terms named, the days of notice of the rhythm it lands in, and when', async () => {
         const writePort = buildWritePort();

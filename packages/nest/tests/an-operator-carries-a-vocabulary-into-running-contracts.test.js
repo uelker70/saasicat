@@ -12,11 +12,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { AdminAuditService } from '../dist/admin/index.js';
-import {
-    ContractRefreshService,
-    SubscriptionContractFreezeService,
-    givenPlanCatalogSource,
-} from '../dist/billing/index.js';
+import { ContractRefreshService, givenPlanCatalogSource } from '../dist/billing/index.js';
 import { EntitlementService } from '../dist/entitlement/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import {
@@ -25,6 +21,7 @@ import {
     FakeSubscriptionRepository,
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { partiesNamed } from './helpers/contract-parties.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
@@ -148,11 +145,11 @@ function installation({ replaces = null, taxes = null } = {}) {
         repo,
         discovery,
     );
-    const freeze = new SubscriptionContractFreezeService(
+    const freeze = aContractFreeze({
         catalogs,
         entitlements,
         contracts,
-        {
+        source: {
             findBoundPlanVersion: async () => boundPlanVersion(plan, subscription.planVersionId),
             loadBookedBundles: async () => ({
                 lineItems: bookings.map((b) => ({
@@ -173,8 +170,9 @@ function installation({ replaces = null, taxes = null } = {}) {
                 bundleVersionIds: bookings.map((b) => b.bundleVersionId),
             }),
         },
-        discountsFromTheContract(contracts),
-    );
+        discounts: discountsFromTheContract(contracts),
+        subscriptionOf: (tenantId) => subscriptions.findByTenantId(tenantId),
+    });
     const audit = new RecordingAudit();
     const refresh = new ContractRefreshService(
         contracts,
@@ -728,7 +726,7 @@ describe('what the refresh is asked about', () => {
 });
 
 // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 describe('a refresh keeps what the subscriber agreed to', () => {
     for (const mode of ['features', 'full']) {
         test(`${mode}, with the version of the terms and the days of notice of the contract it replaces`, async () => {

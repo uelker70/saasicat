@@ -93,7 +93,8 @@ async function started(t, tenantBilling, account = null) {
         },
         chargeJournal: {
             ...chargeJournal,
-            ledgerRepository: account?.ledger ?? chargeJournal.ledgerRepository,
+            ledgerRepository:
+                account?.ledger ?? answersEverything({ listBySubscription: async () => [] }),
         },
         ...tenantBilling,
     };

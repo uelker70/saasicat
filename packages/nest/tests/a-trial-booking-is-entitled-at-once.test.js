@@ -128,6 +128,7 @@ function aTenantInItsTrial(t, { windowless = false } = {}) {
         subscriptionUsage: { findForTenant: reading },
         tenantIdResolver: () => 't1',
         contractFreeze: {
+            writeContractDue: async () => false,
             hasContractInForce: async () => false,
             assertPartyFor: async () => {},
             freezeOnPlanChange: async () => assert.fail('a trial writes no contract'),

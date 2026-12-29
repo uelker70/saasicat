@@ -123,6 +123,7 @@ import {
     failureToldApart,
     lateContractBeginsAt,
     whyNotConcluded,
+    writeTheContractDueFirst,
     type DueMoveFirst,
     type NotConcluded,
     type TriedInVain,
@@ -702,6 +703,7 @@ export class RetirementMoveService {
             if (await this.waitsForAnAddOn(notice, moving)) {
                 throw new MoveNotMade({ reason: 'add-on-step-not-made' });
             }
+            await this.assertItHasItsContract(tenantId);
             underTheLock = await this.lock.decideUntilItHolds(
                 tenantId,
                 new Date(notice.effectiveAt),
@@ -734,6 +736,15 @@ export class RetirementMoveService {
             await recordChargesAfter(this.charges, tenantId, 'a retirement move', this.logger);
         }
         return 'moved';
+    }
+
+    /** Throws `MoveNotMade` where the contract the move would succeed is due and cannot be written. */
+    private async assertItHasItsContract(tenantId: string): Promise<void> {
+        try {
+            await writeTheContractDueFirst(this.contractFreeze, tenantId);
+        } catch (error) {
+            throw notConcluded(error);
+        }
     }
 
     /**
@@ -841,6 +852,7 @@ export class RetirementMoveService {
                         boundAt: at,
                         addOnsEnding: addOns.addOnsEnding,
                         addOnsEndAt: at,
+                        addOnsLeftOut: [],
                         addOnMoved: null,
                         terms: { retirementId: notice.retirementId, kind: 'move' },
                         onlyAsSuccessor: true,

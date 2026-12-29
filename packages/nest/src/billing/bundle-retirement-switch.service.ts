@@ -86,7 +86,8 @@ import { codedError } from '../errors/coded-error.js';
 import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
 import { addOnMisfits, misfitRefusal, type PlanInRhythm } from './add-on-fits-plan.js';
 import { holdsAnAddOnPrice } from './add-on-prices-held.js';
-import { BookingLock, StandingMoved } from './booking-lock.js';
+import { BookingLock, StandingMoved, SUBSCRIPTION_CHANGED } from './booking-lock.js';
+import { writesTheContractDue } from './make-what-was-due.js';
 import { bundleVersionSide } from './bundle-version-sides.js';
 import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
 import { BundleVersionRetirementService } from './bundle-version-retirement.service.js';
@@ -191,6 +192,11 @@ export class BundleRetirementSwitchService {
      * Switches the booking `subscriptionBundleId` to `bundleVersionId`,
      * provided it is still the replacement the retirement names.
      *
+     * The contract an activation still owes is written first, and the switch then
+     * refused as changed: its own would otherwise be the tenant's first, from
+     * today on, and nobody charge the days before it (`SC-CHG-057`). Where that one
+     * cannot be written, neither is the switch.
+     *
      * Decided before the lock on the subscription and written under it with the
      * contract that names the replacement, while the subscription, the add-ons
      * running and the contracts are as the decision read them
@@ -203,6 +209,8 @@ export class BundleRetirementSwitchService {
         bundleVersionId: string,
         now = new Date(),
     ): Promise<BundleRetirementSwitchResult> {
+        const due = await writesTheContractDue({ dueContracts: this.contractFreeze }, tenantId);
+        if (due === 'written') throw new ConflictException(SUBSCRIPTION_CHANGED);
         const { decided } = await writeWithItsContract(
             {
                 lock: this.lock,
@@ -274,6 +282,7 @@ export class BundleRetirementSwitchService {
                 boundAt: now,
                 addOnsEnding: [],
                 addOnsEndAt: now,
+                addOnsLeftOut: [],
                 addOnMoved: {
                     subscriptionBundleId: booking.id,
                     to: notice.replacement.bundleVersionId,

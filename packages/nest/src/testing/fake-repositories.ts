@@ -522,7 +522,8 @@ export class FakeSubscriptionContractRepository implements SubscriptionContractR
     ): Promise<SubscriptionContractRecord | null> {
         const existing = this.byId.get(contractId);
         if (!existing || existing.tenantId !== data.tenantId) return null;
-        if (existing.status !== 'active' && existing.status !== 'scheduled') return null;
+        const asRead = data.readStatus ? [data.readStatus] : ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES;
+        if (!asRead.includes(existing.status)) return null;
         if (existing.effectiveUntil?.getTime() !== data.readEffectiveUntil?.getTime()) return null;
         const updated: SubscriptionContractRecord = {
             ...existing,

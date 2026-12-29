@@ -23,6 +23,7 @@ const KINDS: Record<SubscriptionNoticeKind, true> = {
     'feature-withdrawal-lifted': true,
     'ended-at-once': true,
     'add-on-ended-by-change': true,
+    'activation-contract-due': true,
     'collection-failed': true,
     'collection-announced': true,
     'collection-reversed': true,

@@ -136,6 +136,25 @@ _Tested by:_
 
 ### SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
 
+🔵 _(Superseded on 2026-12-29 by `SC-CANC-047`.)_ A tenant cancels for 31 October while the operator
+carries a renamed feature into its contract, which writes a successor of it. Written into the
+contract just replaced, the end would leave the successor running for good: the tenant could not
+come back after 31 October until an operator ended that contract by hand, and would never be
+deleted. So an end is written only into a contract that runs. One that was replaced keeps the end
+its successor gave it, and the successor is ended where the subscription ends. A successor that
+begins after the subscription had already ended ends as it begins: it was never in force, and the
+register and the record say so. A change of plan or of an add-on that read the subscription before
+it was cancelled, and writes its contract after, writes the end the subscription has by then. Where
+the contract is replaced again at each attempt, the end is refused and logged rather than taken for
+written. Where it stops: without a transaction runner an end can fall between the two writes of a
+successor, and then finds neither contract; a first contract written for a subscription ended at
+once in between carries the end its caller read; and a contract replaced by a successor that began
+after the end keeps the successor's start as its end, a moment after the subscription's.
+
+_Source:_ #339
+
+### SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+
 🟢 A tenant cancels for 31 October while the operator carries a renamed feature into its contract,
 which writes a successor of it. Written into the contract just replaced, the end would leave the
 successor running for good: the tenant could not come back after 31 October until an operator ended
@@ -144,12 +163,12 @@ runs. One that was replaced keeps the end its successor gave it, and the success
 the subscription ends. A successor that begins after the subscription had already ended ends as it
 begins: it was never in force, and the register and the record say so. A change of plan or of an
 add-on that read the subscription before it was cancelled, and writes its contract after, writes the
-end the subscription has by then. Where the contract is replaced again at each attempt, the end is
+end the subscription has by then; where that contract is the tenant's first, `SC-SUB-063` says
+whether it is written at all. Where the contract is replaced again at each attempt, the end is
 refused and logged rather than taken for written. Where it stops: without a transaction runner an
-end can fall between the two writes of a successor, and then finds neither contract; a first
-contract written for a subscription ended at once in between carries the end its caller read; and a
-contract replaced by a successor that began after the end keeps the successor's start as its end, a
-moment after the subscription's.
+end can fall between the two writes of a successor, and then finds neither contract; and a contract
+replaced by a successor that began after the end keeps the successor's start as its end, a moment
+after the subscription's.
 
 _Source:_ #339
 
@@ -435,7 +454,8 @@ _Source:_ #334 (decided 2026-10-18)
 
 ### SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
 
-🟢 💰 A contract records the days of notice of its rhythm as
+🔵 _(Superseded on 2026-12-29 by `SC-CANC-048`.)_
+💰 A contract records the days of notice of its rhythm as
 `config/saas.yaml#tenantBilling.cancellationNoticeDays` names them when the subscriber concludes or
 changes it — a plan change, a booking, a switch they take. A change they schedule records the days
 of the rhythm it ends in when they schedule it, and the contract written when it takes effect
@@ -449,6 +469,25 @@ no contracts, or no contract is in force — nothing was confirmed —, the file
 subscription's rhythm decide (`SC-CANC-007`).
 
 _Source:_ #334 (decided 2026-10-18; successors decided 2026-10-22)
+
+### SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
+
+🟢 💰 A contract records the days of notice of its rhythm as
+`config/saas.yaml#tenantBilling.cancellationNoticeDays` names them when the subscriber concludes or
+changes it — a plan change, a booking, a switch they take. A change they schedule records the days
+of the rhythm it ends in when they schedule it, and the contract written when it takes effect
+records those, unless, in the same rhythm, they agreed to later days since. A successor the operator
+or the platform writes without them — a feature withdrawal's reductions, a refresh, a retirement's
+move at its date — keeps the days of the contract it replaces, in the same rhythm. A cancellation is
+judged by the days of the contract in force, never by what the file names since: the confirmation
+the subscriber keeps names the notice period (`SC-AUD-016`), and neither a file changed later nor a
+change the subscriber did not make moves the day a cancellation lands. While the contract of an
+activation is still to be written, the days that activation agreed to decide, also beside an earlier
+contract in force: they are the ones the contract written later records (`SC-CHG-057`). Where the
+installation keeps no contracts, or neither is there — nothing was confirmed —, the file's days for
+the subscription's rhythm decide (`SC-CANC-007`).
+
+_Source:_ #334 (decided 2026-10-18; successors decided 2026-10-22), #339
 
 <!-- BEGIN proof -->
 
@@ -1018,6 +1057,73 @@ _Tested by:_
 - `packages/nest/tests/a-contract-ends-when-the-subscription-does.test.js`
     - a tenant with no contract at all
         - is not an error
+- `packages/nest/tests/an-end-leaves-the-contract-of-the-activation-to-be-written.test.js`
+    - the account after the end
+        - the end stands, and the account then writes the contract to it and charges the days
+- `packages/nest/tests/the-run-ends-a-contract-left-open.test.js`
+    - a contract left open when its subscription ended
+        - ${way.way}: the next run ends it there and records the end, and the months cost what they
+          do
+        - ${way.way}, and the run fails to end it: no end is recorded, and the run after ends it
+          once
+        - ended at once and credited once, however often the run comes
+        - a cancellation that has not landed: the run leaves its contract open until it has
+        - a contract that ended with its subscription is left as it ended
+
+<!-- END proof -->
+
+### SC-CANC-046 — A contract left open when its subscription ended is ended by the next run
+
+🟢 A subscription ends and the store fails to end its contract. The end stands (`SC-CANC-019`), and
+an open contract grants and charges nothing after it; but it would keep the tenant from coming back
+(`SC-CANC-036`) and their data from being deleted, for good. So the run that records the
+subscriptions that ended, every quarter of an hour, ends such a contract on the day the subscription
+ended before it records that end — whether the tenant cancelled, ended at once, or a trial ran out.
+What was due by then is charged first. Where the contract cannot be ended, that end is not recorded
+yet and the next run tries again; the ends of other tenants are recorded all the same.
+
+Where it stops: an installation that records no ends has no such run, and there a cancellation
+declared again ends the contract. A contract that begins after the end and replaced none is left as
+it is (`SC-CANC-047`). An end recorded already is not looked at again.
+
+_Source:_ #338, #339 (decided 2026-12-29)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a subscription ended at once under a withdrawal, against PostgreSQL
+        - the run that records it ends a contract left open › its contract the database refuses to
+          end: the end stands, and the run that can end it records it
+        - the run that records it ends a contract left open › the tenant comes back while the run
+          records it: the run waits, and the contract of the return stays in force
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a subscription ended at once under a withdrawal, against PostgreSQL
+        - the run that records it ends a contract left open › its contract the database refuses to
+          end: the end stands, and the run that can end it records it
+        - the run that records it ends a contract left open › the tenant comes back while the run
+          records it: the run waits, and the contract of the return stays in force
+- `packages/nest/tests/a-trial-that-ran-out-is-ended-by-the-application.test.js`
+    - a trial that ran out, ended by the application
+        - whose contract cannot be ended: the trial ends, no end is recorded yet, and called again
+          it ends both
+- `packages/nest/tests/an-ended-subscription-is-recorded-once.test.js`
+    - the contract of a subscription that ended ends before its end is recorded
+        - one that cannot be ended keeps no other tenant’s end from being recorded, and the next run
+          records it
+        - its account is brought up to date first, and one that fails keeps nothing from ending
+        - an end its tenant came back from ends no contract
+- `packages/nest/tests/the-run-ends-a-contract-left-open.test.js`
+    - a contract left open when its subscription ended
+        - ${way.way}: the next run ends it there and records the end, and the months cost what they
+          do
+        - ${way.way}, and the run fails to end it: no end is recorded, and the run after ends it
+          once
+        - ended at once and credited once, however often the run comes
+        - a cancellation that has not landed: the run leaves its contract open until it has
+        - a contract that ended with its subscription is left as it ended
+    - a contract that begins after the end: December is charged at its price before it is ended
 
 <!-- END proof -->
 
@@ -1672,7 +1778,7 @@ _Tested by:_
         - says when the scheduled move of a booking brings the version that grants the feature
         - shows nothing to a subscription it did not reach
     - ending a subscription at once
-        - ends it now, records it first, ends the contract and credits the unused rest
+        - ends it now with its record, then ends the contract and credits the unused rest
         - brings forward a cancellation declared for the end of the term
         - is refused, and nothing recorded, where the store cannot bring a declared end forward
         - is refused the same where the store names its end-now write as null
@@ -1681,10 +1787,20 @@ _Tested by:_
         - is refused for a withdrawal it was not told of, or one not in effect now
         - is refused once it has ended, and where the plan no longer grants the feature
         - is open to a subscription reached through its special terms alone
-        - a second attempt after a failure ends at its own moment, not the failed one
-        - is refused where the cancellation moved meanwhile
+        - where the store fails, nothing of it stays, and a second attempt ends it at its own moment
+        - is refused where the cancellation moved meanwhile, and no end is on record
         - names what it still charges for the time before, with its days, before and after
         - shows what it would credit first, refused as the end would be
+- `packages/nest/tests/a-subscription-ended-at-once-is-written-with-its-record.test.js`
+    - a subscription ended at once: what the months cost
+        - with DMS, ${what}: 32 is credited
+        - it answers the credit it was shown, and that is the one the account writes
+        - one cancelled for 1 December already: it is brought forward
+        - asked for twice at once: ended and credited once, the other refused, and again has ended
+          already
+    - a subscription ended at once: what the installation keeps
+        - ${what}: it ends, nothing is credited, and no contract is written
+        - in one that keeps no account: it ends with its contract, and nothing is credited
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - an end at once, sent by the run
         - is told where the subscription or the booking ended at its moment, and never where the end
@@ -1707,6 +1823,9 @@ _Tested by:_
         - names what it still charges for the time before › above the credit, once: ${language}
         - names what it still charges for the time before › of an add-on as of the subscription
         - names what it still charges for the time before › and nothing of it where ${what}
+        - names a change that is due and charged once it is made › before ${ends} ends: ${language}
+        - names a change that is due and charged once it is made › and says nothing of it where
+          ${what}
         - calls an add-on the withdrawal lists no line for an add-on, never by the number of its
           booking
         - keeps each plan line its own when the list is read again after an end
@@ -1758,6 +1877,8 @@ _Tested by:_
         - lands at the trial’s end, and its end is recorded at once with the day its data goes
         - lets the entitlements, the contract and the audit log know, as a cancellation does
         - called again, answers the same end and writes nothing more
+        - whose contract cannot be ended: the trial ends, no end is recorded yet, and called again
+          it ends both
         - a trial ending this very moment has run out; one ending a millisecond later has not
         - refuses ${what}, and writes nothing
         - takes the cancellation the tenant declared in its trial once it has landed, without

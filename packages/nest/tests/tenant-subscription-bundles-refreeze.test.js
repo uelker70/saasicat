@@ -76,6 +76,7 @@ test('add re-freezes the contract with an unchanged plan', async () => {
     const freezeCalls = [];
     const { ctrl } = buildController({
         contractFreeze: {
+            writeContractDue: async () => false,
             assertPartyFor: async () => {},
             freezeOnPlanChange: async (...args) => freezeCalls.push(args),
         },
@@ -105,6 +106,7 @@ for (const [route, call] of [
                 canceledEffectiveAt: new Date('2027-01-01'),
             }),
             contractFreeze: {
+                writeContractDue: async () => false,
                 assertPartyFor: async (...args) => asked.push(args),
                 freezeOnPlanChange: async (...args) => frozen.push(args),
             },
@@ -127,6 +129,7 @@ test('cancel re-freezes the contract', async () => {
     const freezeCalls = [];
     const { ctrl } = buildController({
         contractFreeze: {
+            writeContractDue: async () => false,
             assertPartyFor: async () => {},
             freezeOnPlanChange: async (...args) => freezeCalls.push(args),
         },
@@ -146,6 +149,7 @@ test('without a ContractFreezePort, add works unchanged', async () => {
 test('freeze error is non-fatal — the mutation result still comes back', async () => {
     const { ctrl } = buildController({
         contractFreeze: {
+            writeContractDue: async () => false,
             assertPartyFor: async () => {},
             freezeOnPlanChange: async () => {
                 throw new Error('freeze kaputt');
@@ -170,6 +174,7 @@ test('a failed mutation triggers no freeze', async () => {
         subscriptionUsage: { findForTenant: async () => buildSub() },
         tenantIdResolver: (req) => req.user?.tenantId ?? null,
         contractFreeze: {
+            writeContractDue: async () => false,
             assertPartyFor: async () => {},
             freezeOnPlanChange: async (...args) => freezeCalls.push(args),
         },
@@ -185,6 +190,7 @@ test('a failed mutation triggers no freeze', async () => {
 // @requirement SC-BUN-003 — The first period of a booking is short, and charged for exactly that stretch
 describe('an add-on booking brings the account up to date', () => {
     const freeze = (calls) => ({
+        writeContractDue: async () => false,
         assertPartyFor: async () => {},
         freezeOnPlanChange: async () => calls.push('freeze'),
     });

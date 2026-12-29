@@ -130,8 +130,9 @@ export interface ContractFreezePort {
      * or taken back. The caller then rolls its change back, and decides it
      * again or refuses it as changed. Throws where the subscription, as the
      * change left it on `tx`, is bound to another version than the contract
-     * names: beside it, the account would charge nothing for the plan. Reads
-     * nothing beside `tx`.
+     * names: beside it, the account would charge nothing for the plan. Throws
+     * as well where an activation before it still owes its own contract
+     * (`writeContractDue`). Reads nothing beside `tx`.
      */
     writeOfAChange(
         contract: ContractOfAChange,
@@ -164,13 +165,47 @@ export interface ContractFreezePort {
     underContractFrom(tenantId: string, from: Date, until: Date): Promise<Date | null>;
 
     /**
+     * Writes the contract an activation of the tenant still owes: the
+     * activation stands, a store failed as its contract was written, and none
+     * has begun since (`SC-CHG-057`). From the day of the activation, in place of
+     * the one that ran until then, at the version bound and on the terms agreed
+     * then, with the add-ons and the code the activation came with, and ending
+     * where the subscription ends. Where somebody ended the contract before it
+     * alone since the activation, and the subscription runs on, it ends on that
+     * day instead. An end that contract had already as the plan was activated,
+     * which the notice of the activation holds (`contractLeftEndsAt`), is not
+     * this one's.
+     *
+     * `true` where one was written, so what the caller read of the tenant's
+     * contracts is behind; `false` where none is due, as for a subscription
+     * that never had a contract and records no activation. Throws where one is
+     * due and cannot be written: the days since would otherwise be passed over
+     * by whatever is written or charged next. So it does for as long as an
+     * activation may still be about to redeem its code beside it. An installation that keeps no
+     * notices records no activation, and answers `false`.
+     *
+     * Asked before anything takes that contract's place, and never inside a
+     * transaction that holds the lock on the subscription: it takes that lock.
+     */
+    writeContractDue(tenantId: string): Promise<boolean>;
+
+    /**
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
-     * change it records is written and committed: an add-on booked, cancelled or
-     * ended, an activation. Where this throws, its caller says what becomes of
-     * the change: an add-on ended at once is put back, an activation stands. A
-     * change of plan or of version, and what a run makes on a date, are written
-     * with their contract instead (`composeForAChange`).
+     * change it records is written and committed: an add-on booked or cancelled,
+     * an activation. That change stands where this throws. A change of plan or
+     * of version, an add-on ended at once, and what a run makes on a date are
+     * written with their contract instead (`composeForAChange`).
+     *
+     * The tenant's first contract is written for the subscription as it stands
+     * under the lock on it (`SC-SUB-063`): refused with
+     * `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where that is over by
+     * `effectiveFrom`, and ending where it ends, whatever `endsAt` says. Where
+     * an activation before `effectiveFrom` still owes its contract, that one is
+     * written first (`writeContractDue`).
+     *
+     * Reads and writes on transactions of its own, so it is never called inside
+     * one that holds the lock on the subscription.
      */
     freezeOnPlanChange(
         tenantId: string,
@@ -190,13 +225,17 @@ export interface ContractFreezePort {
          * subscription is allowed, and each one supersedes the capped contract
          * with a fresh one. Without this the replacement is uncapped and the
          * ending is lost — repaired once at the cancellation, undone by the
-         * next change.
+         * next change. For a first contract it stands only where the
+         * subscription records no end, or the platform finds none. The contract
+         * of an activation ends earlier where somebody ended the one before it
+         * alone since (`writeContractDue`).
          */
         endsAt: Date | null,
         /**
          * What the contract records beside the change: what the subscriber
-         * agreed to when they scheduled it, or that it is written in nobody's
-         * place, as the charge journal writes one. Left out, they agree now.
+         * agreed to when they scheduled it, or that it only takes the place of
+         * a contract in force, as a change nobody confirms does. Left out, they
+         * agree now.
          */
         terms?: ContractChangeTerms,
     ): Promise<void>;
@@ -274,10 +313,18 @@ export interface ChangeOfAContract extends Pick<ContractTarget, 'plan' | 'planVe
     /** The add-ons it ends, as its preview named them. */
     readonly addOnsEnding: readonly CoveredAddOn[];
     /**
-     * When those end that do not say themselves (`CoveredAddOn.endsAt`): the
-     * moment the change writes, which may be long before its contract begins.
+     * When those end that do not say themselves (`CoveredAddOn.endsAt`), and
+     * the bookings of `addOnsLeftOut`: the moment the change writes, which may
+     * be long before its contract begins.
      */
     readonly addOnsEndAt: Date;
+    /**
+     * The bookings, by id, that end at `addOnsEndAt` with nothing in the
+     * contract to say so: an add-on ended at once, which no plan covers and
+     * whose credit is reckoned from its own record. The contract neither names
+     * nor prices them, so an add-on that can no longer be priced can still end.
+     */
+    readonly addOnsLeftOut: readonly string[];
     /** The booking it moves onto another version of its add-on, which the contract reads it on; null where it moves none. */
     readonly addOnMoved: {
         readonly subscriptionBundleId: string;
@@ -423,7 +470,7 @@ export interface EndsAddOnsContractTerms {
  * change's moment the freeze refuses it with `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`
  * and writes nothing: a first contract would be one nobody concluded
  * (`SC-SUB-055`). A change the subscriber or the operator confirms leaves it
- * out, and may write the first.
+ * out, and may write the first, while the subscription runs (`SC-SUB-063`).
  */
 export interface SuccessorOnlyContractTerms {
     readonly onlyAsSuccessor: boolean;
@@ -507,11 +554,14 @@ export interface ContractFreezeSourcePort {
      * with the version would make a booking's move to its next version a new
      * line, judged as if it had just been booked.
      *
-     * Not asked for a plan change, a version switch, or an add-on moved or ended
-     * by a run on its date, where the platform reads the bookings itself
-     * (`subscriptionBundleRepository`): their contract is composed before the
-     * change is written, and prices each add-on that runs on as its version does
-     * beside the plan bound then.
+     * Asked for the contract of an add-on booked or cancelled, or whose
+     * cancellation is taken back, of an activation written with it, and of an
+     * operator's full refresh. Where the platform reads the bookings itself
+     * (`subscriptionBundleRepository`), no other contract asks for it: not that
+     * of a plan change, a version switch or a trial's conversion, of an add-on
+     * moved or ended by a run on its date or ended at once, nor the one the
+     * charge journal finds missing or an activation still owes. These price
+     * each add-on that runs on as its version does beside the plan bound then.
      */
     loadBookedBundles(
         tenantId: string,
