@@ -294,6 +294,36 @@ describe('the deletion of the tenant', () => {
         assert.deepEqual(await tenant.chargedBy(MONTHS), HALF_OF_NOVEMBER);
     });
 
+    for (const [who, by, isHeld] of [
+        ['a pilot', 'pilot', ({ subscriptions }) => subscriptions.pilots.add('sub-1')],
+        [
+            'a suspended tenant',
+            'suspended',
+            ({ holds }) =>
+                holds.record({
+                    tenantId: 't1',
+                    kind: 'suspended',
+                    since: CHANGE,
+                    recordedBy: 'operator',
+                }),
+        ],
+    ]) {
+        test(`is held for ${who} while the contract cannot be written, and says that and no failure`, async (t) => {
+            const { tenant, run } = await onItsDeletionDay(t);
+            await isHeld(run);
+            tenant.store.isDown = true;
+
+            assert.deepEqual(await run.service.deleteDue(DAY), {
+                deleted: 0,
+                halted: 1,
+                failed: 0,
+            });
+
+            assert.deepEqual(run.ends.ends[0].deletionHeld.by, [by]);
+            assert.deepEqual(run.said.error, []);
+        });
+    }
+
     // @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
     test('looking at what is not charged yet names none of those days and writes nothing', async (t) => {
         const { tenant } = await onItsDeletionDay(t);

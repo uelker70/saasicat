@@ -4745,16 +4745,17 @@ the region (`de` for `de-AT`), and otherwise `en`.
   subscription your erasers remove. That writes what `recordDueCharges` writes, and the periods your
   renewal never opened as well. What a contract still misses is not written after the end: an add-on
   in no contract is not charged. The contract an activation still owes is written all the same
-  (`SC-CHG-057`), before the run looks at what else holds the deletion. Where any of that fails, the
-  deletion does not begin, the server log says why, and the next run tries again. Where the account
-  cannot even be read — a row of it holds a value this version does not know, or a store does not
-  answer —, the platform holds the deletion for it (`account-unreadable`, counted as held): the
-  tenant's page says so, and the operator may delete the tenant all the same and gives up what is
-  owed. Where it can be read and only writing the charge fails, the run counts the tenant as
-  `failed`, and the page still says that the next run deletes it. It writes nothing for a tenant
-  without a contract whose activation owes none, and no period your renewal would not open any more
-  either, such as those before an end made at once after the row's window was over. A deletion the
-  operator begins with their own hand charges nothing first; its preview [names what is
+  (`SC-CHG-057`), and the run looks once more at what holds the deletion, since a tenant without
+  that contract can read as one that never had any. Where any of that fails, the deletion does not
+  begin, the server log says why, and the next run tries again. Where the account cannot even be
+  read — a row of it holds a value this version does not know, or a store does not answer —, the
+  platform holds the deletion for it (`account-unreadable`, counted as held): the tenant's page says
+  so, and the operator may delete the tenant all the same and gives up what is owed. Where it can be
+  read and only writing the charge fails, the run counts the tenant as `failed`, and the page still
+  says that the next run deletes it. It writes nothing for a tenant without a contract whose
+  activation owes none, and no period your renewal would not open any more either, such as those
+  before an end made at once after the row's window was over. A deletion the operator begins with
+  their own hand charges nothing first; its preview [names what is
   lost](#deleting-a-tenant-with-the-operators-own-hand).
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).

@@ -542,10 +542,10 @@ export class TenantDeletionService implements OnModuleInit {
      * application what it keeps where that is known before; nor where what the
      * tenant still owes could not be charged: `halted` where its account cannot
      * be read, which its page says too, and `failed` otherwise. So too where the
-     * contract its activation still owes cannot be written (`SC-CHG-057`): that
-     * comes first, since without it the tenant reads as one that never had a
-     * contract, whom nothing was ever to be charged under and no change of plan
-     * holds.
+     * contract its activation still owes cannot be written (`SC-CHG-057`). That
+     * is tried before the second look at what holds the tenant: without the
+     * contract it can read as one that never had any, whom nothing was ever to
+     * be charged under and no change of plan holds.
      */
     private async begin(
         holds: TenantAccessHoldPort,
@@ -554,7 +554,6 @@ export class TenantDeletionService implements OnModuleInit {
     ): Promise<TenantDeletionRecord | 'halted' | 'failed' | null> {
         const { end, ended } = due;
         const { now } = round;
-        if (!(await this.writesTheContractDue(end.tenantId))) return 'failed';
         const subscriber = await this.subscribers.findByTenantId(end.tenantId);
         const held = await this.heldBeforeBeginning(end, round, {
             hasSubscriber: subscriber !== null,
@@ -567,6 +566,7 @@ export class TenantDeletionService implements OnModuleInit {
         // missing and nothing holds, the deletion has begun since; named again
         // so that the subscriber is known from here on.
         if (held || !subscriber) return held;
+        if (!(await this.writesTheContractDue(end.tenantId))) return 'failed';
         const keep = await whatATenantKeeps(this.keep, end.tenantId, DELETION_STEP_TIMEOUT_MS);
         // Read again last before the transaction that begins the deletion, as
         // close to it as the stores allow: neither the contracts nor the

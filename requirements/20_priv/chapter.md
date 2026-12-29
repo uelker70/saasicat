@@ -1853,6 +1853,7 @@ _Tested by:_
     - the deletion of the tenant
         - writes the contract and charges the days before it begins
         - does not begin while the contract cannot be written, says so, and begins once it can
+        - is held for ${who} while the contract cannot be written, and says that and no failure
         - looking at what is not charged yet names none of those days and writes nothing
         - is held for a change of plan that was due before the end, the contract written by then
 - `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
