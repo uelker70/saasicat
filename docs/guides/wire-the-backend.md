@@ -2143,8 +2143,9 @@ and the sum.
 by one that includes the add-on, and nobody made that move, the change ends it as of that date
 (`SC-PRIC-156`), whether or not the plan chosen includes it. `endsAt` is then that moment, `endedOn`
 names its day (`yyyy-MM-dd`, in the installation's zone; the field is absent otherwise), `coveredBy`
-is the replacement, and the rest is credited on an invoice of its own. Say that day, and that the
-add-on can be booked again; `featuresLost` counts what goes with it.
+is the replacement, and the rest is credited: on the invoice of the plan's period where that begins
+on the same day, and on one of its own otherwise. Say that day, and that the add-on can be booked
+again; `featuresLost` counts what goes with it.
 
 **What the page sends back.** Taking an offer, switching early, booking and undoing a cancellation
 take the ids of the add-ons the page showed ending, as `addOnsEnding` in the body. Where the step

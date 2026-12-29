@@ -9947,8 +9947,9 @@ nothing still owed on its line, or leave the charge out where you write the invo
 replacement includes ends on the date and is credited from it on the same invoice: a tenant with
 DMS at 15 whose replacement at 52 includes it gets 52.00 less 15.00 for December. There, leave as
 much owed on the line as the invoice credits, 15.00 of the 52.00, since with less the cancellation is
-refused. Any other add-on is not affected: one whose subscription ended before its move or switch
-was charged at the version it ran on before the update too.
+refused; the section linked above says what the tenant then keeps. Any other add-on is not affected:
+one whose subscription ended before its move or switch was charged at the version it ran on before
+the update too.
 
 An add-on booked between the date and a late run counts from its booking (`SC-SUB-061`), and of an
 add-on that ends no more is credited than is left of what it cost (`SC-PRIC-109`). The same holds
@@ -10471,10 +10472,11 @@ the change.
 | comes back after an end on 1 February                                                          | 49, 0, 0                           | 49, 49, 49     |
 
 An add-on the replacement includes ends on the date, whether the new plan includes it or not, and
-nothing is charged for it from then. What was paid beyond is credited on an invoice of its own: with
-DMS at 15, paid for all of December, and a move due on the 16th that includes it, taking the newer
-version on the 20th credits 7.74. The preview says since when the add-on is over and that it can be
-booked again, and counts its features among those the change takes away. A tenant who does nothing
+nothing is charged for it from then. What was paid beyond is credited: on the invoice of the plan's
+period where that begins on the same day, and on one of its own otherwise. With DMS at 15, paid for
+all of December, and a move due on the 16th that includes it, taking the newer version on the 20th
+credits 7.74 on an invoice of its own. The preview says since when the add-on is over and that it can
+be booked again, and counts its features among those the change takes away. A tenant who does nothing
 is charged nothing until the move is made, as before, and then at the replacement's price. Time
 without a contract stays uncharged.
 
@@ -10539,12 +10541,15 @@ Call `recordDueCharges` for every tenant right after the update. Until then a ch
 same rhythm charges this time as well, and its preview does not name it.
 
 Before the update, list the tenants who were told of a retirement whose date has come and that wrote
-none of their contracts:
+none of their contracts. Where these tables are under row-level security, run the query as a role
+that bypasses it; another role gets an empty list, or one that names too many:
 
 ```sql
 SELECT DISTINCT n."tenantId", n."content" ->> 'effectiveAt' AS "date"
   FROM "subscription_notices" n
  WHERE n."kind" = 'version-retired'
+   AND n."deliveredAt" IS NOT NULL
+   AND jsonb_array_length(n."recipients") > 0
    AND (n."content" ->> 'effectiveAt')::timestamptz <= now()
    AND NOT EXISTS (
      SELECT 1
@@ -10567,8 +10572,16 @@ owed on its line, which also takes back what was credited of it for unused days,
 out where you write the invoices. Where that invoice credits an add-on as well, leave as much owed on
 the plan's line as it credits, 4.35 of the 49.00: with less the cancellation is refused, since the
 replacement would ask for less than nothing. The replacement then asks for nothing, and what the
-tenant should still have for the add-on is yours to settle. An invoice that comes to a credit cannot
-be cancelled: where you credited the add-on yourself, settle that with the tenant too.
+tenant should still have for the add-on is yours to settle. After an end at once they keep a part of
+it already, since the cancellation takes back the credit for the unused days only in the same share:
+31.69 of the 34.77, so 3.08 of the 4.35 are theirs and 1.27 are left to settle. The preview of the
+cancellation names what is taken back.
+
+An invoice that comes to a credit cannot be cancelled. The credits of an add-on stand on the invoice
+of the first period from the date, so where the date is several months back, they can come to more
+than the plan's price: December's 49.00 less three times 15.00 and 4.35 is 0.35 below zero for a
+change on 10 March. Settle with the tenant there what you had billed or credited of it yourself, the
+plan's month included.
 
 **There is no migration, and no codemod step.** `SC-PRIC-156` supersedes `SC-PRIC-062`,
 `SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079` `SC-ADM-077`.

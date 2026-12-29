@@ -17403,8 +17403,9 @@ kinds of end credit the unused rest of what was charged: a subscription or a boo
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
 another add-on comes to hold every feature of it (`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`,
 `SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it, or credited on
-one of its own where a change made late ends it as of an add-on booked since, or where it ends as of
-a retirement's date (`SC-PRIC-156`). SaaSiCat itself never initiates a refund.
+one of its own where a change made late ends it as of an add-on booked since, or on the invoice
+`SC-PRIC-156` names where it ends as of a retirement's date. SaaSiCat itself never initiates a
+refund.
 
 _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 
@@ -24148,9 +24149,10 @@ came back or concluded an offer after the end, because the subscription ended wi
 to succeed, or because the tenant is deleted — each such period is charged under the contract that
 was in force, at the lower of its price and the one announced for the same rhythm. An add-on the
 replacement includes ends on that date, or on the day it was booked where that is later: nothing is
-charged for it from then, and what was paid beyond is credited on an invoice of its own, also where
-the plan chosen does not include it and where it was cancelled to a later day. The preview says that
-day, and that the add-on can be booked again.
+charged for it from then, and what was paid beyond is credited, also where the plan chosen does not
+include it and where it was cancelled to a later day: on the invoice of the plan's period where that
+begins on the same day, and on one of its own otherwise. The preview says that day, and that the
+add-on can be booked again.
 
 At 49 a month, replaced by 52 from 1 December and changed to a plan at 99 on the 10th, December
 costs 49.00 and 35.48 for the rest of the month; replaced by 47 it costs 47.00 and 36.90. What the
