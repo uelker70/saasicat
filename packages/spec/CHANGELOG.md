@@ -1,5 +1,344 @@
 # @saasicat/spec
 
+## 1.0.0-rc.38
+
+### Minor Changes
+
+- df331e6: The tenant's page says when a change of its plan was due and was not made
+
+    **The operator** reads above everything else on the tenant's page that a
+    scheduled change of plan, or the move to a new version when the old one is
+    retired, was due and was not made: since when, what is not charged meanwhile, and
+    why, with what they can do about it (`SC-ADM-076`). A refusal for an add-on names
+    that add-on, and the advice behind it is what still helps from the date on: the
+    application corrects its data. Until now the reason was only in the audit log, which a scheduled
+    change refused for one add-on after another now names each time. Where the
+    platform writes your contracts (`contractFreeze`), a scheduled change that no run
+    has tried is not shown for a tenant that never had one, since your application may
+    leave it out until the tenant concludes a contract.
+
+    **What you do:** nothing with `SaaSiCatModule`, its own manifest and a shipped
+    persistence bundle. Where you build the manifest yourself, announce
+    `subscriptions.changesNotMade` beside `deletions.read`; where your persistence is
+    your own, provide an `AuditQueryPort` as `core.auditQuery`, without which the page
+    cannot name the reason and does not see a failed attempt; and a tenant page of your own reads
+    `GET admin/tenants/:slug/changes-not-made`. The steps are in the upgrade guide's
+    section "A change of plan that was not made shows on the tenant's page".
+
+    The refusals `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`
+    and `BUNDLE_CYCLE_EXCEEDS_PLAN` carry the add-on's name as `bundleName`, and their
+    sentences say "add-on" instead of "bundle".
+
+    **Breaking:** a `TenantDeletionAdminModule` mounted by hand needs
+    `ChangesNotMadeService` in scope, which `TenantBillingModule` exports; and a
+    language of your own for the administration adds `tenants.detail.changesNotMade`.
+
+- df331e6: A tenant is not deleted while a change of its plan is due and not made
+
+    **Your tenants:** a subscriber chose another plan, the change could not be made
+    on its date, and the subscription ended. From that date on nothing is charged
+    until the change is made, and the deletion took what was owed with it. The run
+    now holds such a tenant from its deletion day on, says so in the server log once
+    a day and keeps `plan-change-due` with the end (`SC-PRIV-035`). A run that makes
+    the change takes the hold away, and the next one deletes the tenant. The day the
+    tenant was told and its reminders stay as they are. An installation without
+    `pendingPlanQueryPort` has nobody who makes such a change, and waits for none;
+    nor is a tenant held that never had a contract, since it was charged nothing.
+
+    **The deletion run charges first.** Before it begins a deletion it brings the
+    tenant's account up to date, the periods included that your renewal never
+    opened, and begins none where that fails: once the subscription is erased,
+    nothing can be charged from it any more. An account that cannot be read holds the
+    deletion as `account-unreadable`, which the operator sees and may delete past.
+    While a change is due, `SubscriberChargeService.recordDueCharges` charges every
+    period before its date as well, whether your renewal opened it or not.
+
+    **A change into the year that the end settles** is never made (`SC-CANC-043`), yet it
+    kept `computeNextPeriod` and `computeNextBundlePeriod` from opening the last months
+    before that end, so a renewal that came late charged none of them. Pass
+    `pendingBillingCycle` beside `pendingEffectiveAt`, and both open them.
+
+    **The operator** reads the reason on the tenant's page and with
+    `tenants delete-now`, together with what deleting the tenant loses, and can
+    delete it all the same (`SC-ADM-075`, which supersedes `SC-ADM-061`). A deletion by
+    hand charges nothing first, so its preview names what is not charged yet, per
+    currency and net, and that it is lost (`uncharged`, `SC-ADM-080`): what a run of the
+    charging before the deletion would still charge, and apart from it what your renewal
+    has to open first. An amount that changed since the preview refuses the
+    confirmation.
+
+    **What you do** (each step in the upgrade guide's section "A tenant is not
+    deleted while a change of its plan is due and not made"): apply
+    `constraints.postgres.sql` before the new version starts, or widen the two checks
+    where you keep them in migrations of your own; stop every older instance before
+    the first new one starts, and do not go back without the guide's steps, since an
+    older one cannot read `plan-change-due` and its deletion run then fails for every
+    tenant; look for open
+    `SCHEDULED_PLAN_CHANGE_FAILED` entries of tenants whose subscription ended; and
+    name a due change in your `findDuePendingPlanChanges` after the subscription's
+    end too, and the scheduled change in your `SubscriptionUsagePort.listByIds`,
+    which the persistence contract now checks.
+
+    **Breaking:** `PlatformDeletionHold`, `TenantDeletionHalt` and the `reason` of a
+    held deletion have the new member `plan-change-due`, the last two
+    `account-unreadable` as well, and `DeletionHoldInputs` the required fields
+    `planChangeDue` and `accountUnreadable`, `AdminTenantDeletionPreviewAllowed` the
+    required field `uncharged`; exhaustive `switch`es and code that
+    builds the inputs add them. `deletionHoldReleaseEffect` and `deletionHoldReleaseText`
+    (`@saasicat/ui-vue`) take only a hold the operator can take away at the tenant.
+
+- 823e2f1: A discount comes off what it is on, and has a line of its own
+
+    A customer with the plan at 49 and an add-on at 15, free for three months, was
+    charged 64 less 15 off the plan. Where the add-on ended inside a month, it was
+    credited for days nobody had paid; where the plan was replaced, too little of it
+    was set off. The promotion now comes off the add-on: it costs nothing, ends
+    without a credit, and the plan is charged and credited at its price. What is
+    left of the promotion stays with the add-on when the plan turns yearly, and ends
+    with it (`SC-PRIC-138`, `SC-PRIC-132`).
+
+    The offer, the contract and the invoice name each discount for itself: one line
+    for the plan, and "DMS: 3 Monate gratis" for the add-on (`SC-PRIC-140`). An
+    application that reads a contract's discount finds several lines now, and adds
+    them up.
+
+    A contract states what one of its periods costs. A discount of 20 a month for
+    two months takes 40 off a year at 490, where the contract said 240, and one that
+    has run out is not in a contract written later (`SC-PRIC-141`).
+
+    Cancelling an invoice takes back a discount on the charge that stands on another
+    invoice, in the same share, on the next invoice (`SC-PRIC-143`). The price held
+    for an add-on over an early switch comes off a short period in its share
+    (`SC-BUN-096`).
+
+    Contracts, offers and periods written before stay as they are, and there is no
+    migration. What an application that reads discount lines or the charge journal
+    changes is in the upgrade guide, "A discount comes off what it is on, on a line
+    of its own".
+
+- 29101d3: A scheduled plan change costs what was shown, however late it is made
+
+    From the date a plan change was scheduled for, the subscription and its add-ons
+    cost what the tenant was shown, whether the renewal or the run that makes the
+    change comes first, and however late that run is (`SC-PRIC-155`). A tenant
+    moving from 99 to 49 a month on 1 December, whose change was made on 5 January,
+    was charged 99 for December; they are now charged 49 for each month since the
+    date. While a change is due and not made, the account charges nothing from its
+    date on, and the log says so.
+
+    A tenant who cancels, changes plan or comes back while a change is due acts on
+    the plan it changes to: the change is made first, and the page asks again where
+    that moved what it showed (`SC-CHG-042`). A cancellation lands where it would
+    after a change made on time, and the account names that day from the date on:
+    moved from the year to the month on 1 December and cancelled on the 10th, the
+    subscription ends on 1 January and no longer a year later. An end settles a
+    change only where none of its days would be left, or where it would begin a year
+    that the subscription does not last (`SC-CANC-043`).
+
+    This corrects 1.0.0-rc.34, whose changelog said that a change takes effect when
+    the run makes it where another contract began since. Only its contract begins
+    then; its price, its periods and the billing day count from the date
+    (`SC-CHG-040`). The operator's page and the subscriber's confirmation name the
+    day the price of such a contract holds from.
+
+    - **Breaking:** `ImmediatePlanChangeInput` gains `periodsCountFrom` and
+      `minimumTermUntil`, both required. A `TenantSubscriptionWritePort` of your own
+      reads them in `changePlanImmediate`; no compiler reports a field it leaves
+      unread, the persistence contract does.
+    - **Breaking:** `AdminContractLine` gains `pricedFrom`, required.
+    - **Breaking:** a stand-in for `SubscriberChargeService` needs
+      `recordChargesBefore` as well. Call it instead of `recordDueCharges` before a
+      plan change or a billing window your own code writes.
+    - **Do this:** renew subscriptions that wait for their change like any other,
+      their add-ons included.
+    - **Do this:** name a change in `findDuePendingPlanChanges` until it is made,
+      also after the subscription or its contract has ended.
+    - **Do this:** look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries in the audit
+      log. That tenant is charged nothing from the date on, for as long as the cause
+      stands: nobody else is told, and nothing charges the plan before instead.
+      Every change your query names and nothing could make has such an entry now. The
+      reason `query-disagrees` is new: the query describes the change otherwise than
+      the subscription schedules it (`SC-CHG-043`).
+    - **Do this:** conclude an offer for a tenant whose subscription ended without
+      `tx`, and write the subscription in `within`.
+    - A change made at once that opens a period commits the subscription to its end,
+      or to a later day it is committed to already.
+    - More answers with `409`: `SUBSCRIPTION_CHANGED`, `CANCELLATION_TERMS_CHANGED`,
+      `TENANT_RETURN_DUE_CHANGED`, `VERSION_OFFER_CHANGED` and
+      `BUNDLE_VERSION_OFFER_CHANGED` where a change or a retirement's move that was
+      due was made first.
+    - A start without `tenantBilling.pendingPlanQueryPort` warns that nothing makes
+      the changes tenants schedule.
+    - The first run after the update makes the changes earlier versions left due,
+      and charges from their date on each period nothing has charged yet.
+
+    See "A due change holds its date" in `docs/guides/upgrade-to-1.0.md`.
+
+- 203a3b3: A retirement's move, an early switch and an add-on's switch are written with their contract
+
+    What moves a subscription or an add-on to another version was committed first,
+    and its contract written after. Whatever the tenant booked in between made the
+    contract fail. A tenant at 49 a month with an add-on at 15 took the early switch
+    to a version at 99 that includes it while booking an add-on at 12 in another tab:
+    the switch was refused, they kept their version, and the next month cost 126
+    instead of 76. Now the change, the add-ons it ends and its contract are written
+    on one transaction, or none of them is: for a retirement's move and its early
+    switch, of a plan or an add-on, and for a newer version of an add-on, taken at
+    once or for the end of its term (`SC-CHG-048`, `SC-SUB-060`, `SC-BUN-106`,
+    `SC-BUN-107`, `SC-BUN-109`, `SC-BUN-110`). What a run cannot write stays due, and
+    where something moved meanwhile, the same run decides it again.
+
+    What was charged by nobody before is charged now:
+
+    - the time from a retirement's date to the end of a subscription that ended before
+      the move came: at 49, replaced by 52 for the last of two months, 49 before and
+      101 now, also where they cancelled on its last day, and for subscriptions that
+      ended before the update (`SC-CHG-051`, `SC-ADM-078`). The contract of a
+      cancelled subscription is marked `terminated` only where it ended the moment it
+      was cancelled, or ended under a withdrawal, and no longer by the clock at which
+      its end was written;
+    - the time between a retirement's move and a change scheduled for later, whichever
+      run comes first: from 99, replaced by 94 on 1 December, to 29 from 2 December,
+      215 before and 280 now for November to March (`SC-CHG-052`). The same holds for
+      an add-on;
+    - the days before a late renewal of an add-on an early switch ends: at 15, paid to
+      1 December, a switch on 21 December charges the 15.00 and credits 5.32. The
+      dialog names the 15.00 (`SC-CHG-053`).
+
+    An add-on's early switch waits for what is due on the plan or the booking and
+    still to be made by a run, and a newer version of an add-on is not offered while
+    the plan is due to move to one that, together with the add-ons that stay, holds
+    every feature of it. A tenant with an add-on at 15, set to change on 1 December
+    to a plan at 99 that includes it, took the switch to its replacement at 20
+    before the run had come: 114 from December, and 99 now (`SC-BUN-106`,
+    `SC-BUN-107`, `SC-CHG-051`). A change that is due and that no run ever makes holds
+    back neither: both are open and priced beside the plan the tenant keeps, not beside
+    the one the change names.
+
+    A change a tenant scheduled that is due, was tried and cannot be made refuses another
+    plan and a return after the end, on their own or through a checkout offer, with
+    nothing written (`SC-CHG-051`). At 490 a year, with the month at 49 chosen from
+    1 December and the store failing as they chose 99 on the 10th, they were held to a
+    second year: 980 for the two before, and 871.48 now for the first year and December
+    to March, 84.48 of it for December. The contract's own code says what to put right,
+    with `scheduledChange` beside it, and `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN` that
+    something failed, be it only the reading of what is due. A change that waits for a
+    retirement's move that was due before it and could not be made refuses them too, with
+    the reason of the move. With STANDARD replaced by 52 a month and 520 a year from 30
+    November, that tenant paid 1,010 for the first year and up to March, and pays 872.35
+    now, as after moves on time. Where nobody removes the reason, as where the
+    replacement has ended, the choice goes through. A retirement's move that
+    cannot be made on the very day of a change holds that change up no more
+    (`SC-CHG-052`).
+
+    A contract that names the end of an add-on in place of its move keeps the notice
+    period agreed, not the one configured.
+
+    - **Breaking**, for a service built by hand: `BundleVersionSwitchService`,
+      `RetirementSwitchService` and `RetirementMoveService` no longer take the
+      `EntitlementService`, their fourth argument. `BundleVersionSwitchService`,
+      `BundleRetirementSwitchService`, `BundleRetirementMoveService` and
+      `BundleVersionSwitchRunService` take the `BookingLock`, required, last but in
+      `BundleRetirementSwitchService`, which keeps its `EntitlementService` and takes
+      the new `PlanStepsWaitedForService` after the lock. `BundleVersionOfferService`
+      takes it last, required, and its `offerFor` the tenant's id first.
+      `BundleVersionSwitchRunService` also needs the notices, and takes the
+      `BundleRetirementMoveService` before the lock, optional. `CoveredAddOnEndService`
+      no longer takes the transaction runner, its first argument.
+    - `PendingPlanMaterializationService`, `SubscriptionReturnService`,
+      `EndAtOnceService` and `SubscriptionCancellationService` take the
+      `RetirementMoveService` last, optional, and `RetirementMoveService` takes the
+      `PendingPlanQueryPort` so.
+    - **Breaking:** `CoveredAddOnEndService` loses `endAllOrNone` and `putBack`. Its
+      `endUnderTheLock` ends add-ons on the transaction it is given.
+    - **Breaking:** `ContractFreezePort` gains `contractInForceSince(tenantId, at)`,
+      and `AddOnSwitchContractTerms` loses `agreed`: `writeOfAChange` is given what was
+      agreed, or `'kept'` where nobody was asked.
+    - **Breaking:** `ImmediatePlanChangeInput.restoresQuotedVersion` is gone.
+    - **Breaking:** `PlanRetirementSwitchTerms` requires `openPeriods`, what the early
+      switch charges first or `null`, as `retirementSwitch` of `GET billing/usage` and
+      the `terms` of `409 RETIREMENT_SWITCH_CHANGED` state it. New in
+      `@saasicat/ui-vue`: `RetirementSwitchShape`, where it is optional.
+    - `SubscriptionBundleRepository.moveToVersion`, `scheduleVersion` and
+      `unscheduleVersion` take the caller's transaction last, and write and read back
+      on it where one is given.
+    - `PendingPlanMaterializationService.makeDueChangeOf` answers `'made'`, `'stands'`
+      or `{ refusal, isMoved }`, a change tried in vain; `RetirementMoveService.makeDueMoveOf`
+      answers `'unread'` where a store failed as it was asked what is due, and
+      `{ refusal }` where the move was tried and its cause can be removed.
+    - New in `@saasicat/core`: `REFUSED_FOR_PUBLISHED_TERMS`, the codes a contract is
+      refused with for terms of a published version.
+    - `TenantPlanSectionI18n` and `PlanChangeWizardI18n` require
+      `scheduledChangeNotMade`, and `PlatformErrorBody` has the optional
+      `scheduledChange`.
+    - These contracts take an add-on's price from its version, not from
+      `ContractFreezeSourcePort.loadBookedBundles`. One without a price beside the plan
+      refuses a switch and leaves a move due.
+    - A store that fails answers a switch of the plan with
+      `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN` and one of an add-on with the new
+      `503 BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`.
+    - The audit entries `PLAN_VERSION_RETIREMENT_MOVE_FAILED`,
+      `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` and `BUNDLE_VERSION_SWITCH_FAILED` carry
+      new reasons, among them `contract-refused`, and no `putBack` and `ended` any
+      more. `SCHEDULED_PLAN_CHANGE_FAILED` also carries `retirement-move-not-made`.
+
+    Which reason stands where, every amount and each manual step are in
+    `docs/guides/upgrade-to-1.0.md`, from "A retirement's move and its early switch are
+    written with their contract" on.
+
+- 637a405: The operator sees which subscriptions run without a contract
+
+    An active subscription without a contract is used and charged nothing, and
+    nothing said so. Where the platform writes your contracts (`contractFreeze`),
+    the tenant list and the subscriptions page now mark each of them with "No
+    contract", and the subscriptions page says how many there are and can show just
+    those (`SC-ADM-073`). A trial that ran out two days ago or longer, and that the
+    application neither converted nor ended, is among them: it goes on granting the
+    package. A pilot, any other trial, a subscription in `PENDING_SALES` and one that
+    ended are not marked, nor is one whose contract begins later. The guide "Wire the
+    backend" says what to do about one.
+
+    The pages ask `GET admin/subscriptions/without-contract?tenantId=…`, announced as
+    `subscriptions.withoutContract`. Where you compose the manifest yourself,
+    announce it; where you implement `SubscriptionUsagePort` yourself, add
+    `listForTenants(tenantIds)`. Without it the question is not offered, and
+    everything else runs as before.
+
+    **The subscriptions page lists every subscription.** The Prisma adapter left out
+    all but the newest 200 without saying so. `listLimit` still bounds the tenants,
+    the users and the audit log.
+
+    **The subscriptions page says when it cannot read the list**, and offers to try
+    again. It showed an empty list before.
+
+    **Long lists get through a proxy.** The lists asked for up to 200 tenants in one
+    address, which nginx refuses with `414` for tenant ids as long as a UUID. They
+    ask for 100 at a time now.
+
+### Patch Changes
+
+- 637a405: The manifest check accepts every capability of the platform
+
+    An application that announced writing off invoices or mailing payment links was
+    told by `manifest check` that `invoices.write-off` and `invoices.payment-link`
+    violate the pattern: errors about keys the platform gave it. The check and the
+    manifest's JSON Schema now take a hyphen inside a word, in a capability and in a
+    tenant action's key (`SC-ADM-070`).
+
+    The check reads the form from the schema, so the two accept the same keys. The
+    schema takes underscores and more than three words now, as the check always did.
+
+    An exception you made for these two keys can go.
+
+- df331e6: The line under the name says "Administration"
+
+    Where your application names nothing of its own, the sign-in page and the menu say "Administration"
+    under its name, in the language of the page. They said "SuperAdmin" in every language.
+
+    **Do this:** where your `config/saas.yaml` says `label: SuperAdmin`, delete the line. It was the
+    example in the schema, and it stands before the new word on the sign-in page. A label of your own
+    stays. See 'The sign-in page says "Administration" under the name' in `docs/guides/upgrade-to-1.0.md`.
+
 ## 1.0.0-rc.37
 
 ### Minor Changes

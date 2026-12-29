@@ -1,5 +1,142 @@
 # @saasicat/cli
 
+## 1.0.0-rc.38
+
+### Minor Changes
+
+- df331e6: A tenant is not deleted while a change of its plan is due and not made
+
+    **Your tenants:** a subscriber chose another plan, the change could not be made
+    on its date, and the subscription ended. From that date on nothing is charged
+    until the change is made, and the deletion took what was owed with it. The run
+    now holds such a tenant from its deletion day on, says so in the server log once
+    a day and keeps `plan-change-due` with the end (`SC-PRIV-035`). A run that makes
+    the change takes the hold away, and the next one deletes the tenant. The day the
+    tenant was told and its reminders stay as they are. An installation without
+    `pendingPlanQueryPort` has nobody who makes such a change, and waits for none;
+    nor is a tenant held that never had a contract, since it was charged nothing.
+
+    **The deletion run charges first.** Before it begins a deletion it brings the
+    tenant's account up to date, the periods included that your renewal never
+    opened, and begins none where that fails: once the subscription is erased,
+    nothing can be charged from it any more. An account that cannot be read holds the
+    deletion as `account-unreadable`, which the operator sees and may delete past.
+    While a change is due, `SubscriberChargeService.recordDueCharges` charges every
+    period before its date as well, whether your renewal opened it or not.
+
+    **A change into the year that the end settles** is never made (`SC-CANC-043`), yet it
+    kept `computeNextPeriod` and `computeNextBundlePeriod` from opening the last months
+    before that end, so a renewal that came late charged none of them. Pass
+    `pendingBillingCycle` beside `pendingEffectiveAt`, and both open them.
+
+    **The operator** reads the reason on the tenant's page and with
+    `tenants delete-now`, together with what deleting the tenant loses, and can
+    delete it all the same (`SC-ADM-075`, which supersedes `SC-ADM-061`). A deletion by
+    hand charges nothing first, so its preview names what is not charged yet, per
+    currency and net, and that it is lost (`uncharged`, `SC-ADM-080`): what a run of the
+    charging before the deletion would still charge, and apart from it what your renewal
+    has to open first. An amount that changed since the preview refuses the
+    confirmation.
+
+    **What you do** (each step in the upgrade guide's section "A tenant is not
+    deleted while a change of its plan is due and not made"): apply
+    `constraints.postgres.sql` before the new version starts, or widen the two checks
+    where you keep them in migrations of your own; stop every older instance before
+    the first new one starts, and do not go back without the guide's steps, since an
+    older one cannot read `plan-change-due` and its deletion run then fails for every
+    tenant; look for open
+    `SCHEDULED_PLAN_CHANGE_FAILED` entries of tenants whose subscription ended; and
+    name a due change in your `findDuePendingPlanChanges` after the subscription's
+    end too, and the scheduled change in your `SubscriptionUsagePort.listByIds`,
+    which the persistence contract now checks.
+
+    **Breaking:** `PlatformDeletionHold`, `TenantDeletionHalt` and the `reason` of a
+    held deletion have the new member `plan-change-due`, the last two
+    `account-unreadable` as well, and `DeletionHoldInputs` the required fields
+    `planChangeDue` and `accountUnreadable`, `AdminTenantDeletionPreviewAllowed` the
+    required field `uncharged`; exhaustive `switch`es and code that
+    builds the inputs add them. `deletionHoldReleaseEffect` and `deletionHoldReleaseText`
+    (`@saasicat/ui-vue`) take only a hold the operator can take away at the tenant.
+
+### Patch Changes
+
+- 637a405: The manifest check accepts every capability of the platform
+
+    An application that announced writing off invoices or mailing payment links was
+    told by `manifest check` that `invoices.write-off` and `invoices.payment-link`
+    violate the pattern: errors about keys the platform gave it. The check and the
+    manifest's JSON Schema now take a hyphen inside a word, in a capability and in a
+    tenant action's key (`SC-ADM-070`).
+
+    The check reads the form from the schema, so the two accept the same keys. The
+    schema takes underscores and more than three words now, as the check always did.
+
+    An exception you made for these two keys can go.
+
+- df331e6: The texts say what happens, in the words of the person reading them
+
+    The texts of the administration, of the tenant's pages and of the refusals are worded anew, in
+    English and in German. A tenant reads of an add-on, a plan and their provider, not of a bundle, a
+    snapshot or a contract manager. An operator is asked for the code from the authenticator app, not for
+    a TOTP code. A sentence with a number in it is right for one as well.
+
+    **The English `message` of many refusals is another one.** The server takes it from the catalogue,
+    where it often had words of its own. Codes, statuses and values are the same: a client that compares
+    the text reads `code` instead.
+
+    **The command line asks "One-time code from your authenticator app: "** where it asked "TOTP-Code: ".
+    Change a script that waits for the old words.
+
+    If you override texts of the platform, see "The texts of the administration are worded anew" and "The
+    tenant's pages call a plan and an add-on by their names" in `docs/guides/upgrade-to-1.0.md`.
+
+- Updated dependencies [ac4984f]
+- Updated dependencies [df331e6]
+- Updated dependencies [ac4984f]
+- Updated dependencies [e887883]
+- Updated dependencies [df331e6]
+- Updated dependencies [823e2f1]
+- Updated dependencies [722451e]
+- Updated dependencies [29101d3]
+- Updated dependencies [ac4984f]
+- Updated dependencies [ea69450]
+- Updated dependencies [3454da5]
+- Updated dependencies [4401c2c]
+- Updated dependencies [b1751c0]
+- Updated dependencies [637a405]
+- Updated dependencies [df331e6]
+- Updated dependencies [ac4984f]
+- Updated dependencies [6ef72db]
+- Updated dependencies [203a3b3]
+- Updated dependencies [203a3b3]
+- Updated dependencies [203a3b3]
+- Updated dependencies [ac4984f]
+- Updated dependencies [57b2958]
+- Updated dependencies [ed61a08]
+- Updated dependencies [df331e6]
+- Updated dependencies [d409fca]
+- Updated dependencies [203a3b3]
+- Updated dependencies [203a3b3]
+- Updated dependencies [25aa149]
+- Updated dependencies [25aa149]
+- Updated dependencies [25aa149]
+- Updated dependencies [ac4984f]
+- Updated dependencies [df331e6]
+- Updated dependencies [4401c2c]
+- Updated dependencies [9d294bb]
+- Updated dependencies [df331e6]
+- Updated dependencies [df331e6]
+- Updated dependencies [c9b0572]
+- Updated dependencies [637a405]
+- Updated dependencies [9d294bb]
+- Updated dependencies [df331e6]
+- Updated dependencies [203a3b3]
+- Updated dependencies [42f3d92]
+- Updated dependencies [203a3b3]
+    - @saasicat/core@1.0.0-rc.38
+    - @saasicat/nest@1.0.0-rc.38
+    - @saasicat/spec@1.0.0-rc.38
+
 ## 1.0.0-rc.37
 
 ### Minor Changes
