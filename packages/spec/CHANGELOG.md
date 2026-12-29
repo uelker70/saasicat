@@ -1,5 +1,7 @@
 # @saasicat/spec
 
+## 1.0.0-rc.39
+
 ## 1.0.0-rc.38
 
 ### Minor Changes
