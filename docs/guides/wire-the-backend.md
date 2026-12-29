@@ -1630,8 +1630,11 @@ contract of a plan change, of the early switch to a retired version's replacemen
 retirement's move on its date, does not ask your source for the add-ons: it is composed before the
 change is written, so the platform reads the bookings that run on itself and prices them by this
 rule beside the new plan. Nor does the contract of an add-on version a tenant switches to at once,
-beside the plan they are on. A price your source works out by a rule of its own is not in that
-contract; put it into the add-on version's `pricingOverrides`.
+beside the plan they are on, nor the one a trial converts into, nor the one without an add-on that
+ended at once, nor one the platform writes later: the contract the charge journal finds missing
+(`SC-PRIC-157`), and the one an activation still owes (`SC-CHG-057`). A price your source works out
+by a rule of its own is not in those contracts; put it into the add-on version's `pricingOverrides`,
+and have your source name the same one.
 
 A plan change and the contract it ends in are one (`SC-CHG-048`). The platform composes the contract
 before it writes a change — at once through `POST billing/plan`, as the switch to a newer version

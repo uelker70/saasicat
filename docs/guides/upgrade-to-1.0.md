@@ -8731,8 +8731,12 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 an
 8. **Where your `ContractFreezeSourcePort` prices add-ons by a rule of its own**, put those prices
    into the add-on version's `pricingOverrides`. The contract of a change takes the add-on's price
    beside the new plan from its version, as the preview shows it, and not from `loadBookedBundles`.
-   `findBoundPlanVersion` is not asked for it either. Both are still asked for every other contract,
-   and `loadBookedBundles` for a change where you wire no `subscriptionBundleRepository`.
+   `findBoundPlanVersion` is not asked for it either. `loadBookedBundles` is still asked for the
+   contract of an add-on booked or cancelled, or whose cancellation is taken back, of an activation
+   written with it, and of a full refresh by the operator, and for every contract where you wire no
+   `subscriptionBundleRepository`. Every other contract takes the prices from the versions, as the
+   later sections say one by one. So have your source name the price the version does: where it names
+   another, the price of an add-on changes with whichever contract is written next.
 9. **Where you build `SubscriptionContractFreezeService` by hand**, pass the
    `SubscriptionRepository` as its last argument, and where you give it bookings, the
    `BundleRepository` before it; without that no contract of a change can name an add-on.
@@ -10657,12 +10661,18 @@ the subscription ended, and only then records the end (`SC-CANC-046`).
    tenant, log it and go on with the next one: a store that fails to end one trial's contract would
    otherwise keep the trials after it from ending. Do not take back what you did for that tenant;
    the trial has ended.
-9. **Where a transaction of yours holds the row of a subscription**, call neither
-   `SubscriberChargeService.recordDueCharges` nor `ContractFreezePort.freezeOnPlanChange` inside it.
-   Both write on transactions of their own, which wait for that row and so for yours, and the
-   database reports no deadlock. Commit first. Inside a write under `BookingLock` the platform now
-   refuses to take the lock again, with an error that says so; a transaction you opened yourself it
-   does not see.
+9. **Where your `ContractFreezeSourcePort` prices add-ons by a rule of its own**, put those prices
+   into the add-on version's `pricingOverrides`, as for a plan change
+   ([A plan change and its contract are written on one transaction](#a-plan-change-and-its-contract-are-written-on-one-transaction)).
+   The contract without the add-on that ended at once takes the price of every add-on that runs on
+   from its version, and not from `loadBookedBundles`: one your source prices at 8 and its version at
+   10 costs 10 under that contract.
+10. **Where a transaction of yours holds the row of a subscription**, call neither
+    `SubscriberChargeService.recordDueCharges` nor `ContractFreezePort.freezeOnPlanChange` inside it.
+    Both write on transactions of their own, which wait for that row and so for yours, and the
+    database reports no deadlock. Commit first. Inside a write under `BookingLock` the platform now
+    refuses to take the lock again, with an error that says so; a transaction you opened yourself it
+    does not see.
 
 **There is no migration, and no codemod step**: the compiler names a `ChangeOfAContract` without
 `addOnsLeftOut`, and what a store of yours does with its transaction is behaviour. `SC-BUN-117`
@@ -10748,6 +10758,13 @@ charged after it. An end it had before the activation is not taken over.
    that ignores it answers `null` for a contract that ended with its subscription; the contract an
    activation still owes is then never written, and `recordDueCharges` throws for that tenant until
    it is. The persistence contract checks it.
+9. **Where your `ContractFreezeSourcePort` prices add-ons by a rule of its own**, put those prices
+   into the add-on version's `pricingOverrides`, as for a plan change
+   ([A plan change and its contract are written on one transaction](#a-plan-change-and-its-contract-are-written-on-one-transaction)).
+   The contract the account finds missing, and the one an activation still owes, written later, take
+   the price of every add-on from its version, and not from `loadBookedBundles`, which is asked for
+   the contract of an activation written with it. An add-on your source prices at 8 and its version
+   at 10 costs 10 where the contract was written later.
 
 **Added** in `@saasicat/nest`: `SubscriberChargeService.writeTheContractDue`,
 `SubscriptionContractService.replaceFromItsStart` and `alsoOfOneEnded` of the `SuccessorOptions` that

@@ -51,6 +51,10 @@ contract" in `docs/guides/upgrade-to-1.0.md`.
   **Breaking:** `SubscriptionContractRepository.supersede` is given
   `readStatus: 'terminated'` for it, and a store of your own has to match it; the
   persistence contract checks that.
+- **Breaking:** the contract the account finds missing, and the one an activation
+  still owes, written later, take the price of every add-on from its version, and
+  not from `ContractFreezeSourcePort.loadBookedBundles`. Put a price of a rule of
+  your own into the version's `pricingOverrides`.
 - A code sent with an activation whose store redeems it afterwards is in the
   contract also where another click or a run comes in between.
 - **Breaking:** `ContractFreezePort.writeContractDue` is required, and

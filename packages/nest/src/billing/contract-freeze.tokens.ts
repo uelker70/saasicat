@@ -548,11 +548,14 @@ export interface ContractFreezeSourcePort {
      * with the version would make a booking's move to its next version a new
      * line, judged as if it had just been booked.
      *
-     * Not asked for a plan change, a version switch, or an add-on moved or ended
-     * by a run on its date, where the platform reads the bookings itself
-     * (`subscriptionBundleRepository`): their contract is composed before the
-     * change is written, and prices each add-on that runs on as its version does
-     * beside the plan bound then.
+     * Asked for the contract of an add-on booked or cancelled, or whose
+     * cancellation is taken back, of an activation written with it, and of an
+     * operator's full refresh. Where the platform reads the bookings itself
+     * (`subscriptionBundleRepository`), no other contract asks for it: not that
+     * of a plan change, a version switch or a trial's conversion, of an add-on
+     * moved or ended by a run on its date or ended at once, nor the one the
+     * charge journal finds missing or an activation still owes. These price
+     * each add-on that runs on as its version does beside the plan bound then.
      */
     loadBookedBundles(
         tenantId: string,

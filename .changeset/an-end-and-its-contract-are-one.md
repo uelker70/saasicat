@@ -38,6 +38,10 @@ See "An end at once is one, and its contract ends with it" in
   `BookingLock` as its last two constructor arguments. `SubscriptionEndService`
   takes the `ContractFreezePort` and `SubscriberChargeService` last, both
   optional: built by hand without them, it ends no contract left open.
+- **Breaking:** the contract without an add-on that ended at once takes the price
+  of every add-on that runs on from its version, and not from
+  `ContractFreezeSourcePort.loadBookedBundles`. Put a price of a rule of your own
+  into the version's `pricingOverrides`.
 - The end of an add-on and its preview are refused with the same code: the
   contract's own reason, `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` where
   a store failed, or `409 CANCELLATION_TERMS_CHANGED` where the subscription, its
