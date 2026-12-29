@@ -6977,6 +6977,7 @@ _Tested by:_
       credit from the date is shown
     - a move that is made after all
         - costs the replacement from the date, where the click before it was refused
+        - ${ends} ended at once in between: the question says ${says}
         - costs the replacement from the date, where an add-on was ended at once in between
         - waits, uncharged, while the tenant does nothing
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`

@@ -132,6 +132,7 @@ async function ending({
     settings = null,
     ends = null,
     openPeriods = null,
+    stepDueSince = null,
 } = {}) {
     const subscription = usageRecord({
         id: 'sub-t1',
@@ -262,7 +263,12 @@ async function ending({
         {
             accountOfAnEndAtOnce: async (tenantId, addOn, at) => {
                 calls.push(['credit', at.toISOString()]);
-                return { creditNet: addOn ? 6.67 : 39.34, currency: 'EUR', openPeriods };
+                return {
+                    creditNet: addOn ? 6.67 : 39.34,
+                    currency: 'EUR',
+                    openPeriods,
+                    stepDueSince,
+                };
             },
             recordDueCharges: async (tenantId, at) => calls.push(['charge', at.toISOString()]),
         },
@@ -472,6 +478,7 @@ describe('ending a subscription at once', () => {
             creditNet: 39.34,
             currency: 'EUR',
             openPeriods: null,
+            stepStillDue: null,
             deletion: null,
         });
         assert.equal(subscription.canceledEffectiveAt.toISOString(), NOW.toISOString());
@@ -731,6 +738,7 @@ describe('ending a subscription at once', () => {
             creditNet: 39.34,
             currency: 'EUR',
             openPeriods: null,
+            stepStillDue: null,
             deletion: null,
         });
         assert.deepEqual(kinds(calls), ['credit'], 'and changes nothing');

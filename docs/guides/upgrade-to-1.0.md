@@ -10480,12 +10480,12 @@ not be made yet, so nothing was changed. Reason: …". Until now only the click 
 | before                                                                                                                            | after                                                                                                                                                                    |
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `openPeriods` of a plan change's preview, of a version offer and of a return                                                      | also names the periods that waited for a move that never came, in the same rhythm as well                                                                                |
-| `GET` and `POST billing/feature-withdrawals/:id/end`, and those of a booking: `EndAtOncePreview`                                  | `+ openPeriods`, required: what the end still charges for the time before, `null` where nothing                                                                          |
+| `GET` and `POST billing/feature-withdrawals/:id/end`, and those of a booking: `EndAtOncePreview`                                  | `+ openPeriods`: what the end still charges for the time before; `+ stepStillDue`: since when a step of the plan is due; both required, `null` where nothing is          |
 | `blockers` of `POST billing/plan/preview` and of the preview of a return                                                          | a reason may carry `scheduledChange: { planKey }`: it is about the change scheduled before                                                                               |
 | an account whose subscription was deleted while a move was due                                                                    | is charged the time since the date before the deletion begins; the preview of a deletion by hand names it                                                                |
 | `ChangeNotMadeCharging` (`@saasicat/core`), `charging` of `GET admin/tenants/:slug/changes-not-made`                              | without `'never'`: a move nobody makes any more is not listed                                                                                                            |
 | `tenants.detail.changesNotMade` of a language of your own for the administration                                                  | without the text named `never`                                                                                                                                           |
-| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                               | `+ endAtOnceOpenPeriods`, with `{from}`, `{lastDay}` and `{amount}`; required where you write all of it                                                                  |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                               | `+ endAtOnceOpenPeriods` (`{from}`, `{lastDay}`, `{amount}`) and `endAtOnceStepStillDue` (`{from}`); required where you write all of it                                  |
 | `SubscriberChargeService`                                                                                                         | `+ recordWaitedOn(tenantId, at, tx)` and `accountOfAnEndAtOnce(tenantId, addOn, at)`                                                                                     |
 | `SubscriptionReturnService`                                                                                                       | `+ recordWhatAMoveHeld(tenantId, now, tx)`                                                                                                                               |
 | `SubscriptionReturnService.openPeriodsBeforeAConclusion(tenantId, now)`                                                           | `accountBeforeAConclusion(tenantId, now)`: `{ openPeriods, creditedNet }`                                                                                                |
@@ -10496,10 +10496,13 @@ not be made yet, so nothing was changed. Reason: …". Until now only the click 
 | the constructors of `SubscriberChargeService`, `AddOnsBesideAChangeService`, `PlanChangePreviewService` and `VersionOfferService` | take the `AnnouncedMoveService`, new in `@saasicat/nest/billing`, as their last argument, optional                                                                       |
 
 1. **Where a page of yours ends something at once under a withdrawal**, show `openPeriods` above the
-   credit where it is not `null`: the end charges it, on an invoice of its own. It does not
-   count the days that wait for a step a run still makes, because that run charges them, also after
-   the end (`SC-CHG-051`): those from a scheduled change that is due, unless the end settles it
+   credit where it is not `null`: the end charges it, on an invoice of its own. It does not count
+   the days that wait for a step a run still makes, because that run charges them, also after the
+   end (`SC-CHG-051`): those from a scheduled change that is due, unless the end settles it
    (`SC-CANC-043`), and of a booking also those from the date of a retirement whose move is to come.
+   `stepStillDue` says since when such a step is due: where it is not `null`, say that the time from
+   then until the end is charged at the new price once the step is made, and leave out
+   that there is nothing to credit where `creditNet` is 0.
 2. **Where a page of yours lists `blockers`**, word one that carries `scheduledChange` as you word the
    refusal with that field: it is about the change scheduled before, not about the plan chosen.
 3. **Where your code reads `'never'`** of `ChangeNotMadeCharging`, take it out; the compiler names the

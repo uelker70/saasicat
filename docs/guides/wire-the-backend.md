@@ -5712,7 +5712,9 @@ charged for the time before (`openPeriods`, `SC-CHG-053`) and what is credited r
 (`SC-CANC-024`, `SC-BUN-062`, `SC-CANC-029`). What is still charged does not count the days that
 wait for a step a run still makes, because that run charges them, also after the end (`SC-CHG-051`):
 those from a scheduled change that is due, unless the end settles it (`SC-CANC-043`), and of a
-booking also those from the date of a retirement whose move is to come. `MySubscriptionBundlesPage`
+booking also those from the date of a retirement whose move is to come. The question says since when
+such a step is due and that the time from then until the end is charged once it is made
+(`stepStillDue`). `MySubscriptionBundlesPage`
 shows the same notices above the add-ons. The routes are `GET /billing/feature-withdrawals` and
 `GET`/`POST /billing/feature-withdrawals/:id/end` and `…/:id/bookings/:subscriptionBundleId/end`,
 audited as `END_SUBSCRIPTION_AT_ONCE` and `END_ADD_ON_AT_ONCE`. Wherever the section names a feature

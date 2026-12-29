@@ -11,6 +11,7 @@ import { defineComponent, h } from 'vue';
 import type {
     FeatureWithdrawalMark,
     OpenPeriodsWithDays,
+    StepStillDue,
     TenantFeatureWithdrawalAsRead,
 } from '@saasicat/core';
 import type { HttpClient } from '@saasicat/ui-vue';
@@ -135,6 +136,8 @@ interface ServerOptions {
     mayEnd?: boolean;
     /** What the end still charges for the time before; left out, as a server that predates it. */
     openPeriods?: OpenPeriodsWithDays | null;
+    /** The change of the plan still to be made; left out, as a server that predates it. */
+    stepStillDue?: StepStillDue | null;
 }
 
 function aServer({
@@ -144,6 +147,7 @@ function aServer({
     previewStatus = 200,
     mayEnd,
     openPeriods,
+    stepStillDue,
 }: ServerOptions = {}): Server {
     const asked: string[] = [];
     const reply = (body: unknown, status = 200) => ({
@@ -163,7 +167,7 @@ function aServer({
                     previewStatus,
                 );
             }
-            const answer = { ...ENDS(booking ? 0 : 33.87), openPeriods };
+            const answer = { ...ENDS(booking ? 0 : 33.87), openPeriods, stepStillDue };
             return reply(
                 method === 'POST'
                     ? {
@@ -415,6 +419,60 @@ describe('ending at once while a feature is withdrawn', () => {
 
                 expect(dialogText()).toContain('€ 33.87');
                 expect(dialogText()).not.toContain('noch nicht berechnet');
+            });
+        }
+    });
+
+    // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+    describe('names a change that is due and charged once it is made', () => {
+        const DUE_SINCE_JULY: StepStillDue = {
+            since: '2026-07-01T00:00:00.000Z',
+            sinceDays: { until: '2026-06-30', from: '2026-07-01' },
+        };
+        const SAID = {
+            de: 'Eine Änderung Ihres Pakets war am 2026-07-01 fällig, ist aber noch nicht vollständig ausgeführt. Sobald das geschehen ist, berechnen wir die Zeit ab dem 2026-07-01 bis zum Ende nach dem neuen Preis.',
+            en: 'A change of your plan was due on 2026-07-01 and is not complete yet. Once it is, we charge the time from 2026-07-01 until the end at the new price.',
+        };
+        for (const [language, words] of [
+            ['de', DEFAULT_I18N_DE],
+            ['en', DEFAULT_I18N_EN],
+        ] as const) {
+            for (const ends of ['the subscription', 'an add-on']) {
+                test(`before ${ends} ends: ${language}`, async () => {
+                    const wrapper = await aSection(
+                        aServer({ stepStillDue: DUE_SINCE_JULY }),
+                        words,
+                    );
+                    const button =
+                        ends === 'an add-on'
+                            ? words.featureWithdrawnEndAddOn.replace('{addOn}', 'Export plus')
+                            : words.featureWithdrawnEndSubscription;
+
+                    await buttonNamed(wrapper, button)!.trigger('click');
+                    await flushPromises();
+
+                    expect(dialogText()).toContain(SAID[language]);
+                    // 33.87 of the subscription, and nothing of the add-on: that nothing was
+                    // charged for the days after it is not claimed before the change is made.
+                    if (ends === 'the subscription') expect(dialogText()).toContain('€ 33.87');
+                    expect(dialogText()).not.toContain(words.endAtOnceNoCredit);
+                });
+            }
+        }
+
+        const NONE: Array<[string, ServerOptions]> = [
+            ['none is due', { stepStillDue: null }],
+            ['the server does not state it', {}],
+        ];
+        for (const [what, stated] of NONE) {
+            test(`and says nothing of it where ${what}`, async () => {
+                const wrapper = await aSection(aServer(stated));
+
+                await buttonNamed(wrapper, i18n.featureWithdrawnEndSubscription)!.trigger('click');
+                await flushPromises();
+
+                expect(dialogText()).toContain('€ 33.87');
+                expect(dialogText()).not.toContain('Änderung Ihres Pakets');
             });
         }
     });

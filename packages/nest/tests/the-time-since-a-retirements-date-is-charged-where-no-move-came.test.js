@@ -1256,6 +1256,35 @@ describe('a move that is made after all', () => {
         assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-3');
     });
 
+    for (const [ends, says, since] of [
+        ['an add-on', 'since when the move is due', '2026-12-01'],
+        ['the subscription', 'nothing of a move, since none comes any more', null],
+    ]) {
+        test(`${ends} ended at once in between: the question says ${says}`, async (t) => {
+            const shown = [];
+            await aWinter(t, {
+                replacement: 'pv-standard-3',
+                addOns: [DMS],
+                steps: [
+                    [
+                        '2026-12-10T09:00',
+                        async (one) => {
+                            const endsAddOn = since !== null;
+                            const question = endsAtOnceUnder(one, {
+                                featureKey: endsAddOn ? 'DMS' : 'EXPORT',
+                                endsAddOn,
+                                from: utc('2026-12-05'),
+                            });
+                            shown.push((await question.showsIt()).stepStillDue);
+                        },
+                    ],
+                ],
+            });
+
+            assert.equal(shown[0]?.sinceDays.from ?? null, since);
+        });
+    }
+
     test('costs the replacement from the date, where an add-on was ended at once in between', async (t) => {
         const tenant = await aWinter(t, {
             replacement: 'pv-standard-3',

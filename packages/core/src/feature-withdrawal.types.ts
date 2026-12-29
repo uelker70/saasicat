@@ -439,6 +439,14 @@ export interface WithdrawnFeature extends Omit<
     readonly featureKey: string;
 }
 
+/** A step of the plan that is due and not made: since when, and the days around that moment. */
+export interface StepStillDue {
+    /** ISO 8601. */
+    readonly since: string;
+    /** In the installation's zone. */
+    readonly sinceDays: DaysAround;
+}
+
 /** What ending at once now would credit, before the subscriber confirms it. */
 export interface EndAtOncePreview {
     /** ISO 8601: the moment it ends. */
@@ -459,6 +467,13 @@ export interface EndAtOncePreview {
      * booking also those from the date of a retirement whose move is to come.
      */
     readonly openPeriods: OpenPeriodsWithDays | null;
+    /**
+     * The step of the plan the days left out of `openPeriods` wait for: a change
+     * the tenant scheduled or, for a booking, also a retirement's move, due and
+     * not made. The run that makes it after the end charges from that moment to
+     * `endsAt` at the new price. Null where the end leaves no such step due.
+     */
+    readonly stepStillDue: StepStillDue | null;
     /**
      * What ending the subscription at once tells its tenant: the read-only
      * period, the last day it can still read on and the day its data is

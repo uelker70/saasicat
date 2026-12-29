@@ -55,9 +55,10 @@
         </TenantCard>
 
         <!--
-            What ends, when, what is still charged for the time before and what is
-            credited, read from the server when the question is asked rather than
-            reckoned here: only the account knows what was charged and what was not.
+            What ends, when, what is still charged for the time before, with the end or
+            by a change still to be made, and what is credited, read from the server when
+            the question is asked rather than reckoned here: only the account knows what
+            was charged and what was not.
         -->
         <TenantDialog
             :model-value="asking !== null"
@@ -76,7 +77,10 @@
                 <p v-if="openPeriodsText" class="sp-feature-withdrawn__text">
                     {{ openPeriodsText }}
                 </p>
-                <p class="sp-feature-withdrawn__text">{{ creditText }}</p>
+                <p v-if="stepStillDueText" class="sp-feature-withdrawn__text">
+                    {{ stepStillDueText }}
+                </p>
+                <p v-if="creditText" class="sp-feature-withdrawn__text">{{ creditText }}</p>
                 <p v-if="deletionText" class="sp-feature-withdrawn__text">{{ deletionText }}</p>
                 <p v-if="preview.mayEnd === false" class="sp-feature-withdrawn__text" role="note">
                     {{ i18n.endAtOnceByAdministration }}
@@ -278,12 +282,19 @@ const dialogTitle = computed(() =>
         : messageText(i18n.value.endAtOnceTitleAddOn, { addOn: askedAddOn.value }),
 );
 
-const dialogBody = computed(() => {
-    const endsOn = preview.value ? writeDay(props.formatDate, preview.value.endsDays?.from) : '';
-    return askedAddOn.value === null
-        ? messageText(i18n.value.endAtOnceBodySubscription, { date: endsOn })
-        : messageText(i18n.value.endAtOnceBodyAddOn, { addOn: askedAddOn.value, date: endsOn });
-});
+/** The day it ends on; empty before the server has said. */
+const endsOn = computed(() =>
+    preview.value ? writeDay(props.formatDate, preview.value.endsDays?.from) : '',
+);
+
+const dialogBody = computed(() =>
+    askedAddOn.value === null
+        ? messageText(i18n.value.endAtOnceBodySubscription, { date: endsOn.value })
+        : messageText(i18n.value.endAtOnceBodyAddOn, {
+              addOn: askedAddOn.value,
+              date: endsOn.value,
+          }),
+);
 
 /** Until when the data can only be read after the end, and the day it is deleted on; null for a booking. */
 const deletionText = computed(() =>
@@ -295,13 +306,31 @@ const openPeriodsText = computed(() =>
     openPeriodsOfAnEnd(preview.value?.openPeriods, i18n.value.endAtOnceOpenPeriods, props),
 );
 
-const creditText = computed(() =>
-    preview.value && preview.value.creditNet > 0
-        ? messageText(i18n.value.endAtOnceCredit, {
-              amount: props.formatCurrency(preview.value.creditNet),
+/**
+ * That the days since a change of the plan was due are charged once it is made; null
+ * where none is due, and where the server does not state it.
+ */
+const stepStillDueText = computed(() => {
+    const due = preview.value?.stepStillDue;
+    return due
+        ? messageText(i18n.value.endAtOnceStepStillDue, {
+              from: writeDay(props.formatDate, due.sinceDays.from),
           })
-        : i18n.value.endAtOnceNoCredit,
-);
+        : null;
+});
+
+/**
+ * What is credited. Null beside a change still to be made that names none: whether
+ * anything was paid for the days after the end is only known once it is.
+ */
+const creditText = computed(() => {
+    if (preview.value && preview.value.creditNet > 0) {
+        return messageText(i18n.value.endAtOnceCredit, {
+            amount: props.formatCurrency(preview.value.creditNet),
+        });
+    }
+    return stepStillDueText.value === null ? i18n.value.endAtOnceNoCredit : null;
+});
 
 async function confirm(): Promise<void> {
     const asked = asking.value;

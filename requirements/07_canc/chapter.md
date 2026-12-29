@@ -1781,6 +1781,9 @@ _Tested by:_
         - names what it still charges for the time before › above the credit, once: ${language}
         - names what it still charges for the time before › of an add-on as of the subscription
         - names what it still charges for the time before › and nothing of it where ${what}
+        - names a change that is due and charged once it is made › before ${ends} ends: ${language}
+        - names a change that is due and charged once it is made › and says nothing of it where
+          ${what}
         - calls an add-on the withdrawal lists no line for an add-on, never by the number of its
           booking
         - keeps each plan line its own when the list is read again after an end

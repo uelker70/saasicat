@@ -1932,10 +1932,15 @@ Where it stops:
   it is. What is due on that add-on itself is made first as well (`SC-CHG-055`).
 - Where the subscription is ended at once and the change due before it cannot be made, the run that
   makes it afterwards still charges the days from its date to the end. The question before the end
-  names no credit for them, but not that they are still to be charged. At 99 a month with an add-on
-  at 3, changed from 1 December to a plan at 49, beside which it costs 5, and ended at once on the
-  10th, it names nothing; once the change is made, 14.23 and 1.45 are charged. A change the end
-  settles (`SC-CANC-043`) is not waited for: the end names and charges those days itself.
+  names no amount for them: it says since when the change is due, and that the time from then until
+  the end is charged at the new price once it is made. Where it names no credit, it
+  does not say that there is none. At 99 a month with an add-on at 3, changed from 1 December to a
+  plan at 49, beside which it costs 5, and ended at once on the 10th, 14.23 and 1.45 are charged
+  then. The end of an add-on alone says the same, also of a retirement's move that is still to be
+  made. A change the end settles (`SC-CANC-043`) is not waited for: the end names and charges those
+  days itself. Where no renewal has opened the periods before the date of what is due, trying it
+  first may charge them, which the question asked before does not name. Where that moves what the
+  question names, nothing ends and it is asked again.
 - Where such a change is due inside a period already charged, as where the application's own minimum
   term ends there, the tenant pays another amount than where the change was made on its date. At 49,
   changed to 99 from 10 December and ended at once on the 20th, November and December cost 105.87 in
@@ -2194,12 +2199,14 @@ _Tested by:_
     - an end at once while a change is due
         - ${ends} ends once the change is made and the credit shown is the one booked
         - where ${why}, the subscription ends all the same, and nothing uncharged is credited
-        - the run that makes it after the end charges the days between them, which the question
-          before the end does not name
+        - the run that makes it after the end charges the days between them, and the question before
+          the end says since when
         - where the change was due inside a month already charged, the period the run opens after
           the end is credited from the end as well
         - a change into the year is settled by the end, which names December at the monthly price
           and charges it itself
+        - where no renewal came since the period before it, what trying it charges is asked about
+          again
         - where it is refused, the add-on ends all the same, and nothing uncharged is credited
         - one the port does not name, or that nothing makes, stands in no end’s way
         - at the very moment of the change the subscription’s end settles it, the add-on’s does not
@@ -2261,6 +2268,11 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/a-refusal-names-what-the-page-shows.test.ts`
     - a refusal the tenant reads
         - about the change scheduled before says which one, and that nothing was changed
+- `packages/ui-vue-tenant/tests/component/a-withdrawn-feature-is-told-beside-the-plan.test.ts`
+    - ending at once while a feature is withdrawn
+        - names a change that is due and charged once it is made › before ${ends} ends: ${language}
+        - names a change that is due and charged once it is made › and says nothing of it where
+          ${what}
 
 <!-- END proof -->
 

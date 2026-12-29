@@ -344,6 +344,11 @@ export interface AccountBeforeAddOnsEnd {
 export interface AccountOfAnEndAtOnce extends CreditOfAnEnd {
     /** What is charged for the time before the end; null where nothing is. */
     readonly openPeriods: OpenPeriodsView<Date> | null;
+    /**
+     * Since when a step of the plan is due that a run makes after the end and
+     * charges the days from then on by; null where the end leaves none due.
+     */
+    readonly stepDueSince: Date | null;
 }
 
 /** What a plan period opened at a moment finds of the account before it. */
@@ -1170,8 +1175,9 @@ export class SubscriberChargeService {
         { chargesBefore = false }: { chargesBefore?: boolean } = {},
     ): Promise<CreditOfAnEnd> {
         const readFor = chargesBefore ? 'leaving' : readForTheEndOf(ending);
-        const input = await this.inputOnceEnded(tenantId, { ending, at }, readFor);
-        if (!input) return creditOf([]);
+        const account = await this.inputOnceEnded(tenantId, { ending, at }, readFor);
+        if (!account) return creditOf([]);
+        const { input } = account;
         const charged = chargesBefore
             ? await this.accountAsChargedBefore(tenantId, at, { ending })
             : null;
@@ -1195,8 +1201,9 @@ export class SubscriberChargeService {
     ): Promise<AccountOfAnEndAtOnce> {
         const id = addOn?.subscriptionBundleId ?? null;
         const ends = { ending: [id], at };
-        const input = await this.inputOnceEnded(tenantId, ends, readForTheEndOf(ends.ending));
-        if (!input) return { ...creditOf([]), openPeriods: null };
+        const account = await this.inputOnceEnded(tenantId, ends, readForTheEndOf(ends.ending));
+        if (!account) return { ...creditOf([]), openPeriods: null, stepDueSince: null };
+        const { input, stepDueSince } = account;
         const charges = chargesNotWritten(input);
         const credited = charges.filter((charge) => isCreditedAt(charge, at));
         const others = charges.filter((charge) => !isCreditedAt(charge, at));
@@ -1209,21 +1216,22 @@ export class SubscriberChargeService {
         return {
             ...creditOf(isCredit ? [...before, ...credited] : credited),
             openPeriods: openPeriodsOf(before, addOn && [addOn.bundleName]),
+            stepDueSince,
         };
     }
 
     /**
      * What the derivation reads once what `ends` names has ended; null where
      * nothing can be charged. But for `leaving`, the account goes on waiting for
-     * a step of the plan that is due and still made, and is read up to just
-     * before it. An end of the subscription is read with the end on its row,
+     * a step of the plan that is due and still made, since `stepDueSince`, and is
+     * read up to just before it. An end of the subscription is read with the end on its row,
      * which says whether it settles the change that was due.
      */
     private async inputOnceEnded(
         tenantId: string,
         ends: EndingAt,
         readFor: ReadFor,
-    ): Promise<ChargeDerivationInput | null> {
+    ): Promise<{ input: ChargeDerivationInput; stepDueSince: Date | null } | null> {
         const { ending, at } = ends;
         const stored = await this.storedRowsOf(tenantId);
         if (!stored) return null;
@@ -1231,10 +1239,11 @@ export class SubscriberChargeService {
             ? { ...stored.subscription, canceledAt: at, canceledEffectiveAt: at }
             : stored.subscription;
         const rows = await this.besideTheMoves({ ...stored, subscription }, at, { readFor });
-        const staysDue = readFor === 'leaving' ? null : this.stepHoldingTheAccount(rows, at);
+        const stepDueSince = readFor === 'leaving' ? null : this.stepHoldingTheAccount(rows, at);
         const contracts = await this.contracts.list({ tenantId });
-        const upTo = staysDue ? justBefore(staysDue) : at;
-        return { ...(await this.inputFrom(rows, contracts, upTo, { ends })), readAt: at };
+        const upTo = stepDueSince ? justBefore(stepDueSince) : at;
+        const input = await this.inputFrom(rows, contracts, upTo, { ends });
+        return { input: { ...input, readAt: at }, stepDueSince };
     }
 
     /**

@@ -100,7 +100,7 @@ import { PendingPlanMaterializationService } from './pending-plan-materializatio
 import { RetirementMoveService } from './retirement-move.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
-import { rhythmTheChangeLandsIn } from './scheduled-change.js';
+import { dueChangeOf, rhythmTheChangeLandsIn } from './scheduled-change.js';
 import {
     deletionDayDiffersFromShown,
     SubscriptionEndService,
@@ -137,7 +137,10 @@ interface Situation {
 }
 
 /** What ending something at once credits and still charges, as it is shown and answered. */
-type AccountOfTheEnd = Pick<EndAtOncePreview, 'creditNet' | 'currency' | 'openPeriods'>;
+type AccountOfTheEnd = Pick<
+    EndAtOncePreview,
+    'creditNet' | 'currency' | 'openPeriods' | 'stepStillDue'
+>;
 
 /** What was asked to end at once: under which withdrawal, and the subscription or one of its bookings. */
 interface EndAsked {
@@ -145,8 +148,8 @@ interface EndAsked {
     /** Null for the subscription. */
     readonly subscriptionBundleId: string | null;
     /**
-     * The account as it stood before a retirement's move was tried; null where
-     * none was due. A move tried in vain leaves the subscription as it is, but
+     * The account as it stood before a step of the plan that was due was tried;
+     * null where none was. One tried in vain leaves the subscription as it is, but
      * may have charged what came before its date.
      */
     readonly shown?: AccountOfTheEnd | null;
@@ -342,9 +345,9 @@ export class EndAtOnceService {
      * it again.
      *
      * Refused with nothing ended where a change of plan, the move of a
-     * retirement or a step of an add-on was due and is made first, or where the
-     * move, tried in vain, charged what came before its date: the credit shown
-     * was reckoned before it.
+     * retirement or a step of an add-on was due and is made first, or where one of
+     * them, tried in vain, charged what came before its date: what was shown was
+     * reckoned before it.
      */
     async end(
         tenantId: string,
@@ -361,8 +364,9 @@ export class EndAtOnceService {
             subscriptionBundleId,
             now,
         );
-        const isMoveDue = await this.dueMoves?.hasDueMoveOn(subscription, now);
-        const shown = isMoveDue ? await this.accountOf(tenantId, told, booking, now) : null;
+        const shown = (await this.isAStepOfThePlanDueOn(subscription, now))
+            ? await this.accountOf(tenantId, told, booking, now)
+            : null;
         if (await this.madeWhatWasDue(tenantId, subscription, booking, now)) {
             throw changedMeanwhile();
         }
@@ -711,6 +715,15 @@ export class EndAtOnceService {
         return recorded;
     }
 
+    /** Whether a change of plan or the move of a retirement is due on `subscription` at `now`. */
+    private async isAStepOfThePlanDueOn(
+        subscription: Situation['subscription'],
+        now: Date,
+    ): Promise<boolean> {
+        if (this.dueChanges && dueChangeOf(subscription, now, this.zone()) !== null) return true;
+        return (await this.dueMoves?.hasDueMoveOn(subscription, now)) ?? false;
+    }
+
     /**
      * Whether what was due on `subscription` at `now` was made before the end
      * asked for: the change of plan, not where the subscription ends at the very
@@ -935,7 +948,9 @@ export class EndAtOnceService {
         booking: SubscriptionBundleRecord | null,
         at: Date,
     ): Promise<AccountOfTheEnd> {
-        if (!this.charges) return { creditNet: 0, currency: null, openPeriods: null };
+        if (!this.charges) {
+            return { creditNet: 0, currency: null, openPeriods: null, stepStillDue: null };
+        }
         const line = notice.lines.find(
             (one) => booking !== null && one.subscriptionBundleId === booking.id,
         );
@@ -943,8 +958,19 @@ export class EndAtOnceService {
             subscriptionBundleId: booking.id,
             bundleName: line?.label ?? booking.bundleVersionId,
         };
-        const account = await this.charges.accountOfAnEndAtOnce(tenantId, addOn, at);
-        return { ...account, openPeriods: openPeriodsWithDays(account.openPeriods, this.zone()) };
+        const { openPeriods, stepDueSince, ...credit } = await this.charges.accountOfAnEndAtOnce(
+            tenantId,
+            addOn,
+            at,
+        );
+        return {
+            ...credit,
+            openPeriods: openPeriodsWithDays(openPeriods, this.zone()),
+            stepStillDue: stepDueSince && {
+                since: stepDueSince.toISOString(),
+                sinceDays: daysAround(stepDueSince, this.zone()),
+            },
+        };
     }
 }
 
