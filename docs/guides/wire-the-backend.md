@@ -2603,7 +2603,9 @@ address has gaps (`SC-PRIC-032`), one the adapter supports no treatment for, a c
 parties a migration copied or that names no issuer, or content the adapter finds missing. Each run
 logs it, and the audit log records it once per process as `SUBSCRIPTION_INVOICE_HELD` by the actor
 `job:platform:subscription-invoices`, with the refusal's code and what it names. Once what held it
-is put right, the next run issues it under the next number.
+is put right, the next run issues it under the next number. A contract without confirmed parties is
+the exception: nothing recorded later puts it right, so its charges stay held, and the log names it
+once per process as well.
 
 **The first run invoices every charge the journal holds.** Nothing limits it to the charges recorded
 after invoicing was switched on: every charge that stands on no invoice is invoiced, grouped as
@@ -2802,9 +2804,9 @@ mailed once under a claim — in the same quarter-hourly run, by the actor
    `TEST_OPERATION_TITLE.confirmation` and prints `TEST_OPERATION_NOTICE.confirmation` under the
    title and at the foot of every page. **A renderer of your own** prints the same; nothing checks
    its page, since a confirmation is a plain PDF with no XML. A contract whose parties a migration
-   copied or that names no issuer waits, recorded as `CONTRACT_CONFIRMATION_HELD` with
-   `CONTRACT_CONFIRMATION_PARTIES_UNCONFIRMED`; so does one whose terms the archive does not hold,
-   with `CONTRACT_CONFIRMATION_TERMS_NOT_ARCHIVED`.
+   copied or that names no issuer is never confirmed, recorded as `CONTRACT_CONFIRMATION_HELD` with
+   `CONTRACT_CONFIRMATION_PARTIES_UNCONFIRMED` and logged once per process. One whose terms the
+   archive does not hold waits until it does, with `CONTRACT_CONFIRMATION_TERMS_NOT_ARCHIVED`.
 2. **Archived**: `persistence.entitlement.contractConfirmationArchive` keeps each file in
    `contract_confirmation_archive`, whose triggers refuse every update, delete and truncate; the
    start refuses invoicing beside an archive whose triggers are missing or disabled. A renderer

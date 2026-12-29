@@ -122,7 +122,7 @@ describe('a promotion in the database', () => {
     test('with a damaged value is listed as damaged, hides no other, and is corrected or deleted', async () => {
         const damaged = await promotions.create({ ...WINTER, priority: 9 });
         await promotions.create({ ...WINTER, internalLabel: 'Whole', value: 10 });
-        for (const stored of ['"x"', '{"price":"x","months":3}', 'null', '[20]']) {
+        for (const stored of ['"20"', '{"price":9,"months":3}', 'null', '[20]', '0']) {
             await prisma.$executeRaw`
                 UPDATE promotions SET value = ${stored}::jsonb WHERE id = ${damaged.id}`;
 

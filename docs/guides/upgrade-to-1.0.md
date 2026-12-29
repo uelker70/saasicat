@@ -9737,13 +9737,41 @@ with the new key is published. There is no codemod step: which text a page needs
 
 ### A promotion's value can be damaged, and says so
 
-`PromotionRow.value` is `null` where the database holds a value the promotion's type cannot take. It
-used to be a pair of `NaN`, or reading any promotion failed. Such a promotion applies to nothing, the
-price page and every offer go on without it, and the administration names it.
+A stored value counts where a promotion can be worked out from it: a percentage or an amount above 0,
+an introductory price of at least 0 for a whole number of months, a whole number of free months. A
+percentage above 100 still takes the whole price. `PromotionRow.value` is `null` for any other. Such a promotion applies to nothing,
+the price page and every offer go on without it, and the administration names it.
+
+**A promotion that lowered a price until now can stop doing so, and nothing reports it at the
+start.** Values are checked on saving since `1.0.0-rc.21`. One saved before, or written to the
+database directly, can hold an introductory price as text (`{"price": "9", "months": "3"}`), which
+was applied. Find them before you update:
+
+```sql
+SELECT "id", "internalLabel", "type", "value"
+FROM "promotions"
+WHERE NOT COALESCE(
+    CASE
+        WHEN "type" = 'intro'
+            AND jsonb_typeof("value" -> 'price') = 'number'
+            AND jsonb_typeof("value" -> 'months') = 'number'
+            THEN ("value" ->> 'price')::numeric >= 0
+                AND ("value" ->> 'months')::numeric >= 1
+                AND ("value" ->> 'months')::numeric % 1 = 0
+        WHEN "type" IN ('percent', 'amount') AND jsonb_typeof("value") = 'number'
+            THEN ("value" #>> '{}')::numeric > 0
+        WHEN "type" = 'freeMonths' AND jsonb_typeof("value") = 'number'
+            THEN ("value" #>> '{}')::numeric >= 1 AND ("value" #>> '{}')::numeric % 1 = 0
+    END,
+    FALSE
+);
+```
+
+Set the value of each row it lists anew, in the administration before or after the update.
 
 An application that reads `value` itself says what it does with `null`; the compiler names the
 places. A `PromotionRepository` of its own answers `promotionValueOf(type, stored)` from
-`@saasicat/core`. Nothing is to be migrated.
+`@saasicat/core`.
 
 ### A late renewal no longer moves the day a tenant leaves or changes plan
 

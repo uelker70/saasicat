@@ -5,21 +5,28 @@
 // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
 
 import type { PromotionRow, UpdatePromotionData } from '@saasicat/core';
+import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ref } from 'vue';
 
 import MarketingPromotionsTab from '../../src/features/marketing/MarketingPromotionsTab.vue';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
+import { SUPER_ADMIN_NOTIFY_KEY } from '../../src/vue/ui-notify.js';
+import { PromotionsApiError } from '../../src/vue/use-promotions.js';
 import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
 import { promotion } from './support/price-page.js';
 
 const mounted: { unmount: () => void }[] = [];
 afterEach(() => {
     while (mounted.length) mounted.pop()?.unmount();
+    notices.length = 0;
     document.body.innerHTML = '';
 });
 
 type Saved = (id: string, data: UpdatePromotionData) => void;
+
+/** What the operator was told of the tabs a case mounted: kind and sentence. */
+const notices: [string, string][] = [];
 
 function mountTab(locale: 'de' | 'en', promotions: PromotionRow[], onUpdate?: Saved) {
     const never = async () => {
@@ -28,6 +35,8 @@ function mountTab(locale: 'de' | 'en', promotions: PromotionRow[], onUpdate?: Sa
     // SAFETY: the key is the symbol the tab injects under, typed as Vue's
     // injection key rather than as a symbol.
     const i18nKey = SUPER_ADMIN_I18N_KEY as symbol;
+    // SAFETY: as above, for the notify port.
+    const notifyKey = SUPER_ADMIN_NOTIFY_KEY as symbol;
     const wrapper = mountWithQuasar(MarketingPromotionsTab, {
         attachTo: document.body,
         props: {
@@ -41,7 +50,12 @@ function mountTab(locale: 'de' | 'en', promotions: PromotionRow[], onUpdate?: Sa
             update: onUpdate ?? never,
             remove: never,
         },
-        global: { provide: { [i18nKey]: createSuperAdminI18n({ locale: ref(locale) }) } },
+        global: {
+            provide: {
+                [i18nKey]: createSuperAdminI18n({ locale: ref(locale) }),
+                [notifyKey]: (kind: string, message: string) => notices.push([kind, message]),
+            },
+        },
     });
     mounted.push(wrapper);
     return wrapper;
@@ -109,5 +123,21 @@ describe('a promotion whose stored value is damaged', () => {
         await tab.get('.mc-promo-typeopt.active').trigger('click');
 
         expect(saved).toEqual([['pr-winter', { type: 'percent', value: 10 }]]);
+    });
+
+    test('shows why another change to it was refused', async () => {
+        const tab = mountTab('en', [promotion({ type: 'percent', value: null })], () => {
+            throw new PromotionsApiError(
+                422,
+                { code: 'PROMOTION_VALUE_INVALID', params: { type: 'percent' } },
+                'Promotions API responded with HTTP 422',
+            );
+        });
+        await tab.get('.mc-promo-bar').trigger('click');
+
+        await tab.get('.mc-promo-editor-col input').setValue('Spring');
+        await flushPromises();
+
+        expect(notices).toEqual([['negative', expect.stringContaining('percentage')]]);
     });
 });

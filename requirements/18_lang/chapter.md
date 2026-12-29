@@ -361,6 +361,7 @@ _Tested by:_
     - a promotion whose stored value is damaged
         - says so in ${locale} and offers no field that would save a part of a value
         - gets a value of its type by choosing the type again
+        - shows why another change to it was refused
 - `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
     - the catalogue of features
         - in %s says what it lists

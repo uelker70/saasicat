@@ -355,10 +355,11 @@ _Tested by:_
 
 ### SC-MKT-041 — A promotion whose stored value is damaged applies to nothing and stops nothing else
 
-🟢 💰 A value can only be damaged past the platform, by a write to the database: saving one is refused
-(`SC-MKT-026`). No price is worked out from it, the price page and a checkout offer go on without
-that promotion, and the next one by priority applies in its place. The administration names it in
-the list, where a new value or its deletion settles it.
+🟢 💰 A stored value is damaged where saving it would be refused (`SC-MKT-026`): written to the
+database past the platform, or saved before values were checked. A percentage above 100 is the
+exception: it takes the whole price and no more (`SC-MKT-010`). No price is worked out from it, the
+price page and a checkout offer go on without that promotion, and the next one by priority applies
+in its place. The administration names it in the list, where a new value or its deletion settles it.
 
 _Source:_ #584
 
@@ -384,6 +385,7 @@ _Tested by:_
     - a promotion whose stored value is damaged
         - says so in ${locale} and offers no field that would save a part of a value
         - gets a value of its type by choosing the type again
+        - shows why another change to it was refused
 
 <!-- END proof -->
 

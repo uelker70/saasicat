@@ -622,8 +622,12 @@ function introMonths(p: PromotionRow): number {
     return typeof p.value === 'object' && p.value !== null ? p.value.months : 0;
 }
 
-function patch(p: PromotionRow, data: UpdatePromotionData): void {
-    void props.update(p.id, data);
+async function patch(p: PromotionRow, data: UpdatePromotionData): Promise<void> {
+    try {
+        await props.update(p.id, data);
+    } catch (err) {
+        notify('negative', errorText(err));
+    }
 }
 function patchIntro(p: PromotionRow, field: 'price' | 'months', value: number): void {
     const base =

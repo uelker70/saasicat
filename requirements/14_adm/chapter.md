@@ -4488,6 +4488,7 @@ _Tested by:_
     - a promotion whose stored value is damaged
         - says so in ${locale} and offers no field that would save a part of a value
         - gets a value of its type by choosing the type again
+        - shows why another change to it was refused
 - `packages/ui-vue/tests/component/an-operator-reads-the-open-items.test.ts`
     - the open items’ days
         - are the days of ${timeZone ?? 'UTC, where the manifest names no zone'}: ${day}

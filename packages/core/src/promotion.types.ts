@@ -44,7 +44,7 @@ export interface PromotionRow {
     /** Internal label (not public). */
     internalLabel: string;
     type: PromotionType;
-    /** Null where what is stored is no value of its type: such a promotion applies to nothing. */
+    /** Null where what is stored is none its type can take: such a promotion applies to nothing. */
     value: PromotionValue | null;
     /** Plan keys the promotion applies to. */
     appliesTo: string[];
@@ -107,19 +107,41 @@ export interface UpdatePromotionData {
 // =============================================================================
 
 /**
- * `value` as a promotion of `type` holds it, or `null` where a price cannot be
- * worked out from it. The kind of value alone: whether it is within bounds is
- * judged where a promotion is saved, and held where one is applied.
+ * `value` where a promotion of `type` can be worked out from it, else `null`: a
+ * percentage or an amount above 0, an intro price of at least 0 for a whole
+ * number of months, a whole number of free months.
+ *
+ * One rule for saving a value and for reading a stored one. What is too much
+ * for a price is held where a promotion is applied (`applyPromo`), because it
+ * depends on the price: a percentage above 100 takes the whole of it, which is
+ * read that way but no longer saved.
  */
 export function promotionValueOf(type: PromotionType, value: unknown): PromotionValue | null {
-    if (type !== 'intro') return isFiniteNumber(value) ? value : null;
+    switch (type) {
+        case 'percent':
+        case 'amount':
+            return isFiniteNumber(value) && value > 0 ? value : null;
+        case 'freeMonths':
+            return isMonths(value) ? value : null;
+        case 'intro':
+            return introValueOf(value);
+        default:
+            return null;
+    }
+}
+
+function introValueOf(value: unknown): PromotionValue | null {
     if (typeof value !== 'object' || value === null) return null;
     const { price, months }: { price?: unknown; months?: unknown } = value;
-    return isFiniteNumber(price) && isFiniteNumber(months) ? { price, months } : null;
+    return isFiniteNumber(price) && price >= 0 && isMonths(months) ? { price, months } : null;
 }
 
 function isFiniteNumber(value: unknown): value is number {
     return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isMonths(value: unknown): value is number {
+    return isFiniteNumber(value) && Number.isInteger(value) && value >= 1;
 }
 
 /** Time status of a promotion relative to `today` (default: now). */
