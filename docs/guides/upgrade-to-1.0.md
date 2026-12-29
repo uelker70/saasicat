@@ -10503,9 +10503,10 @@ not be made yet, so nothing was changed. Reason: …". Until now only the click 
 | the constructors of `SubscriberChargeService`, `AddOnsBesideAChangeService`, `PlanChangePreviewService` and `VersionOfferService` | take the `AnnouncedMoveService`, new in `@saasicat/nest/billing`, as their last argument, optional                                                                       |
 
 1. **Where a page of yours ends something at once under a withdrawal**, show `openPeriods` above the
-   credit where it is not `null`: the end charges it, on an invoice of its own. It is `null` as well
-   for the days from a scheduled change that is due and could not be made: the run that makes that
-   change after the end charges them (`SC-CHG-051`).
+   credit where it is not `null`: the end charges it, on an invoice of its own. It does not
+   count the days that wait for a step a run still makes, because that run charges them, also after
+   the end (`SC-CHG-051`): those from a scheduled change that is due, unless the end settles it
+   (`SC-CANC-043`), and of a booking also those from the date of a retirement whose move is to come.
 2. **Where a page of yours lists `blockers`**, word one that carries `scheduledChange` as you word the
    refusal with that field: it is about the change scheduled before, not about the plan chosen.
 3. **Where your code reads `'never'`** of `ChangeNotMadeCharging`, take it out; the compiler names the

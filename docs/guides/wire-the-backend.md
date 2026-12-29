@@ -5692,18 +5692,19 @@ what each line is reduced by, and — for the tenant's administrators — "End s
 where an add-on grants the feature, "End … now" for that booking, each with what ends, what is still
 charged for the time before (`openPeriods`, `SC-CHG-053`) and what is credited read before the click
 — and, where the subscription ends, the last day its data can be read and the day it is deleted
-(`SC-CANC-024`, `SC-BUN-062`, `SC-CANC-029`). What is still charged does not count the days from a
-scheduled change that is due and could not be made: the run that makes it charges them, also after
-the end (`SC-CHG-051`). `MySubscriptionBundlesPage` shows the same notices above the add-ons. The
-routes are `GET /billing/feature-withdrawals` and `GET`/`POST /billing/feature-withdrawals/:id/end`
-and `…/:id/bookings/:subscriptionBundleId/end`, audited as `END_SUBSCRIPTION_AT_ONCE` and
-`END_ADD_ON_AT_ONCE`. Wherever the section names a feature as part of a plan or an add-on, a
-withdrawn one is marked with its reason and date rather than shown as included or not
-(`SC-CAT-018`). `OnboardingConfigurator` and `MySubscriptionBundlesPage` mark it once you hand them
-the registry from `/billing/feature-registry` as `featureRegistry`; a marketing page of your own
-reads the same field there, `withdrawn` — a list, because a feature can be withdrawn again from the
-day it returns, each entry with `effectiveFromDays` and `liftedFromDays`, the days of its dates in
-the installation's zone (`SC-UI-028`).
+(`SC-CANC-024`, `SC-BUN-062`, `SC-CANC-029`). What is still charged does not count the days that
+wait for a step a run still makes, because that run charges them, also after the end (`SC-CHG-051`):
+those from a scheduled change that is due, unless the end settles it (`SC-CANC-043`), and of a
+booking also those from the date of a retirement whose move is to come. `MySubscriptionBundlesPage`
+shows the same notices above the add-ons. The routes are `GET /billing/feature-withdrawals` and
+`GET`/`POST /billing/feature-withdrawals/:id/end` and `…/:id/bookings/:subscriptionBundleId/end`,
+audited as `END_SUBSCRIPTION_AT_ONCE` and `END_ADD_ON_AT_ONCE`. Wherever the section names a feature
+as part of a plan or an add-on, a withdrawn one is marked with its reason and date rather than shown
+as included or not (`SC-CAT-018`). `OnboardingConfigurator` and `MySubscriptionBundlesPage` mark it
+once you hand them the registry from `/billing/feature-registry` as `featureRegistry`; a marketing
+page of your own reads the same field there, `withdrawn` — a list, because a feature can be
+withdrawn again from the day it returns, each entry with `effectiveFromDays` and `liftedFromDays`,
+the days of its dates in the installation's zone (`SC-UI-028`).
 
 **Who concludes while a feature is withdrawn** does so at the price offered, without a reduction and
 without the right to end at once, whether it is new or comes back after its subscription ended. So

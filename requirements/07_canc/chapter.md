@@ -242,6 +242,10 @@ _Tested by:_
         - a cancellation a millisecond before the first year ends settles the change
         - one as that year ends does not: it is the end the year was bought for
         - a change into ${what} is made, though the end comes within its first period
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - an end at once while a change is due
+        - a change into the year is settled by the end, which names December at the monthly price
+          and charges it itself
 - `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
     - a cancellation that takes effect while a scheduled change is still due
         - ${when}, it settles the change: nothing is charged or concluded from there

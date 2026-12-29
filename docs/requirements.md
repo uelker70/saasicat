@@ -13340,7 +13340,12 @@ Where it stops:
   makes it afterwards still charges the days from its date to the end. The question before the end
   names no credit for them, but not that they are still to be charged. At 99 a month with an add-on
   at 3, changed from 1 December to a plan at 49, beside which it costs 5, and ended at once on the
-  10th, it names nothing; once the change is made, 14.23 and 1.45 are charged.
+  10th, it names nothing; once the change is made, 14.23 and 1.45 are charged. A change the end
+  settles (`SC-CANC-043`) is not waited for: the end names and charges those days itself.
+- Where such a change is due inside a period already charged, as where the application's own minimum
+  term ends there, that run charges the whole first period of the new plan and credits nothing
+  behind the end. At 49, changed to 99 from 10 December and ended at once on the 20th, November and
+  December cost 162.23 in all, and 118.72 where the change was made on its date.
 - A cancellation of an add-on taken back makes nothing first. That add-on has run since the date of
   what is due, which therefore ends from there what the two include together, and charges none of
   it.
@@ -13597,6 +13602,8 @@ _Tested by:_
         - where ${why}, the subscription ends all the same, and nothing uncharged is credited
         - the run that makes it after the end charges the days between them, which the question
           before the end does not name
+        - a change into the year is settled by the end, which names December at the monthly price
+          and charges it itself
         - where it is refused, the add-on ends all the same, and nothing uncharged is credited
         - one the port does not name, or that nothing makes, stands in no end’s way
         - at the very moment of the change the subscription’s end settles it, the add-on’s does not
@@ -14855,6 +14862,10 @@ _Tested by:_
         - a cancellation a millisecond before the first year ends settles the change
         - one as that year ends does not: it is the end the year was bought for
         - a change into ${what} is made, though the end comes within its first period
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - an end at once while a change is due
+        - a change into the year is settled by the end, which names December at the monthly price
+          and charges it itself
 - `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
     - a cancellation that takes effect while a scheduled change is still due
         - ${when}, it settles the change: nothing is charged or concluded from there

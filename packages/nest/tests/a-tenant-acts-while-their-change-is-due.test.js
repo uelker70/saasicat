@@ -638,6 +638,30 @@ describe('an end at once while a change is due', () => {
         });
     });
 
+    // @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
+    test('a change into the year is settled by the end, which names December at the monthly price and charges it itself', async (t) => {
+        const tenant = await toldOfAWithdrawal(t, {
+            planVersionId: 'pv-standard',
+            change: ['STANDARD', 'YEARLY'],
+            addOns: [WAREHOUSE],
+        });
+        const [[, place, error]] = REASONS;
+        tenant.failAt(place, error());
+        const { net } = await tenant.openPeriodsShown();
+        const credit = await tenant.creditShown();
+        await tenant.endsIt();
+        const byTheEnd = chargedFor(tenant.account);
+
+        tenant.at(utc('2026-12-11'));
+        await tenant.run(new Date());
+
+        // December at 49 and 5, and 22 of its 31 days back.
+        assert.deepEqual([net, credit], [49 + 5, 34.77 + 3.55]);
+        // November, and what is left of December.
+        assert.deepEqual(byTheEnd, { plan: 63.23, 'bv-warehouse': 6.45 });
+        assert.deepEqual(chargedFor(tenant.account), byTheEnd, 'and the run charges nothing');
+    });
+
     test('where it is refused, the add-on ends all the same, and nothing uncharged is credited', async (t) => {
         const tenant = await toldOfAWithdrawal(t, { ends: 'the add-on' });
         const [[, place, error]] = REASONS;
