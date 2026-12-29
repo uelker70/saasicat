@@ -60,7 +60,8 @@ click does (`SC-CHG-051`).
   `SubscriberChargeService` gains `recordWaitedOn` and `accountOfAnEndAtOnce`,
   `SubscriptionReturnService` gains `recordWhatAMoveHeld`.
 - `SC-PRIC-156` supersedes `SC-PRIC-062`, `SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079`
-  `SC-ADM-077`.
+  `SC-ADM-077`; `SC-PRIV-034` and `SC-ADM-079` are themselves superseded by
+  `SC-PRIV-035` and `SC-ADM-080`.
 
 The steps are in the upgrade guide's section "The time since a retirement's date is
 charged where its move never comes".

@@ -9,7 +9,7 @@
 // the tenant's day (`decidingEnds`), the record once begun, the installation's
 // mark, the subscriber, a contract running past the end, and what the platform
 // holds itself: a pilot and a suspension (`SC-PRIV-030`), and a change of plan
-// that is due and not made (`SC-PRIV-034`). Before the day the same reasons are
+// that is due and not made (`SC-PRIV-035`). Before the day the same reasons are
 // the operator's forecast, so a contract is read wherever a deletion has not
 // begun. The operator reads the day whatever holds it; that its users are told
 // none then is the tenant's own view (`SC-CANC-037`). Where whether a

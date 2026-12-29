@@ -379,7 +379,7 @@ describe('what the dialog shows before it asks', () => {
         expect(inOrder).toEqual(inOrder.toSorted((a, b) => a - b));
     });
 
-    // @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+    // @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
     test('an amount that is not charged yet, in its own currency, before the questions', async () => {
         const uncharged = {
             due: [

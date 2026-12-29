@@ -3604,7 +3604,7 @@ describe('an archived version of the terms is kept as it was agreed', () => {
     });
 });
 
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 describe('a contract records the notice period it was concluded with', () => {
     const MIGRATION = '1.0-a-contract-records-its-notice-period.postgres.sql';
     const CHECK = 'subscription_contracts_notice_is_days';
@@ -4276,7 +4276,7 @@ describe('what held a deletion past its day is kept, and what the operator did w
         assert.deepEqual(await Promise.all(PAIRS.map(heldIn)), held);
     });
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('checks that know no change of plan are widened by the constraints, and the migration run again keeps them wide and the row as it was', async () => {
         await freshGround();
         await anEndAndADeletion();

@@ -302,6 +302,7 @@ export const freezeBoundLater = (freezeOf) =>
             'freezeOnPlanChange',
             'hasContractInForce',
             'underContractFrom',
+            'writeContractDue',
             'writeOfAChange',
         ].map((name) => [name, (...given) => freezeOf()[name](...given)]),
     );
@@ -314,6 +315,7 @@ export const freezeBoundLater = (freezeOf) =>
 function freezeOfTheJournal(freeze, versionBound) {
     if (!freeze || 'composeForAChange' in freeze) return freeze;
     return {
+        writeContractDue: async () => false,
         async composeForAChange(tenantId, change, intended) {
             const { effectiveFrom } = intended;
             const originalPlanVersionId = versionBound();

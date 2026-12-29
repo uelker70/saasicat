@@ -106,6 +106,7 @@ function ending(
         bypass,
         { invalidateTenant: (tenantId) => seen.invalidated.push(tenantId) },
         freeze ?? {
+            writeContractDue: async () => false,
             endOnCancellation: async (tenantId, at) => seen.contractsEnded.push({ tenantId, at }),
         },
         { log: async (entry) => seen.audited.push(entry) },
@@ -186,6 +187,7 @@ describe('a trial that ran out, ended by the application', () => {
         let isDown = true;
         const run = ending(trialOf(), {
             freeze: {
+                writeContractDue: async () => false,
                 endOnCancellation: async (tenantId, at) => {
                     if (isDown) throw new Error('the store is down');
                     ended.push([tenantId, at]);

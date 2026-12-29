@@ -9128,7 +9128,7 @@ There is no codemod step: whether the label is yours is yours to say.
 the price of the new plan holds from its date (`SC-PRIC-155`). Their subscription ended on
 1 January, and on the deletion day their tenant was deleted. December was never charged, and could
 not be any more. Now the run waits: it holds the deletion from its day on until the change is made,
-says so in the server log once a day, and keeps `plan-change-due` with the end (`SC-PRIV-034`). The
+says so in the server log once a day, and keeps `plan-change-due` with the end (`SC-PRIV-035`). The
 operator reads the reason on the tenant's page and with `tenants delete-now`, and can delete the
 tenant all the same, giving up what is not charged (`SC-ADM-075`). The day the tenant was told and
 its reminders stay as they are.
@@ -9264,10 +9264,10 @@ nobody charged them. Both now open them, where you pass `pendingBillingCycle` (s
     deletions of that subscriber, and there is no going back.
 
 - **The preview of a deletion by hand names what is not charged yet**, per currency and net
-  (`uncharged`, `SC-ADM-079`), in the dialog and with `tenants delete-now`. Nothing charges it first:
+  (`uncharged`, `SC-ADM-080`), in the dialog and with `tenants delete-now`. Nothing charges it first:
   start your charging job before you delete the tenant, if you want it. Where your renewal has
   periods to catch up on, their amount is named apart: that job has to run first.
-- **Requirement identifiers** you wrote down: `SC-PRIV-034` and `SC-ADM-079` are new, and
+- **Requirement identifiers** you wrote down: `SC-PRIV-035` and `SC-ADM-080` are new, and
   `SC-ADM-075` supersedes `SC-ADM-061`.
 - **Added:** in `@saasicat/core` `deletionDayIsWithheld`, whether a tenant is told no deletion day,
   and the types `TenantUncharged` and `TenantUnchargedAmount`; in `@saasicat/ui-vue` the type `ReleasedDeletionHold`.
@@ -10499,10 +10499,11 @@ not be made yet, so nothing was changed. Reason: …". Until now only the click 
    credit where it is not `null`: the end charges it, on an invoice of its own. It does not count
    the days that wait for a step a run still makes, because that run charges them, also after the
    end (`SC-CHG-051`): those from a scheduled change that is due, unless the end settles it
-   (`SC-CANC-043`), and of a booking also those from the date of a retirement whose move is to come.
-   `stepStillDue` says since when such a step is due: where it is not `null`, say that the time from
-   then until the end is charged at the new price once the step is made, and leave out
-   that there is nothing to credit where `creditNet` is 0.
+   (`SC-CANC-043`), of a booking also those from the date of a retirement whose move is to come, and
+   those since an activation whose contract is still to be written (`SC-CHG-057`). `stepStillDue`
+   says since when such a step is due: where it is not `null`, say that the time from then until the
+   end is charged at the new price once the step is made, and leave out that there is nothing to
+   credit where `creditNet` is 0.
 2. **Where a page of yours lists `blockers`**, word one that carries `scheduledChange` as you word the
    refusal with that field: it is about the change scheduled before, not about the plan chosen.
 3. **Where your code reads `'never'`** of `ChangeNotMadeCharging`, take it out; the compiler names the
@@ -10586,7 +10587,8 @@ change on 10 March. Settle with the tenant there what you had billed or credited
 plan's month included.
 
 **There is no migration, and no codemod step.** `SC-PRIC-156` supersedes `SC-PRIC-062`,
-`SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079` `SC-ADM-077`.
+`SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079` `SC-ADM-077`; `SC-PRIV-034` and `SC-ADM-079` are
+themselves superseded by `SC-PRIV-035` and `SC-ADM-080`.
 
 ### An end at once is one, and its contract ends with it
 
@@ -10686,16 +10688,32 @@ too, and only where it is still missing there (`SC-PRIC-157`). A tenant took a n
 plan while your job charged the account: the run logged an error, or wrote a second contract over
 the one of the change, without the price it held until a date, and a second confirmation went out.
 
-| before                                                                                                                   | after                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `ContractFreezePort.freezeOnPlanChange` for a tenant with no contract in force, the subscription over by `effectiveFrom` | `409 SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`, nothing written; it was an open contract                              |
-| the same, the subscription cancelled for a later day than `endsAt` says, or `endsAt` left out                            | the contract ends where the subscription does; `endsAt` stands where the subscription records no end               |
-| the same, called inside a write under `BookingLock`                                                                      | throws at once, as every call that takes that lock again does                                                      |
-| the last argument of `SubscriptionContractFreezeService`                                                                 | also reads `findByTenantId`, which `SubscriptionRepository` has                                                    |
-| the text of `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`                                                                      | also says that the subscription may have ended                                                                     |
-| the contract the account misses, asked of `ContractFreezePort`                                                           | `composeForAChange` and `writeOfAChange`, with `onlyAsSuccessor`; it was `freezeOnPlanChange`                      |
-| `new SubscriberChargeService(…)`                                                                                         | a last argument, the `BookingLock`, optional; without it a contract that is missing is not written                 |
-| a contract of the tenant written while its return is, after the return looked for one                                    | `409 SUBSCRIPTION_CONTRACT_CHANGED`, and nothing of the return is written; two contracts ran from its first day on |
+An activation whose contract the store failed to write was charged nothing until something else wrote
+a contract, and that one then stood alone: activated at 49 on 1 November and changed to 99 on the
+16th, November cost 99 instead of 74, and without the change nothing at all. The activation now
+records with itself that its contract is due, and whatever charges, changes or ends the subscription
+next writes it first, from the day of the activation (`SC-CHG-057`). So it does for a tenant who was
+under a contract before: changed or ended before the next run, they paid the plan they had left for
+the days since the activation.
+
+| before                                                                                                                   | after                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ContractFreezePort.freezeOnPlanChange` for a tenant with no contract in force, the subscription over by `effectiveFrom` | `409 SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`, nothing written; it was an open contract                                                                    |
+| the same, the subscription cancelled for a later day than `endsAt` says, or `endsAt` left out                            | the contract ends where the subscription does; `endsAt` stands where the subscription records no end                                                     |
+| the same, called inside a write under `BookingLock`                                                                      | throws at once, as every call that takes that lock again does                                                                                            |
+| the last argument of `SubscriptionContractFreezeService`                                                                 | also reads `findByTenantId`, which `SubscriptionRepository` has                                                                                          |
+| the text of `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`                                                                      | also says that the subscription may have ended                                                                                                           |
+| the contract the account misses, asked of `ContractFreezePort`                                                           | `composeForAChange` and `writeOfAChange`, with `onlyAsSuccessor`; it was `freezeOnPlanChange`                                                            |
+| `new SubscriberChargeService(…)`                                                                                         | a last argument, the `BookingLock`, optional; without it a contract that is missing is not written                                                       |
+| `ContractFreezePort`                                                                                                     | `+ writeContractDue(tenantId): Promise<boolean>`, required                                                                                               |
+| `SubscriptionNoticeKind`                                                                                                 | `+ 'activation-contract-due'`, recorded and never sent; an earlier version refuses to read it                                                            |
+| `recordDueCharges`, the contract of an activation still not writable                                                     | throws, and charges nothing; it charged nothing and answered                                                                                             |
+| a booking, a change of plan or an end at once before that contract is written                                            | written first, and refused once as changed (`409`); another plan or a return with `503` where it cannot be written                                       |
+| the last argument of `TenantBillingController`                                                                           | `SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN`, optional; without it an activation records nothing                                                               |
+| the last argument of `SubscriptionCancellationService`                                                                   | the same token, optional; without it the notice period of an activation still due its contract is the file's                                             |
+| `charges` of `TenantDeletionService`                                                                                     | also `writeTheContractDue(tenantId): Promise<void>`, which `SubscriberChargeService` has; without it no deletion begins, and each is counted as `failed` |
+| a second activation, or a change, while the first is redeeming its code beside it                                        | `409 SUBSCRIPTION_CONTRACT_CHANGED`, for five minutes at most; it was written, and the code was lost                                                     |
+| a contract of the tenant written while its return is, after the return looked for one                                    | `409 SUBSCRIPTION_CONTRACT_CHANGED`, and nothing of the return is written; two contracts ran from its first day on                                       |
 
 1. **Where a job or a seed of yours calls `freezeOnPlanChange`** for a tenant without a contract,
    answer `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` by leaving the tenant alone: its subscription is
@@ -10707,14 +10725,26 @@ the one of the change, without the price it held until a date, and a second conf
 3. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —,
    answer `composeForAChange` with the contract and write it in `writeOfAChange` on the transaction
    it is given. One that answers only `freezeOnPlanChange` leaves the periods uncharged that a
-   contract is missing for, and the log names the tenant.
+   contract is missing for, and the log names the tenant. `writeContractDue` answers whether it
+   wrote the contract an activation of the tenant still owed, and throws where it could not; a
+   stand-in that keeps none answers `false`.
 4. **Where you construct `SubscriberChargeService` by hand**, pass the `BookingLock` last, and call
-   `recordDueCharges` outside a transaction of yours that holds the row of the subscription.
-5. **A contract left open by an earlier version** stays as it is: end it with
+   `recordDueCharges` outside a transaction of yours that holds the row of the subscription. A
+   stand-in for it that you hand to `TenantDeletionService` answers `writeTheContractDue` as well.
+5. **Where your job calls `recordDueCharges`**, let the error end that tenant's turn before its window
+   is moved, and go on with the next tenant. The next run tries again.
+6. **Stop the old version before the new one starts.** An activation the new one writes leaves a
+   notice of a kind the old one does not know, and the old one refuses to read that subscription's
+   notices, and with them its account.
+7. **A contract left open by an earlier version** stays as it is: end it with
    `SubscriptionContractService.terminate`, effective when the subscription ended.
 
+**Added** in `@saasicat/nest`: `SubscriberChargeService.writeTheContractDue` and
+`SubscriptionContractService.replaceFromItsStart`.
+
 **There is no migration, and no codemod step.** **Requirement identifiers** you wrote down:
-`SC-SUB-063` and `SC-PRIC-157` are new, and `SC-CANC-047` supersedes `SC-CANC-041`.
+`SC-SUB-063`, `SC-PRIC-157` and `SC-CHG-057` are new, `SC-CANC-047` supersedes `SC-CANC-041`,
+`SC-CANC-048` `SC-CANC-026`, `SC-PRIV-035` `SC-PRIV-034` and `SC-ADM-080` `SC-ADM-079`.
 
 ## What the codemod leaves to you
 

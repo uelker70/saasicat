@@ -939,7 +939,9 @@ describe('a code redeemed without an offer is recorded in the first contract aft
         ]) {
             const { calls, service } = makeService({
                 ...redeemedWith(),
-                recordedContracts: [{ promoCodeSnapshots: [], createdAt }],
+                recordedContracts: [
+                    { promoCodeSnapshots: [], effectiveFrom: createdAt, createdAt },
+                ],
             });
 
             await service.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', FROM);
@@ -1202,7 +1204,7 @@ describe('a contract a switch to a newer add-on version writes', () => {
 });
 
 // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 describe('what the subscriber agreed to, on a contract a change writes', () => {
     const AT = new Date('2026-07-01T00:00:00.000Z');
     const AGREED = {

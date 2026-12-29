@@ -170,7 +170,7 @@ describe('a booking on a subscription set to move to another plan', () => {
     });
 
     // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-    // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+    // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
     test('records what booking it agrees to: the terms named and the notice of the plan’s rhythm', async () => {
         const before = Date.now();
         const { book, booked } = bookingOn({

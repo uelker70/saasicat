@@ -294,7 +294,7 @@ describe('while the platform holds the deletion', () => {
         }
     });
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('for a change of plan that is due and not made: the days all the same, since a run makes it and the tenant is deleted then', async () => {
         const { access, subscriptions } = await installation({ deletesOn: '2999-12-31' });
         const before = new Date(ENDED.getTime() - 1);

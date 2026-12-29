@@ -8212,6 +8212,10 @@ _Tested by:_
         - owed at 29 first, then reduced from the 10th and credited by no run: the six days at 29,
           8.70 asked
         - owed at nothing first, then reduced from the 10th: nothing is credited
+- `packages/nest/tests/an-end-leaves-the-contract-of-the-activation-to-be-written.test.js`
+    - the question before the end at once, and its answer
+        - ${what}: names no credit and no amount, but since when the time is open
+        - one activated at the very moment of the end leaves nothing open
 - `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
     - a change of the tenant’s own is due before the move, and a run still makes it
         - the tenant ends the subscription at once beside a change ${what}: credited as shown

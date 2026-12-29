@@ -1677,7 +1677,7 @@ function holds(period: ChargePeriod, at: Date | null): boolean {
     return at !== null && period.start <= at && at < period.end;
 }
 
-function earlierOf(a: Date | null, b: Date | null): Date | null {
+export function earlierOf(a: Date | null, b: Date | null): Date | null {
     if (!a) return b;
     if (!b) return a;
     return a < b ? a : b;

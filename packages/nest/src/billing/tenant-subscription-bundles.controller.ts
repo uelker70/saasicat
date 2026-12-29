@@ -821,8 +821,8 @@ export function buildTenantSubscriptionBundlesController(
             sub: SubscriptionUsageRecord,
             at: Date,
         ): Promise<void> {
-            const { dueChanges, dueMoves, dueAddOnSteps } = this;
-            const makers = { dueChanges, dueMoves, dueAddOnSteps };
+            const { contractFreeze: dueContracts, dueChanges, dueMoves, dueAddOnSteps } = this;
+            const makers = { dueContracts, dueChanges, dueMoves, dueAddOnSteps };
             const beside = { aheadOfItsChange: false };
             if (await makesWhatWasDue(makers, tenantId, sub, at, beside)) {
                 throw new ConflictException(SUBSCRIPTION_CHANGED);

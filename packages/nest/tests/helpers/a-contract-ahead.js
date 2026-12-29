@@ -177,6 +177,7 @@ export async function aTenantWithAContractAhead(
             frozen.push(args);
             return freeze.freezeOnPlanChange(...args);
         },
+        writeContractDue: (...args) => freeze.writeContractDue(...args),
         composeForAChange: (...args) => freeze.composeForAChange(...args),
         writeOfAChange: (...args) => freeze.writeOfAChange(...args),
     };

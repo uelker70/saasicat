@@ -83,7 +83,7 @@ describe('a bundle booking row becomes a record', () => {
         assert.deepEqual(toSubscriptionBundleRecord(scheduled), recordOf(scheduled));
     });
 
-    // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+    // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
     test('what was agreed by the booking and by the switch it scheduled is read from their columns', () => {
         const record = toSubscriptionBundleRecord(
             row({

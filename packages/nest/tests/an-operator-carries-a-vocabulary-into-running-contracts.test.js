@@ -726,7 +726,7 @@ describe('what the refresh is asked about', () => {
 });
 
 // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 describe('a refresh keeps what the subscriber agreed to', () => {
     for (const mode of ['features', 'full']) {
         test(`${mode}, with the version of the terms and the days of notice of the contract it replaces`, async () => {

@@ -219,8 +219,9 @@ export class VersionSwitchService {
         // What was shown compares that version with the one retired, or names
         // what it does to an add-on as it stood before, so the switch is asked
         // again, once for all of it.
-        const { dueChanges, dueMoves, dueAddOnSteps } = this;
-        if (await makesWhatWasDue({ dueChanges, dueMoves, dueAddOnSteps }, tenantId, sub, now)) {
+        const { contractFreeze: dueContracts, dueChanges, dueMoves, dueAddOnSteps } = this;
+        const makers = { dueContracts, dueChanges, dueMoves, dueAddOnSteps };
+        if (await makesWhatWasDue(makers, tenantId, sub, now)) {
             const moved = await this.subscriptions.findForTenant(tenantId);
             throw offerChanged(
                 planVersionId,

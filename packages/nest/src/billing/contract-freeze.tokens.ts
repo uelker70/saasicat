@@ -130,8 +130,9 @@ export interface ContractFreezePort {
      * or taken back. The caller then rolls its change back, and decides it
      * again or refuses it as changed. Throws where the subscription, as the
      * change left it on `tx`, is bound to another version than the contract
-     * names: beside it, the account would charge nothing for the plan. Reads
-     * nothing beside `tx`.
+     * names: beside it, the account would charge nothing for the plan. Throws
+     * as well where an activation before it still owes its own contract
+     * (`writeContractDue`). Reads nothing beside `tx`.
      */
     writeOfAChange(
         contract: ContractOfAChange,
@@ -164,6 +165,27 @@ export interface ContractFreezePort {
     underContractFrom(tenantId: string, from: Date, until: Date): Promise<Date | null>;
 
     /**
+     * Writes the contract an activation of the tenant still owes: the
+     * activation stands, a store failed as its contract was written, and none
+     * has begun since (`SC-CHG-057`). From the day of the activation, in place of
+     * the one that ran until then, at the version bound and on the terms agreed
+     * then, with the add-ons and the code the activation came with, and ending
+     * where the subscription ends.
+     *
+     * `true` where one was written, so what the caller read of the tenant's
+     * contracts is behind; `false` where none is due, as for a subscription
+     * that never had a contract and records no activation. Throws where one is
+     * due and cannot be written: the days since would otherwise be passed over
+     * by whatever is written or charged next. So it does for as long as an
+     * activation may still be about to redeem its code beside it. An installation that keeps no
+     * notices records no activation, and answers `false`.
+     *
+     * Asked before anything takes that contract's place, and never inside a
+     * transaction that holds the lock on the subscription: it takes that lock.
+     */
+    writeContractDue(tenantId: string): Promise<boolean>;
+
+    /**
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
      * change it records is written and committed: an add-on booked or cancelled,
@@ -174,7 +196,9 @@ export interface ContractFreezePort {
      * The tenant's first contract is written for the subscription as it stands
      * under the lock on it (`SC-SUB-063`): refused with
      * `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where that is over by
-     * `effectiveFrom`, and ending where it ends, whatever `endsAt` says.
+     * `effectiveFrom`, and ending where it ends, whatever `endsAt` says. Where
+     * an activation before `effectiveFrom` still owes its contract, that one is
+     * written first (`writeContractDue`).
      *
      * Reads and writes on transactions of its own, so it is never called inside
      * one that holds the lock on the subscription.

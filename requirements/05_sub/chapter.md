@@ -1055,6 +1055,7 @@ _Tested by:_
         - of every kind the platform sends is read back as that kind
         - that a booking ended by a change is read back as that kind, under the booking and the
           moment
+        - that the contract of an activation is due is read back as that kind, with what it holds
         - of a kind the platform does not know is refused, naming the row
         - delivered without a readable delivery is refused, naming the row
 - `packages/nest/tests/a-subscriber-is-told-once.test.js`
@@ -1862,6 +1863,8 @@ _Tested by:_
         - is refused where the contract in force ends as the freeze writes over it, and nothing is
           created
         - succeeds the contract in force
+- `packages/nest/tests/an-activation-whose-contract-failed-is-charged-from-its-first-day.test.js`
+    - a subscription without a contract from before is given none, and is charged nothing
 - `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
     - the one reminder of an add-on retirement
         - reminds no booking whose subscription runs without a contract by now: it is not moved

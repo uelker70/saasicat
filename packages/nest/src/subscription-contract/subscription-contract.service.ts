@@ -247,7 +247,7 @@ export class SubscriptionContractService implements OnModuleInit {
      * version whose file nobody could hand out (`SC-CFG-038`).
      * Every module that writes contracts provides this service, and every
      * contract is concluded with an issuer (`SC-AUD-020`) and its notice
-     * period (`SC-CANC-026`): found out at the first sign-up, the missing
+     * period (`SC-CANC-048`): found out at the first sign-up, the missing
      * block would refuse a customer rather than a deploy.
      */
     onModuleInit(): void {
@@ -707,17 +707,34 @@ export class SubscriptionContractService implements OnModuleInit {
         const next = asHandedOver(handedOver, options);
         const at = contract.effectiveFrom;
         this.assertCreateData(next);
-        if (next.tenantId !== contract.tenantId || next.effectiveFrom.getTime() !== at.getTime()) {
-            throw new Error(
-                `Contract '${contract.id}' is replaced before it begins by one of the same tenant ` +
-                    'and the same start only.',
-            );
-        }
+        assertStartsWith(contract, next);
         assertOpen(contract);
         const written =
             at > new Date() ? await this.succeed(contract, next, at, options, tx) : null;
         if (!written) throw contractChanged(contract.tenantId);
         return written;
+    }
+
+    /**
+     * Writes `next` in place of `contract` from the contract's own start, though
+     * that has passed: `contract` ends as it begins, in force on no day
+     * (`neverInForce`), the subscriber is sent the confirmation of `next` alone,
+     * and what was charged under it counts under `next`. For the contract of an
+     * activation, which another writer wrote before the activation had all of it.
+     * `null` where `contract` moved since it was read.
+     */
+    async replaceFromItsStart(
+        contract: SubscriptionContractRecord,
+        handedOver: CreateSubscriptionContractData,
+        options: Pick<SuccessorOptions, 'agreement'> = {},
+    ): Promise<SubscriptionContractRecord | null> {
+        const next = asHandedOver(handedOver, options);
+        this.assertCreateData(next);
+        assertStartsWith(contract, next);
+        assertOpen(contract);
+        const write = (tx?: TransactionContext) =>
+            this.succeed(contract, next, contract.effectiveFrom, options, tx);
+        return this.transactions ? this.transactions.run(write) : write();
     }
 
     /**
@@ -1185,6 +1202,19 @@ function assertOpen(contract: SubscriptionContractRecord): void {
     if (contract.status === 'terminated' || contract.status === 'superseded') {
         throw contractAlreadyClosed(contract.id, contract.status);
     }
+}
+
+/** Refuses to replace `contract` from its own start by one of another tenant or another start. */
+function assertStartsWith(
+    contract: SubscriptionContractRecord,
+    next: CreateSubscriptionContractData,
+): void {
+    const isOfTheTenant = next.tenantId === contract.tenantId;
+    if (isOfTheTenant && next.effectiveFrom.getTime() === contract.effectiveFrom.getTime()) return;
+    throw new Error(
+        `Contract '${contract.id}' is replaced from its own start by one of the same tenant and ` +
+            'the same start only.',
+    );
 }
 
 /** Whether the store refused an end because the contract is over since it was read. */

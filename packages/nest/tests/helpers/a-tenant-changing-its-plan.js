@@ -197,6 +197,7 @@ export async function aTenant(
             composed.push(args);
             return decidedThrough.composeForAChange(...args);
         },
+        writeContractDue: (...args) => freeze.writeContractDue(...args),
         writeOfAChange: (...args) => freeze.writeOfAChange(...args),
         freezeOnPlanChange: (...args) => freeze.freezeOnPlanChange(...args),
     };

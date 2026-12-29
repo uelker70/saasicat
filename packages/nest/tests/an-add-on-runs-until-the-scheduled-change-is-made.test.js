@@ -219,6 +219,7 @@ async function aTenant() {
         writes,
         entitlements,
         contractFreeze: {
+            writeContractDue: (...args) => freeze.writeContractDue(...args),
             composeForAChange: async (...args) => {
                 if (refusals > 0) {
                     refusals -= 1;

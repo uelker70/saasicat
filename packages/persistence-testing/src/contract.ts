@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, test, type TestContext } from 'node:test';
 import type {
+    ActivationContractDueNotice,
     BookingCancellationRead,
     BookingVersionRead,
     CancelSubscriptionBundleData,
@@ -18529,6 +18530,38 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
+            // @requirement SC-CHG-057
+            scenario(
+                'the contract an activation owes is read back as it was recorded, once',
+                async (notices) => {
+                    const activatedAt = '2026-10-15T09:00:00.123Z';
+                    const content: ActivationContractDueNotice = {
+                        kind: 'activation-contract-due',
+                        tenantId: NOTICE.tenantId,
+                        subscriptionId: NOTICE.subscriptionId,
+                        activatedAt,
+                        planKey: 'STANDARD',
+                        planVersionId: null,
+                        billingCycle: 'MONTHLY',
+                        termsVersion: null,
+                        cancellationNoticeDays: 0,
+                        codeRedeemedAt: null,
+                        codeRedeemedBeside: 'TWENTY',
+                    };
+                    const { kind } = content;
+                    const due = { ...NOTICE, kind, subject: activatedAt, content };
+
+                    assert.equal(await notices.record([due], RUN_AT), 1);
+                    assert.equal(await notices.record([due], LATER), 0, 'recorded a second time');
+
+                    const kept = await notices.listForSubscription(NOTICE.subscriptionId);
+                    assert.deepEqual(
+                        kept.map((one) => [one.kind, one.subject, one.content, one.delivery]),
+                        [[kind, activatedAt, content, null]],
+                    );
+                },
+            );
+
             scenario('the first run records the notice and holds it', async (notices) => {
                 const claimed = await notices.claim(NOTICE, CONTENT, RUN_AT, LEASE_START);
                 assert.ok(claimed?.id, 'the adapter assigns the id');
@@ -24474,8 +24507,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
 
             // A deletion waits for a change of plan that is due, and one left
-            // out of this read reads as none (`SC-PRIV-034`).
-            // @requirement SC-PRIV-034
+            // out of this read reads as none (`SC-PRIV-035`).
+            // @requirement SC-PRIV-035
             test('carry the change each has scheduled and its cancellation', async (t) => {
                 const { subscriptionUsage: usage, tenantSubscriptionWrite: writer } =
                     harness.adapter;

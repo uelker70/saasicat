@@ -454,7 +454,8 @@ _Source:_ #334 (decided 2026-10-18)
 
 ### SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
 
-🟢 💰 A contract records the days of notice of its rhythm as
+🔵 _(Superseded on 2026-12-29 by `SC-CANC-048`.)_
+💰 A contract records the days of notice of its rhythm as
 `config/saas.yaml#tenantBilling.cancellationNoticeDays` names them when the subscriber concludes or
 changes it — a plan change, a booking, a switch they take. A change they schedule records the days
 of the rhythm it ends in when they schedule it, and the contract written when it takes effect
@@ -468,6 +469,25 @@ no contracts, or no contract is in force — nothing was confirmed —, the file
 subscription's rhythm decide (`SC-CANC-007`).
 
 _Source:_ #334 (decided 2026-10-18; successors decided 2026-10-22)
+
+### SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
+
+🟢 💰 A contract records the days of notice of its rhythm as
+`config/saas.yaml#tenantBilling.cancellationNoticeDays` names them when the subscriber concludes or
+changes it — a plan change, a booking, a switch they take. A change they schedule records the days
+of the rhythm it ends in when they schedule it, and the contract written when it takes effect
+records those, unless, in the same rhythm, they agreed to later days since. A successor the operator
+or the platform writes without them — a feature withdrawal's reductions, a refresh, a retirement's
+move at its date — keeps the days of the contract it replaces, in the same rhythm. A cancellation is
+judged by the days of the contract in force, never by what the file names since: the confirmation
+the subscriber keeps names the notice period (`SC-AUD-016`), and neither a file changed later nor a
+change the subscriber did not make moves the day a cancellation lands. While the contract of an
+activation is still to be written, the days that activation agreed to decide, also beside an earlier
+contract in force: they are the ones the contract written later records (`SC-CHG-057`). Where the
+installation keeps no contracts, or neither is there — nothing was confirmed —, the file's days for
+the subscription's rhythm decide (`SC-CANC-007`).
+
+_Source:_ #334 (decided 2026-10-18; successors decided 2026-10-22), #339
 
 <!-- BEGIN proof -->
 
@@ -1037,6 +1057,9 @@ _Tested by:_
 - `packages/nest/tests/a-contract-ends-when-the-subscription-does.test.js`
     - a tenant with no contract at all
         - is not an error
+- `packages/nest/tests/an-end-leaves-the-contract-of-the-activation-to-be-written.test.js`
+    - the account after the end
+        - the end stands, and the account then writes the contract to it and charges the days
 - `packages/nest/tests/the-run-ends-a-contract-left-open.test.js`
     - a contract left open when its subscription ended
         - ${way.way}: the next run ends it there and records the end, and the months cost what they

@@ -158,6 +158,7 @@ function aTenantInTwoTabs(t, { cancelled = null } = {}) {
         subscriptionUsage: usage,
         tenantIdResolver: () => 't1',
         contractFreeze: {
+            writeContractDue: async () => false,
             hasContractInForce: async (tenantId, at) =>
                 (await account.contracts.findActiveByTenantId(tenantId, at)) !== null,
             assertPartyFor: async () => {},

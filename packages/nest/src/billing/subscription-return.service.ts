@@ -146,7 +146,11 @@ import {
     PlanChangePreviewService,
     type PlanChangePreviewIssue,
 } from './plan-change-preview.service.js';
-import { makesWhatItStandsOn, type WhatItStandsOn } from './make-what-was-due.js';
+import {
+    makesWhatItStandsOn,
+    writesTheContractDue,
+    type WhatItStandsOn,
+} from './make-what-was-due.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { RetirementMoveService } from './retirement-move.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -650,10 +654,12 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * (`assertStillTold`), where a period charged still runs and the plan or
      * the rhythm is a lower or a shorter one
      * (`TENANT_RETURN_CHARGED_PERIOD_RUNS`), where the first invoice would ask
-     * something else than the page showed (`TENANT_RETURN_DUE_CHANGED`), where
-     * the change or the move due before the end, made here first, alters what is
-     * charged of the time before it (`TENANT_RETURN_PLAN_CHANGE_MADE`; it stays
-     * made), where that change was tried and cannot be made (`makesWhatItStandsOn`),
+     * something else than the page showed (`TENANT_RETURN_DUE_CHANGED`), also
+     * because the contract an activation still owes is written here first, where
+     * that contract cannot be written, where the change or the move due before the
+     * end, made here first, alters what is charged of the time before it
+     * (`TENANT_RETURN_PLAN_CHANGE_MADE`; it stays made), where that change was
+     * tried and cannot be made (`makesWhatItStandsOn`),
      * where something stands in the way of the plan as a plan change to it would
      * be refused (`PLAN_CHANGE_BLOCKED`), where
      * `choice` does not name the version on sale its preview showed, as a plan
@@ -678,6 +684,17 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         if (!subscription) throw subscriptionNotFound(tenantId);
         const endsAt = cancellationLandsAt(subscription);
         if (endsAt === null) throw refused('not-ended', standing);
+        // Before anything else, since the account and what is due are read beside
+        // a contract: whoever looked before it was written was shown nothing of
+        // the time under it.
+        const contractDue = await writesTheContractDue(
+            { dueContracts: this.contractFreeze },
+            tenantId,
+        );
+        if (typeof contractDue === 'object') throw contractDue.refusal;
+        if (contractDue === 'written' && choice.expectedDueNet !== undefined) {
+            throw await this.dueChanged(tenantId, choice, now);
+        }
         // A change or the move of a retirement due before the end and not made
         // yet comes first: the account waits for it, and what waited is owed at
         // the price it was shown for. Where the change cannot be made the return is
@@ -920,6 +937,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     ): Promise<WhatItStandsOn> {
         // The add-ons are over with the subscription, and no step is due on them.
         const makers = {
+            dueContracts: this.contractFreeze,
             dueChanges: this.dueChanges,
             dueMoves: this.dueMoves,
             dueAddOnSteps: null,

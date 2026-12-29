@@ -1,7 +1,7 @@
 // The operator deletes a tenant with their own hand without its account being
-// charged first (`SC-PRIV-034`), and once its subscription is erased nothing can
+// charged first (`SC-PRIV-035`), and once its subscription is erased nothing can
 // be. So the preview says what a charge would write now and nobody has written,
-// with its amount (`SC-ADM-079`), and the confirmation is of that amount.
+// with its amount (`SC-ADM-080`), and the confirmation is of that amount.
 //
 // The amount is held against what a charge of the same account really writes:
 // the preview has no arithmetic of its own to be right by.
@@ -65,7 +65,7 @@ const isAPilot = ({ account }) => {
     account.subscription.isPilot = true;
 };
 
-// @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+// @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
 describe('what is not charged yet of a tenant the operator deletes by hand', () => {
     for (const { what, world, prepare, at = WEEKS_BEFORE, open } of [
         {
@@ -141,7 +141,7 @@ describe('what is not charged yet of a tenant the operator deletes by hand', () 
         });
     }
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('while a change of plan is due and not made: what is open up to its date, beside the hold', async () => {
         const world = await anAccountThatWaits({ openSeptemberAt: 49 });
         const { operator } = operatorOf(world);
@@ -159,7 +159,7 @@ describe('what is not charged yet of a tenant the operator deletes by hand', () 
         );
     });
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('where the account cannot be read, no amount is claimed: null beside the hold that says so', async () => {
         const world = await octoberOpen();
         world.account.ledger.listBySubscription = async () => {
@@ -200,7 +200,7 @@ describe('what is not charged yet of a tenant the operator deletes by hand', () 
     });
 });
 
-// @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+// @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
 describe('what the renewal has not opened yet is said as well, with its amount', () => {
     for (const { what, given, prepare, open, awaitingRenewal } of RENEWAL_BEHIND) {
         test(`${what}: ${JSON.stringify([open, awaitingRenewal])}, which is what the renewal then charges`, async () => {
@@ -222,7 +222,7 @@ describe('what the renewal has not opened yet is said as well, with its amount',
         });
     }
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('before a change of plan that is due: with what is open, since a charge waits for no renewal there', async () => {
         const world = await anAccountThatWaits({ openSeptemberAt: 49, addOn: true });
         const { account } = world;
@@ -237,8 +237,8 @@ describe('what the renewal has not opened yet is said as well, with its amount',
     });
 });
 
-// @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
-// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
+// @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
 describe('an amount that ends at a change of plan says so, whatever holds the deletion', () => {
     for (const { what, breaks } of [
         {
@@ -282,7 +282,7 @@ describe('an amount that ends at a change of plan says so, whatever holds the de
     });
 });
 
-// @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+// @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
 describe('the operator confirms the amount they were shown', () => {
     const LATER = new Date(WEEKS_BEFORE.getTime() + 60_000);
 
@@ -340,7 +340,7 @@ describe('the operator confirms the amount they were shown', () => {
         });
     }
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('and with the same amount it begins, charging nothing first or afterwards', async () => {
         const world = await octoberOpen();
         const tenant = operatorOf(world);

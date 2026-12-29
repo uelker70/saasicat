@@ -956,6 +956,9 @@ _Tested by:_
         - refused before anything is written: DMS runs on beside the old version
         - not written by the store: the activation stands, DMS has ended, and the account credits it
           with the contract it writes
+- `packages/nest/tests/an-activation-whose-contract-failed-is-charged-from-its-first-day.test.js`
+    - an activation whose contract the store failed to write
+        - ${name}: ${isLate ? 'its contract written first' : 'on time'}
 - `packages/nest/tests/onboarding-subscription.test.js`
     - atomic path: successful non-trial plan change freezes the subscription contract
     - an activation whose contract is refused before it is written writes nothing, with the
@@ -3260,5 +3263,142 @@ _Tested by:_
           contract left in force
         - a plan change a moment before another writer’s successor is refused, not written beside it
         - refuses with SUBSCRIPTION_CONTRACT_CHANGED rather than write a second contract in force
+
+<!-- END proof -->
+
+### SC-CHG-057 — An activation whose contract the store failed to write is charged from its first day
+
+🟢 💰 A tenant activates a plan at 49 on 16 November, and the store fails as its contract is written.
+The activation stands (`SC-CHG-027`), and it records with itself that its contract is due. The next
+time the account is brought up to date, or a booking, a change of plan or an end at once comes
+before that, the contract is written first, once: from the day of the activation, at the version
+bound and the terms agreed then, with the add-ons and the code of the activation, ending where the
+subscription ends. 49 is asked for the first month as if it had been written in time, also where the
+subscription has ended since. The same goes for a tenant who was under a contract as they activated
+the plan: the one that is due takes its place from the day of the activation. A code redeemed after
+the activation is not in it, and the contract after it records that code (`SC-PROMO-033`).
+
+A code sent with the activation is one of it, also where the store cannot redeem it on the write of
+the plan (`applyOnboardingSelection`) and it is redeemed right after. Whoever comes in between waits
+for it, five minutes at most: a second click is refused as changed, and a run charges the tenant the
+next time. Where the contract was written before the activation had booked its add-ons, the
+activation writes its own in place of it, from the same day, and one confirmation goes out.
+
+A booking, a change of plan or an end at once that comes before the contract is refused as changed,
+once: whoever asked was shown nothing of the time under it. Before a tenant comes back after an end,
+the contract is written as well, and they are asked again once where the page named an amount. Before
+a tenant is deleted by the platform, it is written and its days are charged (`SC-PRIV-035`).
+
+While it cannot be written, nothing passes it over: bringing the account up to date fails, so a job
+that renews periods does not move the window; another plan and a return are refused with the reason,
+or with `503` where something failed; a step on its date waits; and the deletion does not begin.
+Nothing holds up who leaves: a cancellation and an end of the subscription at once stand, and the
+contract written later ends with them. The cancellation is judged by the notice period the activation
+agreed to, whatever the file names since (`SC-CANC-048`). The end of an add-on at once leaves the
+subscription running under a contract without it, and is refused with `503` until the one before can
+be written. An add-on booked in the meantime stands, and is charged from its booking where the
+account finds its contract missing (`SC-PRIC-157`) before the period it was booked in is over.
+
+Nor does the question before an end at once promise anything of the time since the activation, and
+neither does its answer. They name no credit and no amount of it, but since when that time is open
+and that it is charged once the contract is written. A tenant on 49 a month activates a plan at 99
+on 16 November and ends the subscription at once on the 19th: 74.50 is charged once the contract can
+be written, and 67.05 of it is credited.
+
+Where it stops: an installation that binds no notice store, or whose subscriptions name no id,
+records nothing, and the days until the next contract are charged by nobody. A subscription without
+a contract from before is given none (`SC-SUB-055`). The add-on booked in the meantime is charged by
+nobody for the days before its contract where the period it was booked in, the subscription or the
+add-on itself is over by then, as after any booking whose contract could not be written. A tenant
+who was under a contract and ends the subscription at once pays what that one names until the end,
+where a store that writes no contract still ends one. The tax is the one decided when the contract
+is written. A checkout offer concluded on a transaction of the application's own does not write the
+contract that is due before it: until the offer's contract, the days are charged by nobody, or at
+what the contract before the activation names.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/an-activations-contract-beside-another.integration.test.js`
+    - the contract an activation still owes, against PostgreSQL
+        - two runs at once: the second waits, and one contract is written, from the activation
+        - a run beside a booking: the booking waits, and its contract follows
+        - a booking beside a run: refused once, and the run writes no second contract
+        - a run beside a cancellation: the cancellation waits, and ends the contract
+        - a run before the add-on of the activation: its own contract takes the place of that one
+        - an activation leaves no record of a contract where ${how}
+- `packages/adapter-prisma/tests/integration/an-activations-contract-beside-another.integration.test.js`
+    - the contract an activation still owes, against PostgreSQL
+        - two runs at once: the second waits, and one contract is written, from the activation
+        - a run beside a booking: the booking waits, and its contract follows
+        - a booking beside a run: refused once, and the run writes no second contract
+        - a run beside a cancellation: the cancellation waits, and ends the contract
+        - a run before the add-on of the activation: its own contract takes the place of that one
+        - an activation leaves no record of a contract where ${how}
+- `packages/core/tests/subscription-notice-mapping.test.js`
+    - a notice read back
+        - that the contract of an activation is due is read back as that kind, with what it holds
+- `packages/nest/tests/an-activation-whose-contract-failed-is-charged-from-its-first-day.test.js`
+    - an activation whose contract the store failed to write
+        - ${name}: ${isLate ? 'its contract written first' : 'on time'}
+    - an activation beside a contract, its own not written, costs what it does on time
+        - they had cancelled before, and activating the plan takes that back
+        - name
+        - and is not settled by a copy of the one they left › with the reduction of a withdrawal,
+          which waits for the run
+        - and is not settled by a copy of the one they left › with a renamed feature, which the
+          operator carries over once it is written
+    - what comes between an activation and its own contract takes nothing off it
+        - ${who} before the ${before}
+        - an activation that broke off before it redeemed its code holds nobody up for long
+    - what the contract written later says
+        - the version bound and the terms agreed then, where the catalogue and the file have moved
+          on
+        - the code redeemed with the activation, from its first day
+        - a code redeemed after an activation without one is not in it, and the next contract
+          records it
+    - while the contract still cannot be written
+        - charging fails, so the renewal moves no window, and asks for both months once it can
+        - ${what} is refused and may be tried again, and nothing is written
+        - ${what} is not taken in its place where the store comes back in between
+        - an add-on is booked all the same, and the contract from the activation comes first later
+        - an add-on booked meanwhile is not charged for a period that is over by then
+        - an add-on booked meanwhile is charged from its booking where a run comes the day after
+        - an add-on is not ended at once: refused, to be tried again, and nothing is written
+        - a cancellation lands by the notice the activation agreed to, the file's ${name} since
+        - a cancellation is declared all the same, and the contract written later ends with it
+        - a move of a retirement waits for it, and the run makes both the next time
+    - the contract is written once
+        - charged twice
+        - charged between the activation and its own contract: that one stands, and nobody is told
+          of a failure
+        - charged in between beside a contract that runs, it still names ${what}
+        - looking at a change of plan writes nothing
+    - what an activation records
+        - that its contract is due, with the version, the rhythm, the terms and the code it agreed
+          to
+        - the code sent with it, as it is stored, where its store redeems it afterwards
+- `packages/nest/tests/an-end-leaves-the-contract-of-the-activation-to-be-written.test.js`
+    - the account after the end
+        - the end stands, and the account then writes the contract to it and charges the days
+        - charging fails while the contract cannot be written, and asks for the days once it can
+        - an activation that took effect as the subscription was over is given none
+    - the question before the end at once, and its answer
+        - ${what}: names no credit and no amount, but since when the time is open
+        - one activated at the very moment of the end leaves nothing open
+    - a return after the end
+        - ${isLate ? 'is asked for again once, and then' : 'on time'} charges both periods once
+        - a page that does not say what it showed is not asked again
+        - is refused while the contract cannot be written, with nothing written
+        - through a checkout offer charges both periods once
+        - through an offer on the application's own transaction leaves the days before uncharged
+    - the deletion of the tenant
+        - writes the contract and charges the days before it begins
+        - does not begin while the contract cannot be written, says so, and begins once it can
+        - looking at what is not charged yet names none of those days and writes nothing
+        - is held for a change of plan that was due before the end, the contract written by then
 
 <!-- END proof -->

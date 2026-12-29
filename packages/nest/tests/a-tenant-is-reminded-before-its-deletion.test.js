@@ -630,7 +630,7 @@ describe('a deletion the platform holds', () => {
         });
     }
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('for a change of plan that is due and not made is reminded all the same: a run makes the change, and the day comes', async () => {
         const run = runOver();
         const end = await anEnd(run.ends);

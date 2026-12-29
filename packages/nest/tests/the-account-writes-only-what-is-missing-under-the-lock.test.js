@@ -448,6 +448,7 @@ describe('where nothing is written', () => {
         const written = [];
         const account = anAccount({
             freeze: {
+                writeContractDue: async () => false,
                 composeForAChange: async () => ({
                     next: { originalPlanVersionId: 'pv-on-sale', lineItems: [] },
                 }),

@@ -47,7 +47,11 @@ import { movingBookings } from './moving-a-booking.js';
 import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
 import { scheduledChangeRun } from './scheduled-change-run.js';
 import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
-import { cancellationsOver, tenantBillingRoutes } from './tenant-billing-routes.js';
+import {
+    cancellationsOver,
+    onboardingAddOnsOver,
+    tenantBillingRoutes,
+} from './tenant-billing-routes.js';
 import { sendingPort } from './version-notices.js';
 
 const DAY = 86_400_000;
@@ -107,7 +111,8 @@ export const END_AT_ONCE = 'end at once';
  * `endsOnRecord()` what it recorded and `heldTenants()` whom it holds to reading.
  *
  * `timeZone` is the zone the file names; left out, the routes read no file.
- * `agreedNotice` is the notice it names, which whoever changes the plan agrees to.
+ * `agreedNotice` is the notice it names, which whoever changes the plan agrees to,
+ * and `terms` the terms.
  * `noticeInTheFile` is the notice a cancellation is owed where no contract is in
  * force; none unless named.
  *
@@ -542,6 +547,29 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         dueAddOnSteps,
     });
     const dueChanges = scheduledChangesAreMade ? run : null;
+    const settingsOfTheFile = options.timeZone && {
+        ...settings,
+        tenantBilling: { cancellationNoticeDays: options.agreedNotice ?? AGREED_NOTICE },
+        terms: options.terms,
+    };
+    const addOnService = new SubscriptionBundlesService(
+        {
+            ...bookings,
+            cancel: async (...args) => {
+                const meanwhile = hooks.beforeAnAddOnEnds;
+                hooks.beforeAnAddOnEnds = null;
+                await meanwhile?.();
+                return bookings.cancel(...args);
+            },
+        },
+        addOnsOnSale,
+        {},
+        null,
+        settingsOfTheFile ?? null,
+        null,
+        entitlements,
+        catalogEntries,
+    );
     const routePorts = {
         entitlements,
         planPreview,
@@ -563,13 +591,21 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         dueMoves,
         dueAddOnSteps,
         retirements: options.retirements,
-        settings: options.timeZone && {
-            ...settings,
-            tenantBilling: { cancellationNoticeDays: options.agreedNotice ?? AGREED_NOTICE },
-        },
+        notices,
+        promoCodes: options.promoCodes ?? null,
+        settings: settingsOfTheFile,
+        subscriptionBundles: addOnService,
     };
     const cancellations = cancellationsOver(routePorts);
-    const routes = tenantBillingRoutes({ ...routePorts, cancellations });
+    const routes = tenantBillingRoutes({
+        ...routePorts,
+        cancellations,
+        // The add-ons chosen at onboarding are weighed against the version bound.
+        onboardingAddOns: onboardingAddOnsOver({
+            ...routePorts,
+            subscriptionUsage: usageWithTheVersion,
+        }),
+    });
     const contractsAhead = new ContractAheadService(
         tenant.contracts,
         catalogs,
@@ -582,7 +618,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     );
     const endsAtOnce = new EndAtOnceService(
         { list: async () => account.withdrawals },
-        { ...notices, record: writtenByAnEndAtOnce('record', notices.record) },
+        notices && { ...notices, record: writtenByAnEndAtOnce('record', notices.record) },
         usage,
         {
             ...writes,
@@ -688,24 +724,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     );
     const addOnSwitches = addOnSwitchesOver();
     const addOnPorts = {
-        service: new SubscriptionBundlesService(
-            {
-                ...bookings,
-                cancel: async (...args) => {
-                    const meanwhile = hooks.beforeAnAddOnEnds;
-                    hooks.beforeAnAddOnEnds = null;
-                    await meanwhile?.();
-                    return bookings.cancel(...args);
-                },
-            },
-            addOnsOnSale,
-            {},
-            null,
-            routePorts.settings ?? null,
-            null,
-            entitlements,
-            catalogEntries,
-        ),
+        service: addOnService,
         previewService: new SubscriptionBundlePreviewService(
             bookings,
             addOnsOnSale,
@@ -823,9 +842,12 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 billingCycle,
                 planVersionId: tenant.onSale(plan),
             }),
-        /** Activates `plan` through the onboarding route, at the version on sale. */
-        activates: (plan, billingCycle = 'MONTHLY') =>
-            routes.completeOnboardingSubscription(REQUEST, { plan, billingCycle }),
+        /**
+         * Activates `plan` through the onboarding route, at the version on sale,
+         * with `chosen` beside it: `promoCode`, `bundleVersionIds`.
+         */
+        activates: (plan, billingCycle = 'MONTHLY', chosen = {}) =>
+            routes.completeOnboardingSubscription(REQUEST, { plan, billingCycle, ...chosen }),
         takeTheOffer: () => switches.take('t1', tenant.onSale('STANDARD'), new Date()),
         /** The offer of the newer version as the page shows it. */
         offer: () => offers.termsFor('t1', { ...account.subscription }, new Date()),

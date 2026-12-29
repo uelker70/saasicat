@@ -1,6 +1,7 @@
 ---
 '@saasicat/core': minor
 '@saasicat/nest': minor
+'@saasicat/persistence-testing': patch
 ---
 
 A subscription that has ended gets no first contract
@@ -32,3 +33,25 @@ contract" in `docs/guides/upgrade-to-1.0.md`.
   missing with `composeForAChange` and `writeOfAChange`, no longer with
   `freezeOnPlanChange`; and a `SubscriberChargeService` built by hand takes the
   `BookingLock` as its last argument, without which it writes none.
+- An activation whose contract the store failed to write is charged from its
+  first day (`SC-CHG-057`): it records with itself that its contract is due, and
+  whatever charges, changes or ends the subscription next writes it first, with
+  what was agreed then. Before, the days until the next contract were charged by
+  nobody, or at the plan the tenant had left. A tenant whose change comes before
+  that contract is asked again once. While it cannot be written, an end at once
+  names no credit and no amount for the days since, but since when they are open
+  (`stepStillDue`). `SC-PRIV-035` supersedes `SC-PRIV-034`, `SC-CANC-048`
+  `SC-CANC-026` and `SC-ADM-080` `SC-ADM-079`.
+- A code sent with an activation whose store redeems it afterwards is in the
+  contract also where another click or a run comes in between.
+- **Breaking:** `ContractFreezePort.writeContractDue` is required, and
+  `recordDueCharges` throws while the contract of an activation cannot be
+  written: end that tenant's turn before moving its window.
+- **Breaking:** the `charges` of `TenantDeletionService` answer
+  `writeTheContractDue` as well, new on `SubscriberChargeService`. A stand-in
+  without it begins no deletion.
+- **Breaking:** `SubscriptionNoticeKind` gains `activation-contract-due`,
+  recorded and never sent. An earlier version refuses to read it, so stop the
+  old version before the new one starts.
+- `persistenceAdapterContract` asks an adapter to read that notice back as it was
+  recorded, once.

@@ -59,7 +59,7 @@ async function refreshes(contracts, transactions, at) {
         },
         {},
         { current: async () => ({ plans: [] }) },
-        {},
+        { writeContractDue: async () => false },
         discountsFromTheContract(service),
     ).apply({ tenantId: TENANT }, 'features', OPERATOR, at);
     assert.equal(outcome?.refusal ?? null, null);

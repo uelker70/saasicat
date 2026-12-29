@@ -130,7 +130,8 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /**
      * Beside a change of the plan of `{from}` that is not complete: once it is, the time
      * from then until the end is charged at the new price. Said of the subscription and
-     * of an add-on alike.
+     * of an add-on alike, and of a scheduled change not made as of an activation whose
+     * contract is not written yet.
      */
     endAtOnceStepStillDue: string;
     /** `{amount}` is credited, net. */

@@ -988,7 +988,7 @@ export class PromoCodesService {
 }
 
 /** A code as it is stored, however it was typed. */
-function codeAsStored(typed: string): string {
+export function codeAsStored(typed: string): string {
     return typed.trim().toUpperCase();
 }
 

@@ -1717,16 +1717,17 @@ _Source:_ #339 (decided 2026-12-26)
 
 ### SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
 
-🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
-From that date on nothing is charged until the change is made (`SC-PRIC-155`), and once the tenant
-is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
-server log once a day, and keeps with the end from when a run first found the hold and by what
-(`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run charges what the
-tenant still owes, the periods included that the application's renewal never opened; where that
-fails it does not begin, and the next run tries again. An account that cannot be read, so that
-nobody can tell what is owed, holds the deletion as well. The operator's page names either hold, and
-the operator may delete the tenant all the same (`SC-ADM-075`). The day and the reminders stay as
-announced: a run finds the hold gone and deletes, with nobody deciding anything in between.
+🔵 _(Superseded on 2026-12-29 by `SC-PRIV-035`.)_ 💰 A subscriber chose a plan from 1 December, the
+change cannot be made, and the subscription ends. From that date on nothing is charged until the
+change is made (`SC-PRIC-155`), and once the tenant is deleted nothing can be charged any more. So
+the deletion waits from its day on, says so in the server log once a day, and keeps with the end
+from when a run first found the hold and by what (`SC-PRIV-029`). Before it begins the deletion of a
+tenant nothing holds, the run charges what the tenant still owes, the periods included that the
+application's renewal never opened; where that fails it does not begin, and the next run tries
+again. An account that cannot be read, so that nobody can tell what is owed, holds the deletion as
+well. The operator's page names either hold, and the operator may delete the tenant all the same
+(`SC-ADM-075`). The day and the reminders stay as announced: a run finds the hold gone and deletes,
+with nobody deciding anything in between.
 
 Where it stops: a change that the end of the subscription settles, or that belongs to a trial, is
 not waited for, since it is never made; an installation without a run that makes scheduled changes
@@ -1742,6 +1743,38 @@ not be written keeps the deletion from beginning without being named on the page
 log; and where the operator deletes the tenant, what is not charged by then is lost. The wait has no
 end of its own: a change that can never be made, or an account that can never be read, holds the
 tenant until the operator deletes it.
+
+_Source:_ #339 (decided 2026-12-26 and 2026-12-28)
+
+### SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
+
+🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
+From that date on nothing is charged until the change is made (`SC-PRIC-155`), and once the tenant
+is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
+server log once a day, and keeps with the end from when a run first found the hold and by what
+(`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run writes the
+contract an activation still owes (`SC-CHG-057`) and charges what the tenant still owes, the periods
+included that the application's renewal never opened; where either fails it does not begin, and the
+next run tries again. An account that cannot be read, so that nobody can tell what is owed, holds
+the deletion as well. The operator's page names either hold, and the operator may delete the tenant
+all the same (`SC-ADM-075`). The day and the reminders stay as announced: a run finds the hold gone
+and deletes, with nobody deciding anything in between.
+
+Where it stops: a change that the end of the subscription settles, or that belongs to a trial, is
+not waited for, since it is never made; an installation without a run that makes scheduled changes
+holds nothing; a tenant that never had a contract, and whose activation owes it none, is not held,
+since it was charged nothing; a retirement's move that is due and not made does not hold: it is not
+made any more, and the periods from its date on are charged as `SC-PRIC-156` says before the
+deletion begins; only where the contract has run out since while the subscription ran on are they
+lost, the add-ons' as well (`SC-PRIC-154`); an installation without a journal charges nothing; a
+period no renewal opens any more (`SC-PRIC-153`) is not charged by this run either; what a contract
+still misses at the end of the subscription is not written any more, unlike the contract an
+activation still owes, so an add-on in no contract is not charged, and a withdrawn feature whose
+reduction is missing is charged in full; a charge that can be worked out and not be written keeps
+the deletion from beginning without being named on the page, only in the server log; and where the
+operator deletes the tenant, what is not charged by then is lost. The wait has no end of its own: a
+change that can never be made, or an account that can never be read, holds the tenant until the
+operator deletes it.
 
 _Source:_ #339 (decided 2026-12-26 and 2026-12-28)
 
@@ -1816,6 +1849,12 @@ _Tested by:_
     - a deletion the platform holds
         - for a change of plan that is due and not made is reminded all the same: a run makes the
           change, and the day comes
+- `packages/nest/tests/an-end-leaves-the-contract-of-the-activation-to-be-written.test.js`
+    - the deletion of the tenant
+        - writes the contract and charges the days before it begins
+        - does not begin while the contract cannot be written, says so, and begins once it can
+        - looking at what is not charged yet names none of those days and writes nothing
+        - is held for a change of plan that was due before the end, the contract written by then
 - `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
     - the application's stores a tenant is erased from, which the ends cannot start without
         - a change of plan that is due holds the deletion where the application passes the port that

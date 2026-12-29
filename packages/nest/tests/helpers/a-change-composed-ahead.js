@@ -151,13 +151,29 @@ const IN_AUSTRIA = {
 
 /**
  * The contract service over the account's contracts, its rates decided by a tax
- * adapter with `taxAdapter`, and the store its subscribers are kept in.
+ * adapter with `taxAdapter`, and the store its subscribers are kept in. With
+ * `terms`, a contract records what the file names: those and `agreedNotice`.
  */
-async function contractServiceOver(account, transactions, taxAdapter) {
+async function contractServiceOver(
+    account,
+    transactions,
+    { taxAdapter, terms, agreedNotice, timeZone },
+) {
     if (!taxAdapter) {
         const { service, repository } = await subscribersFor(['t1'], CATALOG);
+        const file = terms && {
+            timeZone,
+            terms,
+            tenantBilling: { cancellationNoticeDays: agreedNotice },
+        };
         return {
-            contracts: new SubscriptionContractService(account.contracts, service, transactions),
+            contracts: new SubscriptionContractService(
+                account.contracts,
+                service,
+                transactions,
+                null,
+                file ?? null,
+            ),
             subscribers: repository,
             subscriberService: service,
         };
@@ -240,7 +256,8 @@ const sourceOver = (account, bookings, { alsoSold, priceOf }) => ({
  * installation, and `noticeDays` the notice its contract agreed. `discovery`
  * is what the code says of its features, none unless named; `plannedOnly` names
  * those the catalogue marks as without code, and `withdrawals` the features the
- * operator has withdrawn.
+ * operator has withdrawn. `underAContract: false` is a subscription that has
+ * none and never had one.
  */
 export async function aTenantAboutToChange(
     t,
@@ -267,10 +284,13 @@ export async function aTenantAboutToChange(
         scheduledChangesAreMade = true,
         versionsAreRetired = true,
         timeZone = 'UTC',
+        terms,
+        agreedNotice,
         noticeDays,
         discovery = null,
         plannedOnly = [],
         withdrawals = [],
+        underAContract = true,
         prepare = () => {},
     } = {},
 ) {
@@ -315,7 +335,8 @@ export async function aTenantAboutToChange(
             createdAt: startedAt,
         });
     }
-    await account.contract({
+    const concludes = underAContract ? account.contract : async () => null;
+    await concludes({
         effectiveFrom: startedAt,
         until: account.subscription.canceledEffectiveAt,
         noticeDays,
@@ -385,7 +406,7 @@ export async function aTenantAboutToChange(
     const { contracts, subscribers, subscriberService } = await contractServiceOver(
         account,
         transactions,
-        taxAdapter,
+        { taxAdapter, terms, agreedNotice, timeZone },
     );
     const ledger = keepsAnAccount ? account.ledger : null;
     const promo = { redeemed };
@@ -429,6 +450,7 @@ export async function aTenantAboutToChange(
         account,
         contracts,
         freeze,
+        reductions,
         transactions,
         /** What the services of a change are composed over, beside the freeze. */
         platform: {

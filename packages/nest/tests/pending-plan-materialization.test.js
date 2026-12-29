@@ -191,7 +191,7 @@ test("the run reads and writes every tenant's change inside the bypass", async (
 });
 
 // @requirement SC-CFG-038 — The terms are a version and a file, and an archived version stays as it was
-// @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+// @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
 test('the contract a scheduled change ends in records what was agreed when it was scheduled, read before the write clears it', async () => {
     const agreed = {
         termsVersion: '2026-10',

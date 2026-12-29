@@ -489,6 +489,7 @@ describe('the contract of a subscription that ended ends before its end is recor
             tenantIds.map((tenantId) => cancelled(tenantId, NEW_YEAR)),
             {
                 contractFreeze: {
+                    writeContractDue: async () => false,
                     endOnCancellation: async (tenantId, at) => {
                         if (failsFor.includes(tenantId)) down(tenantId);
                         contractsEnded.push([tenantId, at]);

@@ -145,7 +145,7 @@ export interface SubscriptionContractRecord extends SubscriptionContractParties 
      * named for that rhythm when the subscriber concluded or changed the
      * contract — a successor the operator or the platform writes keeps those
      * of the contract it replaces — and never what the file names later
-     * (`SC-CANC-026`).
+     * (`SC-CANC-048`).
      */
     cancellationNoticeDays: number;
     /**
@@ -237,7 +237,7 @@ export interface NewSubscriptionContractData extends CreateSubscriptionContractD
  * days of notice `config/saas.yaml` named when they did, and when that was. A
  * change they schedule records it, and the contract written when the change
  * takes effect records the later of it and the agreement of the contract in
- * force (`SC-CFG-038`, `SC-CANC-026`): a subscriber who agreed to newer terms
+ * force (`SC-CFG-038`, `SC-CANC-048`): a subscriber who agreed to newer terms
  * in between has agreed to them for the whole contract.
  */
 export interface ContractAgreement {

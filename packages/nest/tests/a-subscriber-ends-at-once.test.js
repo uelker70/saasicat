@@ -245,6 +245,7 @@ async function ending({
         bookingStore,
         { findVersionById: async (id) => ({ features: versionGrants[id] ?? [] }) },
         freeze ?? {
+            writeContractDue: async () => false,
             endOnCancellation: async (tenantId, at) =>
                 calls.push(['endContract', at.toISOString()]),
             assertPartyFor: async (tenantId, intended) => calls.push(['assertParty', intended]),

@@ -565,6 +565,7 @@ function freezeRecording(
     { check = async () => {}, freeze = async () => {} } = {},
 ) {
     return {
+        writeContractDue: async () => false,
         async assertPartyFor() {
             throw new Error('an activation is asked of its whole contract');
         },
@@ -1300,6 +1301,7 @@ test('onboarding: the contract is written after the add-ons it books, so it name
         before: buildSub({ status: 'ACTIVE' }),
         contractFreeze: {
             async assertContractFor() {},
+            writeContractDue: async () => false,
             async freezeOnPlanChange() {
                 events.push('freeze');
             },

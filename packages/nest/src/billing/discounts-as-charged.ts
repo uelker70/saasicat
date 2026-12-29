@@ -19,6 +19,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
 import type { ChargePeriod } from './charges/charge-derivation.js';
+import type { ContractsAmong } from './contracts-composed-among.js';
 import { discountKeysOf, partsByItem, withDiscountsKept } from './charges/discount-terms.js';
 import {
     discountsCounted,
@@ -157,7 +158,8 @@ export class DiscountsAsCharged {
      * those it adds. The account takes them off in that order, and as much of
      * each in the first period the contract prices, which for the contract of
      * a change made late begins before the contract does (`pricesFrom`). Its
-     * bookings are those handed over, not those on record.
+     * bookings are those handed over, not those on record, and the tenant's
+     * contracts those of `among`.
      */
     async inContractComposed(
         tenantId: string,
@@ -166,12 +168,14 @@ export class DiscountsAsCharged {
             cycle,
             from,
             pricesFrom = from,
-        }: Pick<ContractWritten, 'cycle' | 'from'> & { readonly pricesFrom?: Date },
+            among = this.contracts,
+        }: Pick<ContractWritten, 'cycle' | 'from'> & {
+            readonly pricesFrom?: Date;
+            readonly among?: ContractsAmong;
+        },
     ): Promise<DiscountsNamed> {
-        const replaced = continues
-            ? await this.contracts.findActiveByTenantId(tenantId, from)
-            : null;
-        return this.inPlaceOf(replaced, tenantId, discounts, { cycle, from: pricesFrom });
+        const replaced = continues ? await among.findActiveByTenantId(tenantId, from) : null;
+        return this.inPlaceOf(replaced, tenantId, discounts, { cycle, from: pricesFrom, among });
     }
 
     /**
@@ -182,12 +186,16 @@ export class DiscountsAsCharged {
         replaced: SubscriptionContractRecord | null,
         tenantId: string,
         { beside, added, bookings }: DiscountsInPlace,
-        { cycle, from }: Pick<ContractWritten, 'cycle' | 'from'>,
+        {
+            cycle,
+            from,
+            among,
+        }: Pick<ContractWritten, 'cycle' | 'from'> & { readonly among?: ContractsAmong },
         tx?: TransactionContext,
     ): Promise<DiscountsNamed> {
         const timeZone = this.contracts.installationZone;
         const written = { cycle, from, timeZone, lines: beside };
-        const contracts = replaced ? await this.contractsBeside(replaced, tx) : [];
+        const contracts = replaced ? await this.contractsBeside(replaced, tx, among) : [];
         const priced = contracts.flatMap(({ lineItems }) => lineItems);
         const isAdded = keyIn(added, [...priced, ...beside]);
         const agreed = (
@@ -219,8 +227,9 @@ export class DiscountsAsCharged {
     private async contractsBeside(
         contract: SubscriptionContractRecord,
         tx?: TransactionContext,
+        among: ContractsAmong = this.contracts,
     ): Promise<readonly SubscriptionContractRecord[]> {
-        return [contract, ...(await this.contracts.list({ tenantId: contract.tenantId }, tx))];
+        return [contract, ...(await among.list({ tenantId: contract.tenantId }, tx))];
     }
 
     /** How the account counts what `contract`, one of `contracts`, names in one `written` after it. */

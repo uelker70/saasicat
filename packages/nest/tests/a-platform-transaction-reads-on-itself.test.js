@@ -164,6 +164,7 @@ const ON_PURPOSE = [
         why: 'Only where the caller handed no transaction over, so that none is open.',
         calls: [
             ['CheckoutOfferService.conclude', 'TransactionRunner.run'],
+            ['SubscriptionContractFreezeService.toldOf', 'SubscriptionRepository.findByTenantId'],
             [
                 'CheckoutOfferService.conclude',
                 'SubscriptionReturnService.makeWhatWasDueBeforeTheEnd',

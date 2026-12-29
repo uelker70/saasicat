@@ -250,7 +250,7 @@ describe('what the operator reads before confirming', () => {
     };
     const eur = (amountNet) => ({ currency: 'EUR', amountNet });
 
-    // @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+    // @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
     for (const { what, uncharged, heldBy = [], en, de } of [
         { what: 'nothing', uncharged: {}, en: [], de: [] },
         {
@@ -340,7 +340,7 @@ describe('what the operator reads before confirming', () => {
         });
     }
 
-    // @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+    // @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
     test('what is not charged yet comes before the export never taken', () => {
         const { warnings } = worded(
             previewOf({ uncharged: notCharged({ due: [eur(1)] }), downloads: [] }),

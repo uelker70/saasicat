@@ -325,7 +325,7 @@ describe('a cancellation while a change is due', () => {
         ['cancelled', [WAREHOUSE], (tenant) => tenant.endsAddOn(WAREHOUSE)],
         ['booked', [], (tenant) => tenant.booksPastWhatIsDue(WAREHOUSE)],
     ]) {
-        // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+        // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
         test(`with an add-on ${what} since its date, it owes the notice of the contract the change leaves`, async (t) => {
             const tenant = await withAChangeDue(t, {
                 planVersionId: 'pv-business',
@@ -353,7 +353,7 @@ describe('a cancellation while a change is due', () => {
         ['less than the contract it leaves names', 14, 0, '2027-01-01'],
         ['more than that', 0, 14, '2027-02-01'],
     ]) {
-        // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+        // @requirement SC-CANC-048 — A cancellation is judged by the notice period the subscriber agreed to
         test(`having agreed to ${what} as they scheduled it, it owes that`, async (t) => {
             const tenant = await withAChangeDue(t, {
                 planVersionId: 'pv-business',

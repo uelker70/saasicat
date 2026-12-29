@@ -27,6 +27,7 @@ export function freezeOfAChange({
     return {
         calls,
         port: {
+            writeContractDue: async () => false,
             async assertPartyFor(...args) {
                 calls.party.push(args);
                 await check(...args);

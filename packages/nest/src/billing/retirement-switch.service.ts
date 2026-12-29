@@ -376,8 +376,8 @@ export class RetirementSwitchService {
     private async makeWhatWasDue(tenantId: string, now: Date): Promise<void> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub?.id) throw subscriptionNotFound(tenantId);
-        const { dueChanges, dueMoves, dueAddOnSteps } = this;
-        const makers = { dueChanges, dueMoves, dueAddOnSteps };
+        const { contractFreeze: dueContracts, dueChanges, dueMoves, dueAddOnSteps } = this;
+        const makers = { dueContracts, dueChanges, dueMoves, dueAddOnSteps };
         if (await makesWhatWasDue(makers, tenantId, sub, now, { aheadOfItsChange: false })) {
             throw new ConflictException(SUBSCRIPTION_CHANGED);
         }

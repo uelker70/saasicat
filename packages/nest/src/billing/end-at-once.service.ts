@@ -740,6 +740,7 @@ export class EndAtOnceService {
         const endsAtItsDate =
             !booking && subscription.pendingEffectiveAt?.getTime() === now.getTime();
         const makers = {
+            dueContracts: this.contractFreeze,
             dueChanges: endsAtItsDate ? null : this.dueChanges,
             dueMoves: this.dueMoves,
             dueAddOnSteps: this.dueAddOnSteps,

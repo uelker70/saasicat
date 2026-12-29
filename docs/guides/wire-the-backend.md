@@ -175,7 +175,7 @@ consequence, so the file states them rather than defaulting them. Where contract
 records the notice period of its rhythm when the subscriber concludes or changes it — a change they
 schedule records it when they schedule it, and a successor the operator or the platform writes keeps
 it —, and a cancellation of it is judged by that rather than by what the file names later
-(`SC-CANC-026`). See
+(`SC-CANC-048`). See
 [the settings section of the upgrade guide](upgrade-to-1.0.md#the-settings-that-cost-money-live-in-configsaasyaml)
 and [Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions).
 
@@ -1537,15 +1537,24 @@ subscription's row (`SC-PRIC-157`), so call it outside a transaction of yours th
 locked either: the two would wait for each other for good. A period your job skipped is
 charged on the next call, one cycle at a time from where the account left off, at the price of the
 contract in force when it started. Nothing is charged during a trial, without a contract, before a
-period starts, or from the date a cancellation takes effect. A promo code's or a promotion's
-discount is charged for the periods it was agreed for, at the amount resolved then, counted from the
-account's first plan period that ends after it was agreed: where an offer was concluded, or where a
-code redeemed at onboarding was recorded in the first contract after it. Each discount counts from
-the earliest contract that records it, so one your application copies into contracts it writes
-itself does not start again. A window an earlier contract prices — one written during a trial
-before the code was redeemed — is that contract's, and the discount starts with the next period. A
-code redeemed at onboarding during a trial is recorded by the contract the conversion of that trial
-writes.
+period starts, or from the date a cancellation takes effect.
+
+**It throws while the contract of an activation cannot be written** (`SC-CHG-057`). Where the store
+failed as a tenant activated its plan, that contract is written first, from the day of the
+activation, also where the subscription has ended since; passed over, the days since would be charged
+by nobody, or at the plan the tenant left. It throws as well for a tenant whose activation is about
+to redeem its code at that moment, where your store cannot redeem one on the write of the plan: the
+next run finds both. Let the error end the tenant's turn in your job, before its window is moved, and
+go on with the next tenant: the next run tries again.
+
+A promo code's or a promotion's discount is charged for the periods it was agreed for, at the amount
+resolved then, counted from the account's first plan period that ends after it was agreed: where an
+offer was concluded, or where a code redeemed at onboarding was recorded in the first contract after
+it. Each discount counts from the earliest contract that records it, so one your application copies
+into contracts it writes itself does not start again. A window an earlier contract prices — one
+written during a trial before the code was redeemed — is that contract's, and the discount starts
+with the next period. A code redeemed at onboarding during a trial is recorded by the contract the
+conversion of that trial writes.
 
 Each discount comes off what it is on (`SC-PRIC-138`). What a promo code and a promotion on the plan
 take is an entry against the plan's period. A promotion on an add-on is an entry against that
@@ -1681,7 +1690,7 @@ an add-on version whose terms changed since, reaches the run. The entry names th
 
 Until then the tenant stays on the plan it has, and is charged nothing from the date of the change
 on ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). Where its subscription
-ends meanwhile, its data is not deleted on its day either (`SC-PRIV-034`); where the change can
+ends meanwhile, its data is not deleted on its day either (`SC-PRIV-035`); where the change can
 never be made, the operator deletes the tenant with their own hand and gives up what is not charged
 ([Deleting a tenant with the operator's own hand](#deleting-a-tenant-with-the-operators-own-hand)).
 
@@ -1692,7 +1701,10 @@ A promo code redeemed in the moment between the change's last look and its commi
 contract; redeem codes before a change, or refuse one while a change is being made.
 
 An activation in onboarding is asked the same before it is written, and stands where only writing
-its contract fails afterwards (`SC-CHG-027`). It is refused with
+its contract fails afterwards (`SC-CHG-027`). Then its contract is still due, also beside one the
+tenant was under before: the next call of `recordDueCharges`, or a booking, a change of plan or an
+end at once that comes before it, writes it first, from the day of the activation, and what the
+tenant asked for is refused once as changed (`SC-CHG-057`). An activation is refused with
 `409 SUBSCRIPTION_CONCLUDED_FROM_OFFER`, `params.offerId` and `params.effectiveFrom` naming the offer
 and the contract the agreement runs on, while an agreement concluded from a checkout offer runs —
 the offer's contract, or one that replaced it successor by successor: it would replace what the
@@ -2177,7 +2189,9 @@ currency than the contract of the step, it is credited under the contract that c
 invoice of its own. The end itself is recorded once as a subscription notice of the kind
 `add-on-ended-by-change`, which nothing sends; its `by.kind` names the step — `plan-change`,
 `onboarding`, `version-switch`, `retirement-switch`, `booking` or `reactivation` —, and the contract
-and the journal read it.
+and the journal read it. The other kind nothing sends is `activation-contract-due`: an activation
+records with itself what its contract has to say, for
+[whoever writes it where the store failed](#the-subscribers-account).
 
 **Which add-ons end.** Every add-on running beside the plan, cancelled for later or not and whatever
 its minimum term, that the result holds whole together with the add-ons that stay — the new plan or
@@ -3863,7 +3877,7 @@ unrecorded, and the run names the booking.
   tenant. The platform decides which have landed; the start refuses a port without it. It adds
   `listByIds(subscriptionIds)` too, the subscriptions of those ids in whichever tenant: the deletion
   run reads `isPilot` from it, since a pilot is not deleted on its day (`SC-PRIV-030`), and the change
-  of plan that is due and not made, which holds the deletion too (`SC-PRIV-034`), from `status`,
+  of plan that is due and not made, which holds the deletion too (`SC-PRIV-035`), from `status`,
   `billingCycle`, the two cancellation dates, `pendingPlan`, `pendingBillingCycle` and
   `pendingEffectiveAt`. Answer each as `findForTenant` does: a scheduled change left out reads as
   none, and the tenant is deleted with what it owes uncharged. The run also holds a
@@ -4162,10 +4176,11 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   not made, since that transaction may hold the subscription it writes: what the subscription owes
   up to the date of that change is charged on your transaction, what it owes from then on is never
   charged, and the log says so as an error naming the tenant. Where no change was due, everything it
-  owes is charged on your transaction. Both hold for a subscription that runs on as well, once the
-  contract it was sold under has run out. With a charge journal the account of the tenant is held
-  from then until you commit, so call `recordDueCharges` for it after the commit: awaited inside
-  your transaction, it waits for that commit and neither ends.
+  owes is charged on your transaction, save the time under a contract its activation still owes
+  (`SC-CHG-057`), which is not written there: nobody charges it. All of it holds for a subscription
+  that runs on as well, once the contract it was sold under has run out. With a charge journal the
+  account of the tenant is held from then until you commit, so call `recordDueCharges` for it after
+  the commit: awaited inside your transaction, it waits for that commit and neither ends.
 - **A way of your own to conclude** a subscription — a route that writes the subscription and its
   contract itself, without an offer — calls
   `SubscriptionReturnService.takeBackWithin(tenantId, at, by, tx)` from `@saasicat/nest/billing`
@@ -4711,7 +4726,7 @@ the region (`de` for `de-AT`), and otherwise `en`.
   same reason, so of the two the one that comes second gives way — a suspension confirmed to the
   operator holds the deletion, and one that comes after the beginning is refused
   (`409 TENANT_DELETION_BEGUN`).
-- **A change of plan that is due and not made** (`SC-PRIV-034`) holds the deletion too, where you
+- **A change of plan that is due and not made** (`SC-PRIV-035`) holds the deletion too, where you
   pass `pendingPlanQueryPort`: nothing is charged from the date of the change on, and once the
   tenant is deleted nothing can be. The run reads it from the same subscription as `isPilot`, says
   so in the server log as an error once a day, and keeps it with the end as `plan-change-due`. Its
@@ -4729,16 +4744,18 @@ the region (`de` for `de-AT`), and otherwise `en`.
   `SubscriberChargeService.recordChargesBeforeErasing`, since the charges are derived from the
   subscription your erasers remove. That writes what `recordDueCharges` writes, and the periods your
   renewal never opened as well. What a contract still misses is not written after the end: an add-on
-  in no contract is not charged. Where that fails, the deletion does not begin, the server log says
-  why, and the next run tries again. Where the account cannot even be read — a row of it holds a
-  value this version does not know, or a store does not answer —, the platform holds the deletion
-  for it (`account-unreadable`, counted as held): the tenant's page says so, and the operator may
-  delete the tenant all the same and gives up what is owed. Where it can be read and only writing
-  the charge fails, the run counts the tenant as `failed`, and the page still says that the next run
-  deletes it. It writes nothing for a tenant without a contract, and no period your renewal would
-  not open any more either, such as those before an end made at once after the row's window was over.
-  A deletion the operator begins with their own hand charges nothing first; its preview
-  [names what is lost](#deleting-a-tenant-with-the-operators-own-hand).
+  in no contract is not charged. The contract an activation still owes is written all the same
+  (`SC-CHG-057`), before the run looks at what else holds the deletion. Where any of that fails, the
+  deletion does not begin, the server log says why, and the next run tries again. Where the account
+  cannot even be read — a row of it holds a value this version does not know, or a store does not
+  answer —, the platform holds the deletion for it (`account-unreadable`, counted as held): the
+  tenant's page says so, and the operator may delete the tenant all the same and gives up what is
+  owed. Where it can be read and only writing the charge fails, the run counts the tenant as
+  `failed`, and the page still says that the next run deletes it. It writes nothing for a tenant
+  without a contract whose activation owes none, and no period your renewal would not open any more
+  either, such as those before an end made at once after the row's window was over. A deletion the
+  operator begins with their own hand charges nothing first; its preview [names what is
+  lost](#deleting-a-tenant-with-the-operators-own-hand).
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).
   Where the database is not marked, or is marked as another installation, nothing begins — no
@@ -4869,13 +4886,13 @@ what is in the way where it cannot:
   again; the operator can delete the tenant with their own hand either way.
 - **Suspended** (`suspended`): the operator lifts the suspension, or deletes the tenant with their
   own hand.
-- **A change of plan is due and not made** (`plan-change-due`, `SC-PRIV-034`): the audit
+- **A change of plan is due and not made** (`plan-change-due`, `SC-PRIV-035`): the audit
   log says why under `SCHEDULED_PLAN_CHANGE_FAILED`, and so does the notice on the tenant's page
   where the manifest announces it (`SC-ADM-078`); where no attempt is on record, your
   `findDuePendingPlanChanges` does not name the change. Put its cause right, and a run makes the
   change, charges what waited and deletes the tenant; or the operator deletes the tenant with their
   own hand and gives up what is not charged.
-- **Its account cannot be read** (`account-unreadable`, `SC-PRIV-034`): what the subscriber still
+- **Its account cannot be read** (`account-unreadable`, `SC-PRIV-035`): what the subscriber still
   owes cannot be worked out, and the server log says why. Once it can be, the next run charges what
   is outstanding and deletes the tenant; or the operator deletes it with their own hand, and what is
   owed is lost without anybody knowing how much.
@@ -4935,7 +4952,7 @@ contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
   offered and each download of it, what the tenant keeps, what is not charged yet (`uncharged`), the
   kinds of reason that can be given now and a `digest` of all of it; or, where the operator cannot
   delete the tenant, the `refusal` the confirmation would be refused with.
-- **What is not charged yet is said with its amount** (`SC-ADM-079`), since a deletion by hand charges
+- **What is not charged yet is said with its amount** (`SC-ADM-080`), since a deletion by hand charges
   nothing first. `uncharged` holds two lists of one net amount per currency,
   `{ currency, amountNet }`, both empty where nothing is open or no charge journal is kept; it is
   `null` where the account cannot be read, for then no amount is known.
@@ -4957,8 +4974,9 @@ contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
       its plan is due, `recordDueCharges` first writes what a contract lacks and then charges by it;
       the preview writes nothing. So a run can charge more than the preview names, where the contract
       of an add-on could not be written, or less, where the reduction for a withdrawn feature could
-      not. After the end nothing is written any more: an add-on in no contract is charged by no run,
-      and the preview does not name it.
+      not. After the end only the contract an activation still owes is written (`SC-CHG-057`), and
+      the preview does not name what it would charge. Nothing else is: an add-on in no contract is
+      charged by no run, and the preview does not name it either.
 
     A run that charges one of them between the preview and the confirmation changes the preview, and
     the confirmation is refused.
@@ -5721,11 +5739,12 @@ charged for the time before (`openPeriods`, `SC-CHG-053`) and what is credited r
 — and, where the subscription ends, the last day its data can be read and the day it is deleted
 (`SC-CANC-024`, `SC-BUN-062`, `SC-CANC-029`). What is still charged does not count the days that
 wait for a step a run still makes, because that run charges them, also after the end (`SC-CHG-051`):
-those from a scheduled change that is due, unless the end settles it (`SC-CANC-043`), and of a
-booking also those from the date of a retirement whose move is to come. The question says since when
-such a step is due and that the time from then until the end is charged once it is made
-(`stepStillDue`). `MySubscriptionBundlesPage`
-shows the same notices above the add-ons. The routes are `GET /billing/feature-withdrawals` and
+those from a scheduled change that is due, unless the end settles it (`SC-CANC-043`), of a booking
+also those from the date of a retirement whose move is to come, and those since an activation whose
+contract is still to be written (`SC-CHG-057`), of which it credits nothing either. The question
+says since when such a step is due and that the time from then until the end is charged once it is
+made (`stepStillDue`). `MySubscriptionBundlesPage` shows the same notices above the add-ons. The
+routes are `GET /billing/feature-withdrawals` and
 `GET`/`POST /billing/feature-withdrawals/:id/end` and `…/:id/bookings/:subscriptionBundleId/end`,
 audited as `END_SUBSCRIPTION_AT_ONCE` and `END_ADD_ON_AT_ONCE`. Wherever the section names a feature
 as part of a plan or an add-on, a withdrawn one is marked with its reason and date rather than shown

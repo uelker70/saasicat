@@ -254,7 +254,7 @@ describe('a deletion not begun, on the tenant page', () => {
         );
     });
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('is due, not held, where the change of plan has no run that would make it', async () => {
         const run = await setUp({ scheduledChanges: null });
         await ended(run, 't1');
@@ -263,7 +263,7 @@ describe('a deletion not begun, on the tenant page', () => {
         assert.equal((await aReaderOf(run).ofTenant('t1', DAY)).status.kind, 'due');
     });
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('is due, not held, where the tenant whose change of plan is due never had a contract', async () => {
         const run = await setUp();
         await ended(run, 't1');
@@ -273,7 +273,7 @@ describe('a deletion not begun, on the tenant page', () => {
     });
 
     // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     for (const { what, hold, reason } of PLATFORM_HOLDS) {
         test(`names its day all the same while the platform holds it, ${what}: due and held on it, forecast before it`, async () => {
             const run = await setUp();

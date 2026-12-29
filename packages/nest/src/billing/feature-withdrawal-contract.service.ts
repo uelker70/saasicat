@@ -22,6 +22,7 @@ import type {
 
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
 import {
     contractTotalsOf,
     recordComposedLinesMoney,
@@ -34,6 +35,8 @@ import {
     withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod } from '../tax/tax-treatments.js';
+import { contractOwedAmong } from './activation-contract-due.js';
+import type { ContractsAmong } from './contracts-composed-among.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
 import { withdrawalReductionLines, type WithdrawalTold } from './feature-withdrawal-lines.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -51,7 +54,10 @@ export type ReductionsRecorded =
     | 'written'
     /** Nothing to write: no contract in force, no reduction, or every one recorded already. */
     | 'nothing'
-    /** The contract in force moved on every attempt; the next caller tries again. */
+    /**
+     * The contract in force moved on every attempt, or an activation still owes
+     * the one that takes its place; the next caller tries again.
+     */
     | 'moved';
 
 @Injectable()
@@ -84,7 +90,8 @@ export class FeatureWithdrawalContractService {
      * contract still carries and that no contract of its agreement records
      * yet. The contract runs from `from` on, which says what it is part of.
      * What was concluded after an end is reduced for the withdrawals announced
-     * since then: one announced before was shown to whoever concluded.
+     * since then: one announced before was shown to whoever concluded. `among`
+     * are the contracts it is written beside; left out, those on record.
      */
     async linesFor(
         tenantId: string,
@@ -93,6 +100,7 @@ export class FeatureWithdrawalContractService {
             'kind' | 'sourceKey' | 'sourceVersionId' | 'billingCycle' | 'priceNet'
         >[],
         from: Date,
+        among: Pick<ContractsAmong, 'list'> = this.contracts,
     ): Promise<PricedContractLineItem[]> {
         const subscription = await this.subscriptions.findForTenant(tenantId);
         if (!subscription?.id) return [];
@@ -100,7 +108,7 @@ export class FeatureWithdrawalContractService {
             {
                 withdrawals: this.withdrawals,
                 notices: this.notices,
-                contracts: this.contracts,
+                contracts: among,
                 ends: this.ends,
             },
             { tenantId, id: subscription.id },
@@ -121,8 +129,13 @@ export class FeatureWithdrawalContractService {
      * money recorded at the rate decided for the subscriber now, between the
      * same parties. The reductions and the discounts take no more together than
      * what they are on costs.
+     *
+     * Not while an activation still owes its contract (`SC-CHG-057`): a copy of
+     * the one before would settle it. Whatever brings the account up to date
+     * writes that one first, and then this.
      */
     async recordReductions(tenantId: string, now: Date): Promise<ReductionsRecorded> {
+        if (await this.isContractOwed(tenantId)) return 'moved';
         for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
             const inForce = await this.contracts.findActiveByTenantId(tenantId, now);
             if (!inForce) return 'nothing';
@@ -144,6 +157,14 @@ export class FeatureWithdrawalContractService {
             }
         }
         return 'moved';
+    }
+
+    private async isContractOwed(tenantId: string): Promise<boolean> {
+        const subscription = await this.subscriptions.findForTenant(tenantId);
+        if (!subscription?.id) return false;
+        const told = await this.notices.listForSubscription(subscription.id);
+        const owed = await contractOwedAmong(told, () => this.contracts.list({ tenantId }));
+        return owed !== null && !subscriptionHasEnded(subscription, owed.at);
     }
 
     /** The version each booking of the subscription is on, by booking. */

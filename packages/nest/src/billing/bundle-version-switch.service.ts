@@ -212,8 +212,8 @@ export class BundleVersionSwitchService {
      */
     private async makeWhatWasDue(tenantId: string, shown: OfferShown, now: Date): Promise<void> {
         const { sub } = await this.read(tenantId, shown.subscriptionBundleId);
-        const { dueChanges, dueMoves, dueAddOnSteps } = this;
-        const makers = { dueChanges, dueMoves, dueAddOnSteps };
+        const { contractFreeze: dueContracts, dueChanges, dueMoves, dueAddOnSteps } = this;
+        const makers = { dueContracts, dueChanges, dueMoves, dueAddOnSteps };
         // One that could not be made keeps nobody from taking the version.
         if (await makesWhatWasDue(makers, tenantId, sub, now, { aheadOfItsChange: false })) {
             throw await this.refusedAfterTheRead(tenantId, shown, now);

@@ -48,6 +48,7 @@ import {
     lastMomentRunning,
     lateContractBeginsAt,
     whyNotConcluded,
+    writeTheContractDueFirst,
     type NotConcluded,
 } from './a-change-a-run-makes.js';
 import { heldAtItsDate, type HeldAtItsDateSources } from './add-on-held-at-its-date.js';
@@ -186,6 +187,7 @@ export async function makeTheStepOfAnAddOn(
     making: MakingAddOnSteps,
 ): Promise<AddOnStepMade> {
     try {
+        await assertItHasItsContract(sources, step);
         const made = await sources.lock.decideUntilItHolds(
             step.tenantId,
             step.at,
@@ -199,6 +201,18 @@ export async function makeTheStepOfAnAddOn(
                 ? error.failure
                 : ({ reason: 'failed', error: String(error) } as const);
         return failure ? { outcome: 'failed', failure } : { outcome: 'left-due' };
+    }
+}
+
+/** Throws `StepNotMade` where the contract the step would succeed is due and cannot be written. */
+async function assertItHasItsContract(
+    { contractFreeze }: AddOnStepSources,
+    { tenantId }: AddOnStep,
+): Promise<void> {
+    try {
+        await writeTheContractDueFirst(contractFreeze, tenantId);
+    } catch (error) {
+        throw new StepNotMade(whyNotConcluded(error));
     }
 }
 

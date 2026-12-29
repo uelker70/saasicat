@@ -1,5 +1,5 @@
 // A pilot, a suspended tenant (`SC-PRIV-030`) and one whose change of plan is due
-// and not made (`SC-PRIV-034`) are not deleted on their day, nor after it while
+// and not made (`SC-PRIV-035`) are not deleted on their day, nor after it while
 // that holds: the run begins nothing, says so once a day,
 // and keeps with the end from when it first found the hold and by what. Once
 // nothing holds any more, the next run deletes the tenant and its record says
@@ -145,7 +145,7 @@ async function anEndedTenant(options) {
 
 for (const { what, by, set, takeOff, said, level } of HOLDS) {
     // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     describe(`${what} whose deletion day comes`, () => {
         test('is not looked at before its day, and held from the first moment of it', async () => {
             const keep = aKeepReportThat();
@@ -310,7 +310,7 @@ describe('a deletion the platform holds for more than one reason', () => {
 });
 
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
-// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
 describe('a hold that comes in while the run is at the tenant', () => {
     for (const { what, by, set } of HOLDS) {
         test(`${what} from while the application answers what it keeps: nothing begins, and it is kept and said`, async () => {

@@ -1064,7 +1064,7 @@ describe('a change of the tenant’s own is due before the move, and a run still
         }
     }
 
-    // @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+    // @requirement SC-ADM-080 — Before a deletion by hand the operator reads how much is not charged yet
     test('the operator reads no credit from the date once the subscription is over, and none is booked', async (t) => {
         const isOver = ({ account }) =>
             void Object.assign(account.subscription, {
@@ -1198,7 +1198,7 @@ test('no run makes moves of retirements, and the tenant books an add-on that inc
     assertBookedAsShown(tenant, [1.94, 0]);
 });
 
-// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
 describe('the tenant is deleted while the move that was due has not been made', () => {
     const cents = (rows) =>
         rows.reduce((sum, { amountNet }) => sum + Math.round(Number(amountNet) * 100), 0);

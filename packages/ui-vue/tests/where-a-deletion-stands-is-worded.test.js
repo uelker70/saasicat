@@ -373,7 +373,7 @@ describe('every reason that holds a deletion, with what it names', () => {
     });
 
     // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('a change of plan that is due says what the deletion would lose, where to read why it fails, and what the next run does once it is made', () => {
         const LOSES_EN =
             'A change of plan is due and was not made. What the subscriber has owed since then is not charged yet, and the deletion would lose it. The notice on the tenant’s page and the audit log say why. Where neither says anything, no run has tried it yet, or the application does not name the change to the platform.';
@@ -396,7 +396,7 @@ describe('every reason that holds a deletion, with what it names', () => {
         assert.deepEqual(tenantDeletionWording(forecast, DE, WRITE).reasons, [LOSES_DE]);
     });
 
-    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-035 — A tenant is not deleted while a change of its plan is due and not made
     test('an account that cannot be read says that nobody would know what is lost, where to read why, and what the next run does once it can be', () => {
         const held = deletionOf({ kind: 'halted', deletesOn: DAY, heldBy: [ACCOUNT_UNREADABLE] });
         const forecast = deletionOf({

@@ -81,6 +81,7 @@ function controllerFor(sub) {
         subscriptionUsage: { findForTenant: async () => sub },
         tenantIdResolver: (req) => req.user?.tenantId ?? null,
         contractFreeze: {
+            writeContractDue: async () => false,
             async assertPartyFor() {},
             async freezeOnPlanChange(tenantId, plan, cycle, effectiveFrom, endsAt) {
                 calls.frozen.push({ effectiveFrom, endsAt });

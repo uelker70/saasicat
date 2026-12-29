@@ -464,14 +464,17 @@ export interface EndAtOncePreview {
      * that wait for a step a run still makes are not counted, since that run
      * charges them, also after the end (`SC-CHG-051`): those from a scheduled
      * change that is due, unless the end settles it (`SC-CANC-043`), and of a
-     * booking also those from the date of a retirement whose move is to come.
+     * booking also those from the date of a retirement whose move is to come;
+     * and those since an activation whose contract is not written yet
+     * (`SC-CHG-057`), of which nothing is credited here either.
      */
     readonly openPeriods: OpenPeriodsWithDays | null;
     /**
      * The step of the plan the days left out of `openPeriods` wait for: a change
      * the tenant scheduled or, for a booking, also a retirement's move, due and
-     * not made. The run that makes it after the end charges from that moment to
-     * `endsAt` at the new price. Null where the end leaves no such step due.
+     * not made, or an activation whose contract is not written yet. The run that
+     * makes up for it after the end charges from that moment to `endsAt` at the
+     * new price. Null where the end leaves no such step due.
      */
     readonly stepStillDue: StepStillDue | null;
     /**

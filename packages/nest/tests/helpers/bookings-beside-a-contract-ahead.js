@@ -104,6 +104,7 @@ function theTenantsTabs({ ports, subscribers: customers }) {
             subscriptionUsage: rest.subscriptions,
             tenantIdResolver: () => TENANT,
             contractFreeze: {
+                writeContractDue: async () => false,
                 hasContractInForce: async (tenantId, at) =>
                     (await contracts.findActiveByTenantId(tenantId, at)) !== null,
                 assertPartyFor: async () => {},

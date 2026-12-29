@@ -137,6 +137,7 @@ function account({
         userEmailResolver: (req) => req.user.email,
         auditContextResolver: () => 's1',
         contractFreeze: {
+            writeContractDue: async () => false,
             endOnCancellation: async (_tenantId, at) => seen.contractsEnded.push(at),
         },
         noticeDays,

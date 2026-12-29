@@ -54,6 +54,7 @@ import {
     lateContractBeginsAt,
     momentBefore,
     untilItsContractHolds,
+    writeTheContractDueFirst,
     type ChangeTriedFirst,
     type ContractFailure,
     type DueMoveFirst,
@@ -828,6 +829,7 @@ export class PendingPlanMaterializationService {
         let lastRead: SubscriptionUsageRecord | null = null;
         let madeUnderTheLock;
         try {
+            await this.assertItHasItsContract(change.tenantId);
             madeUnderTheLock = await untilItsContractHolds(() =>
                 this.lock.decideUntilItHolds(
                     change.tenantId,
@@ -863,6 +865,15 @@ export class PendingPlanMaterializationService {
             );
         }
         return 'applied';
+    }
+
+    /** Throws `DueChangeNotMade` where the contract the change would succeed is due and cannot be written. */
+    private async assertItHasItsContract(tenantId: string): Promise<void> {
+        try {
+            await writeTheContractDueFirst(this.contractFreeze, tenantId);
+        } catch (error) {
+            throw notConcluded(null, error);
+        }
     }
 
     /**
