@@ -831,11 +831,12 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * Makes the change and the move of a retirement that fell due before the
      * subscription of `tenantId` ended and that nothing made yet, as `takeOut`
      * does, for a path that concludes the new subscription itself. Answers
-     * whether that path calls `recordWhatWaited` once nothing refuses it any more: wherever the tenant
-     * has a subscription and the installation keeps an account. Its last
-     * periods can be uncharged without a change that was due as well, where the
-     * application's renewal had not opened them, and without an end, where only
-     * its contract ran out.
+     * whether that path calls `recordWhatWaited` once nothing refuses it any
+     * more, and `recordWhatAMoveHeld` on the transaction that writes it:
+     * wherever the tenant has a subscription and the installation keeps an
+     * account. Its last periods can be uncharged without a change that was due
+     * as well, where the application's renewal had not opened them, and without
+     * an end, where only its contract ran out.
      *
      * Either is made only where the subscription is over at `now`: on one
      * that runs, the contract it writes would refuse the conclusion of another.

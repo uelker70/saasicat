@@ -4161,7 +4161,13 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   account waited for that change, your renewal had not opened them, or the contract of a
   subscription that runs on had run out. So call `recordWhatWaited(tenantId, now)` once nothing
   refuses the conclusion any more; the new contract or window would otherwise leave them uncharged
-  (`SC-CHG-051`, `SC-PRIC-153`). `by` is the actor as your audit log tags it,
+  (`SC-CHG-051`, `SC-PRIC-153`). Then, where it answered `true`, call
+  `recordWhatAMoveHeld(tenantId, now, tx)` inside your transaction, once you hold the row of the
+  subscription and before you write to it or its contract. It charges what waited for the move of a
+  retirement that nobody makes once your conclusion stands, at the lower of the price paid and the
+  one announced, and credits an add-on that ended on its date (`SC-PRIC-156`). Without the call no
+  run charges the plan for that time. It writes nothing where no such move was due.
+  `by` is the actor as your audit log tags it,
   `web:<email>:<context>` for a person; the lifted reason keeps it, and reads as the tenant's
   administrator once the tenant is deleted. Write the subscription as running again, its
   cancellation dates emptied and a pilot's mark taken off, as

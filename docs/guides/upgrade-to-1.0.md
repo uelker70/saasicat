@@ -10508,9 +10508,12 @@ not be made yet, so nothing was changed. Reason: …". Until now only the click 
    refusal with that field: it is about the change scheduled before, not about the plan chosen.
 3. **Where your code reads `'never'`** of `ChangeNotMadeCharging`, take it out; the compiler names the
    places.
-4. **Where you replace `SubscriberChargeService`** or write a conclusion of your own, call
-   `recordWaitedOn` on the transaction that takes a subscription off its version, before that write.
-   It charges nothing where no move was due.
+4. **Where a way of your own takes a subscription off its version**, call
+   `SubscriberChargeService.recordWaitedOn(tenantId, at, tx)` on that transaction, before the write.
+   Where it concludes a new subscription, call
+   `SubscriptionReturnService.recordWhatAMoveHeld(tenantId, now, tx)` there instead, after
+   `recordWhatWaited` ([where in your route](wire-the-backend.md#a-tenant-comes-back)). Either
+   charges nothing where no move was due. Write both where you replace these services.
 5. **Where you build one of the services above by hand**, pass the `AnnouncedMoveService`. Without it
    an add-on the replacement includes runs on, and the preview counts from the price of the retired
    version.
