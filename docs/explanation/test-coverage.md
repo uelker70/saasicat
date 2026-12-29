@@ -5,8 +5,10 @@ are exercised by which suite, what is left, and why that is acceptable — so th
 someone deciding whether to depend on this can judge it, and someone changing it
 knows where the net has holes.
 
-Measured 2026-08-20. The numbers come from `pnpm run coverage`, which records
-them in `coverage-baseline.json` and fails when they drop. It builds only what
+The numbers are in
+[`coverage-baseline.json`](../../coverage-baseline.json), and this page does not
+repeat them: a copy would be wrong after the next change. `pnpm run coverage`
+fails when they drop, and `pnpm run coverage:update` records them. It builds only what
 changed since the last build — each package's `dist/` carries a stamp of the
 inputs it was built from (`scripts/build-stamp.mjs`) — and in CI it is the one
 run of the unit suites, not a second one. There the packages are divided over
@@ -25,24 +27,24 @@ machine builds the package itself, and the build comes out the same every time
 
 ## What the numbers say
 
-| Package                         | Lines               | Also covered by                           |
-| ------------------------------- | ------------------- | ----------------------------------------- |
-| `@saasicat/ui-vue`              | 94.23%              | component suite, Playwright               |
-| `@saasicat/spec`                | 94.90%              | —                                         |
-| `@saasicat/nest`                | 87.72%              | —                                         |
-| `create-saasicat-admin`         | 84.10%              | —                                         |
-| `@saasicat/cli`                 | 83.76%              | end-to-end command runs                   |
-| `@saasicat/core`                | 80.41%              | codegen drift test                        |
-| `@saasicat/adapter-prisma`      | 65.23% → **67.11%** | persistence contract, real PostgreSQL     |
-| `@saasicat/adapter-drizzle`     | 60.33% → **75.42%** | persistence contract, real PostgreSQL     |
-| `@saasicat/persistence-testing` | 74.30%              | it _is_ the contract                      |
-| `@saasicat/payment-stripe`      | see the baseline    | a local server standing in for Stripe     |
-| `@saasicat/tax-de`              | see the baseline    | a local server standing in for VIES       |
-| `@saasicat/invoice-zugferd`     | see the baseline    | veraPDF and the EN 16931 schematron in CI |
-| `@saasicat/ui-vue-tenant`       | no line figure      | component suite, shipped-source check     |
-| `saasicat`                      | no code             | —                                         |
+| Package                         | In the baseline                      | Also covered by                           |
+| ------------------------------- | ------------------------------------ | ----------------------------------------- |
+| `@saasicat/ui-vue`              | yes                                  | component suite, Playwright               |
+| `@saasicat/spec`                | yes                                  | —                                         |
+| `@saasicat/nest`                | yes                                  | —                                         |
+| `create-saasicat-admin`         | yes                                  | —                                         |
+| `@saasicat/cli`                 | yes                                  | end-to-end command runs                   |
+| `@saasicat/core`                | yes                                  | codegen drift test                        |
+| `@saasicat/adapter-prisma`      | twice, without and with the contract | persistence contract, real PostgreSQL     |
+| `@saasicat/adapter-drizzle`     | twice, without and with the contract | persistence contract, real PostgreSQL     |
+| `@saasicat/persistence-testing` | yes                                  | it _is_ the contract                      |
+| `@saasicat/payment-stripe`      | yes                                  | a local server standing in for Stripe     |
+| `@saasicat/tax-de`              | yes                                  | a local server standing in for VIES       |
+| `@saasicat/invoice-zugferd`     | yes                                  | veraPDF and the EN 16931 schematron in CI |
+| `@saasicat/ui-vue-tenant`       | no                                   | component suite, shipped-source check     |
+| `saasicat`                      | no                                   | —                                         |
 
-Four of these need reading twice.
+Some of these need reading twice.
 
 **Two packages carry no percentage, and that is not the same as untested.**
 `@saasicat/ui-vue-tenant` ships nothing but source — a consumer's build
@@ -68,36 +70,31 @@ line counts.
 
 ## What is not covered, by name
 
-### `@saasicat/adapter-drizzle` — five of sixteen adapters
+### The adapters no contract reaches
 
-The contract exercises eleven: audit write and query, MFA, plan versions, promo
-codes, promo-code redemptions, the promo subscription lookup, subscriptions, the
-transaction runner, and — since the adapter learned about bundles — the bundle
-catalogue and the bookings made from it. These five are not:
+The persistence contract and the integration suites beside it run against a real
+PostgreSQL. These adapters appear in none of them:
 
-| Adapter                                   | What it does                                 | Risk if it is broken                                                                                                                  |
-| ----------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `DrizzlePlanCatalogImportSink`            | writes an imported plan catalogue            | An import fails or writes wrong rows. Operator-triggered, visible immediately, no silent data loss: the import runs in a transaction. |
-| `DrizzlePlanCatalogReadSink`              | reads the catalogue back                     | The admin UI shows a stale or empty catalogue. Visible on the first page load.                                                        |
-| `DrizzleSuperAdminBootstrapAdapter`       | creates the first operator                   | Setup fails at the one moment somebody is watching it.                                                                                |
-| `DrizzleAuditStatsAdapter`                | aggregates audit rows for the dashboard      | A KPI card is wrong. No enforcement decision reads it.                                                                                |
-| `DrizzlePromoCodeValidationLogRepository` | records rejected promo attempts              | A diagnostic trail is incomplete. Nothing depends on it.                                                                              |
-| `DrizzlePromoSubscriptionLookup`          | resolves a subscription for promo validation | **The exception.** A wrong answer here can let a promo code apply where it should not.                                                |
+| Adapter                                                                             | What it does                                                  | Risk if it is broken                                                                                                                            |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PrismaPromotionRepository`                                                         | reads and writes promotions                                   | **The one to act on.** A checkout offer is priced from what it returns, and it has no test of its own.                                          |
+| `PrismaMarketingSettingsRepository`                                                 | reads and writes the languages the public catalogue offers    | The catalogue offers a language too many or too few. No test of its own.                                                                        |
+| `PrismaPlanCatalogImportSink`, `DrizzlePlanCatalogImportSink`                       | write an imported plan catalogue                              | An import stops half way or writes wrong rows. Operator-triggered and visible at once; a second import skips what is there and writes the rest. |
+| `PrismaSuperAdminBootstrapAdapter`, `DrizzleSuperAdminBootstrapAdapter`             | create the first operator                                     | Setup fails at the one moment somebody is watching it.                                                                                          |
+| `PrismaAuditStatsAdapter`, `DrizzleAuditStatsAdapter`                               | aggregate audit rows for the dashboard                        | A KPI card is wrong. No enforcement decision reads it.                                                                                          |
+| `PrismaPromoCodeValidationLogRepository`, `DrizzlePromoCodeValidationLogRepository` | record every check of a promo code                            | The number of checks in the admin UI is wrong. A write that fails refuses the check itself, because the service waits for it.                   |
+| `PrismaAdminResourcesAdapter`                                                       | lists what the admin UI shows and writes what is edited there | An admin page shows or changes the wrong row. Its unit suite runs it against a stand-in client.                                                 |
 
-The last row is the one worth acting on, and it is the reason this table exists
-rather than a sentence saying "some adapters are not in the contract".
+`tests/the-coverage-page-names-the-adapters-no-contract-reaches.test.js` holds
+the table against the sources: an adapter that is new and in no integration
+suite has to be named here, and one that has found its way into one leaves.
 
-The equivalent Prisma adapters are covered for all but the same gaps — the
-contract touches 12 of 25 exported classes there. `adapter-drizzle` trailing
-`adapter-prisma` is a known state, recorded in the project's planning notes;
-this page names what the gap actually is. Bundles used to be the widest part of
-it — the adapter had no bundle tables at all, so a consumer on Drizzle could not
-sell an add-on — and both halves are now implemented and in the contract. The
-plan catalogue followed: its contract harness wires every part the contract
-checks and declares no gap, which the contract now requires rather than letting
-a missing part skip.
+Drizzle has no counterpart for five of the Prisma adapters: the admin resources,
+the catalogue entries, the marketing projection, the marketing settings and the
+promotions. Apart from the table, what it does have is held to the same
+contract, and a harness that leaves a part out has to declare that.
 
-### `@saasicat/persistence-testing` at 74.30%
+### `@saasicat/persistence-testing`
 
 This package _is_ the contract. Its uncovered lines are the assertions that only
 run when an adapter fails a case — the error paths of a test harness. Two are
@@ -108,25 +105,19 @@ a race is judged by its order rather than by the clock:
 `tests/fixtures/contract-on-a-slow-store.js` runs it against stores that are
 slow, that lack locks, and that lock their rows.
 
-### `@saasicat/core` functions at 57.45%
-
-Generated type guards. Most are never called by this repository's own code
-because the types are used at compile time; a consumer validating untrusted
-input calls them. The codegen drift test regenerates the whole file and fails on
-any difference, which is a stronger guarantee than executing each guard once.
-
 ## Where the net is thinnest
 
 Ranked by what a failure would cost, not by percentage:
 
-1. **`DrizzlePromoSubscriptionLookup`** — the only uncovered adapter whose wrong
-   answer has a money consequence rather than a display consequence.
-2. **The `@saasicat/nest` branch figure (71.81%)** is the lowest of its three.
+1. **`PrismaPromotionRepository`** — its answer goes into the price of an offer
+   without anybody looking at it first. An import writes prices too, but an
+   operator starts it and sees what it wrote.
+2. **The branches of `@saasicat/nest`**, the lowest of its three figures.
    Branches are conditions, and the conditions in a platform module are mostly
    "is this feature configured" — the shapes nobody runs are configurations
    nobody has yet.
-3. **`create-saasicat-admin` at 84.10%** generates a project. Its failure mode
-   is a file that does not compile, which the person running it sees at once.
+3. **`create-saasicat-admin`** generates a project. Its failure mode is a file
+   that does not compile, which the person running it sees at once.
 
 ## How to read a change to these numbers
 

@@ -49283,6 +49283,9 @@ _Tested by:_
         - the sweep finds the packages
         - every measurable package has a recorded baseline
         - no baseline entry describes a package that is gone
+- `tests/the-coverage-page-names-the-adapters-no-contract-reaches.test.js`
+    - the coverage page and the suites with a database
+        - the page names exactly the adapters none of them reaches
 
 <!-- END proof -->
 
