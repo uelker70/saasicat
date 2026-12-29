@@ -125,10 +125,42 @@ jobs:
                   include-hidden-files: true
                   if-no-files-found: ignore
 
+    # What the shards of the nest suite test, built once for both. The bundler cuts
+    # and names its chunks another way from build to build, and the coverage of two
+    # builds cannot be counted as that of one. The nest suite reaches nothing but
+    # `core` and `spec`, so nothing else is built.
+    nest-build:
+        needs: tested-before
+        if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+            # pnpm from its own action, not from `corepack enable` — see the
+            # duplication job for why.
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v6
+            - name: Setup Node
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+            - name: Build nest and its workspace dependencies
+              run: pnpm --filter "@saasicat/nest..." build
+            - name: Hand the build to the shards
+              uses: actions/upload-artifact@v7
+              with:
+                  name: nest-build
+                  path: |
+                      packages/core/dist/
+                      packages/nest/dist/
+                  if-no-files-found: error
+
     # The unit suites are two jobs, because the one of `@saasicat/nest` takes
     # longer than all the others together: here it runs alone and in two shards,
-    # and `build-and-test` runs the rest. The nest suite reaches nothing but `core`
-    # and `spec`, so nothing else is built.
+    # and `build-and-test` runs the rest.
     #
     # A shard fails on a red test and compares no number: what the suite covers is
     # known once both are counted together, in `nest-coverage`. The ratchet divides
@@ -138,7 +170,7 @@ jobs:
     # would first build every package this job left out.
     nest-suite:
         name: nest-suite (${{ matrix.shard }} of 2)
-        needs: tested-before
+        needs: [tested-before, nest-build]
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
         runs-on: ubuntu-latest
         strategy:
@@ -161,9 +193,12 @@ jobs:
                   cache: pnpm
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
-            - name: Build nest and its workspace dependencies
+            - name: Fetch the build
               id: prepared
-              run: pnpm --filter "@saasicat/nest..." build
+              uses: actions/download-artifact@v8
+              with:
+                  name: nest-build
+                  path: packages/
             - name: Run a shard of the nest suite under coverage
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: node scripts/coverage-ratchet.mjs --only=nest --shard=${{ matrix.shard }}/2
@@ -304,8 +339,8 @@ jobs:
     # with several checks each of them runs once the job is prepared, also after
     # an earlier one failed, and the job fails at its end. A job that fails ends
     # no other one, and none waits for another's checks: that would make every
-    # run longer that passes and hide the suites of one that does not. The one job
-    # that waits is `nest-coverage`, which counts what the shards of a suite ran.
+    # run longer that passes and hide the suites of one that does not. A job waits
+    # only for another whose artifact it fetches, as those of the nest suite do.
     source-checks:
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}

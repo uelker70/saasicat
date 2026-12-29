@@ -192,9 +192,9 @@ shards. A new package or a new suite belongs to exactly one of them;
 `tests/every-suite-runs-in-one-part-of-ci.test.js` fails when none runs it, or two do, or when a
 shard is missing.
 
-A shard of `nest-suite` fails on a red test and compares no coverage. `nest-coverage` counts both as
-one run and compares that with the baseline. Where a shard failed it is red as well and names the
-one that is missing: correct the shard.
+Both shards of `nest-suite` test what `nest-build` built. A shard fails on a red test and compares no
+coverage: `nest-coverage` counts both as one run and compares that with the baseline. Where one of
+these jobs fails, those that wait for it are red as well: correct the first.
 
 CI runs on every pull request and again on the merge to `main`, which skips its checks where a
 successful pull request run tested the same tree

@@ -48,29 +48,31 @@ describe('the CI workflow', () => {
         const loose = Object.entries(jobs)
             .filter(([name]) => name !== DECIDING_JOB)
             .filter(
-                ([, job]) =>
-                    ![job.needs].flat().includes(DECIDING_JOB) || job.if !== SKIP_CONDITION,
+                ([, job]) => [job.needs].flat()[0] !== DECIDING_JOB || job.if !== SKIP_CONDITION,
             )
             .map(([name]) => name);
         assert.deepEqual(loose, []);
     });
 
-    test('lets a job wait for another only to join the shards that one ran, and has it wait then', () => {
-        const doing = (option) =>
+    test('lets a job wait for another only where it fetches what that one uploads, and has it wait then', () => {
+        const artifacts = (name, action) =>
+            jobs[name].steps
+                .filter(({ uses = '' }) => uses.startsWith(`actions/${action}-artifact@`))
+                .map((step) => step.with.name ?? step.with.pattern);
+        // Up to where the name differs from one run of the job's matrix to the next.
+        const known = (artifact) => artifact.split(/[*$]/)[0];
+        const uploading = (artifact) =>
             Object.keys(jobs).filter((name) =>
-                jobs[name].steps.some(
-                    ({ run = '' }) => run.includes('coverage-ratchet') && run.includes(option),
-                ),
+                artifacts(name, 'upload').some((other) => known(other) === known(artifact)),
             );
         const waiting = Object.entries(jobs)
-            .map(([name, { needs }]) => [name, [needs].flat().filter((other) => other)])
-            .map(([name, needs]) => [name, needs.filter((other) => other !== DECIDING_JOB)])
-            .filter(([, needs]) => needs.length > 0);
-        assert.ok(waiting.length > 0);
+            .filter(([name]) => name !== DECIDING_JOB)
+            .map(([name, { needs }]) => [name, [needs].flat().slice(1)]);
         assert.deepEqual(
             waiting,
-            doing(' --join=').map((name) => [name, doing(' --shard=')]),
+            waiting.map(([name]) => [name, artifacts(name, 'download').flatMap(uploading)]),
         );
+        assert.ok(waiting.some(([, others]) => others.length > 0));
     });
 });
 

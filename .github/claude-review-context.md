@@ -54,16 +54,16 @@ Stylelint, markdownlint, Prettier, the anti-slop ratchet, the requirements
 guard), `workspace-checks` (typecheck, oxlint, the shipped source at its
 language floor, `test:repo`, schema drift against the NotesApp example),
 `nest-suite` (the unit tests of `@saasicat/nest`, in two shards) with
-`nest-coverage` (counts both as one run and compares it with the baseline),
-`build-and-test` (the unit tests of the other packages under the coverage
-ratchet, the example's tests), `component-tests` (both UI packages),
-`persistence-contract` (in three parts, against real PostgreSQL: the Prisma
-adapter and the Drizzle adapter, each with its unit tests, and every migration
-twice with the example's integration tests), `invoice-format` (sample invoices
-rendered and validated with Mustang) and `e2e` (Playwright, in two shards). One
-more job, `tested-before`, decides whether they run: on a push to `main` they
-are skipped where a successful run of the pull request tested the same tree, so
-the run that counts is the pull request's.
+`nest-build` (builds what both test) and `nest-coverage` (counts both as one run
+and compares it with the baseline), `build-and-test` (the unit tests of the
+other packages under the coverage ratchet, the example's tests),
+`component-tests` (both UI packages), `persistence-contract` (in three parts,
+against real PostgreSQL: the Prisma adapter and the Drizzle adapter, each with
+its unit tests, and every migration twice with the example's integration tests),
+`invoice-format` (sample invoices rendered and validated with Mustang) and `e2e`
+(Playwright, in two shards). One more job, `tested-before`, decides whether they
+run: on a push to `main` they are skipped where a successful run of the pull
+request tested the same tree, so the run that counts is the pull request's.
 
 A green pull request run therefore means noticeably more here than in many
 repositories.

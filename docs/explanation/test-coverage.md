@@ -19,7 +19,8 @@ machine each (`--shard=1/2`). Their numbers cannot be added up, because both run
 many of the same lines. So a shard keeps the raw data V8 wrote, and one more job
 hands the data of both to one run of Node, which counts them as if the suite had
 run whole (`--join=nest`). It refuses shards that together did not run every
-test file of the suite exactly once, or that measured two different builds.
+test file of the suite exactly once, or that measured two different builds: the
+bundler cuts its chunks another way from build to build, so both shards test one.
 
 ## What the numbers say
 
