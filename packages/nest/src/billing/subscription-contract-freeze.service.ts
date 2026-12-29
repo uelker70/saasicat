@@ -1025,7 +1025,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             // composed before that and written over its contract, this one
             // would bring back what had ended.
             const previous = await this.contracts.findActiveByTenantId(tenantId, effectiveFrom);
-            const isWrittenAlready = await this.isWrittenForAnActivationAt(tenantId, effectiveFrom);
+            const { activation, isWritten: isWrittenAlready } = await this.activationAt(
+                tenantId,
+                effectiveFrom,
+            );
+            const inItsPlace = (left: SubscriptionContractRecord | null, end: Date | null) =>
+                activation ? endInItsPlace(left, activation, end) : end;
             if (isWrittenAlready && previous?.effectiveFrom.getTime() !== effectiveFrom.getTime()) {
                 return;
             }
@@ -1035,7 +1040,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                     : previous || onlyAsSuccessor
                       ? await this.contracts.writeSuccessor(
                             previous,
-                            await compose(await this.endToWriteOver(previous, tenantId, endsAt)),
+                            await compose(
+                                inItsPlace(
+                                    previous,
+                                    await this.endToWriteOver(previous, tenantId, endsAt),
+                                ),
+                            ),
                             effectiveFrom,
                             options,
                         )
@@ -1044,21 +1054,22 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                             { effectiveFrom, endsAt },
                             async (until) => {
                                 // One in force as the change took effect may have
-                                // ended with the subscription in between.
+                                // ended in between.
                                 const left = await this.contractLeftAt(tenantId, effectiveFrom, {
                                     alsoEnded: true,
                                 });
-                                const next = await compose(until, left.among);
+                                const next = await compose(
+                                    inItsPlace(left.previous, until),
+                                    left.among,
+                                );
                                 return { previous: left.previous, next };
                             },
                             { ...options, alsoOfOneEnded: true },
                             {
+                                owed: activation ?? undefined,
                                 isStillDue: async (tx) =>
-                                    !(await this.isWrittenForAnActivationAt(
-                                        tenantId,
-                                        effectiveFrom,
-                                        tx,
-                                    )),
+                                    !(await this.activationAt(tenantId, effectiveFrom, tx))
+                                        .isWritten,
                             },
                         );
             if (written) {
@@ -1138,19 +1149,26 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     }
 
     /**
-     * Whether the contract of an activation that took effect at `at` is written
-     * already: another writer that found it due was faster than the activation
-     * itself (`writeContractDue`), and what it wrote may have ended since.
+     * The activation recorded that took effect at `at`, or null, and whether its
+     * contract is written already: another writer that found it due was faster
+     * than the activation itself (`writeContractDue`), and what it wrote may have
+     * ended since.
      */
-    private async isWrittenForAnActivationAt(
+    private async activationAt(
         tenantId: string,
         at: Date,
         tx?: TransactionContext,
-    ): Promise<boolean> {
+    ): Promise<{
+        readonly activation: ContractOfAnActivation | null;
+        readonly isWritten: boolean;
+    }> {
         const { told } = await this.toldOf(tenantId, tx);
-        const recorded = activationsRecorded(told).some((one) => one.at.getTime() === at.getTime());
-        if (!recorded) return false;
-        return contractAnActivationOwes(told, await this.contracts.list({ tenantId }, tx)) === null;
+        const activation = activationsRecorded(told).find(
+            (one) => one.at.getTime() === at.getTime(),
+        );
+        if (!activation) return { activation: null, isWritten: false };
+        const owed = contractAnActivationOwes(told, await this.contracts.list({ tenantId }, tx));
+        return { activation, isWritten: owed === null };
     }
 
     /** The subscription of the tenant and what it was told, on `tx` where the caller holds the lock. */

@@ -71,7 +71,7 @@ async function activatesTheOther(
     t,
     { options, chosen, isCodeOfBefore = false },
     isLate,
-    beforeIt = () => {},
+    beforeIt = async () => {},
 ) {
     const tenant = await aTenantWithoutAContract(t, {
         underAContract: !isCodeOfBefore,
@@ -98,29 +98,29 @@ async function endsTheContractAlone(tenant, end) {
 }
 
 /**
- * That tenant, whose subscription ends a minute after the activation: before the
- * activation writes its contract where `isEndedBetween`, and otherwise after it.
+ * That tenant, for whom `ends` happens a minute after the activation: before the
+ * activation writes its contract where `isBetween`, and otherwise after it.
  */
-async function endsAMinuteAfter(t, story, { isEndedBetween }) {
+async function endsAMinuteAfter(t, story, { isBetween, ends }) {
     // With the store down for that long: the end would write the one due itself.
     const endsLater = async (tenant) => {
         tenant.at(after(CHANGE, A_MINUTE));
         tenant.store.isDown = true;
-        await endingOf(tenant).endsIt();
+        await ends(tenant);
         tenant.store.isDown = false;
     };
     let calls = 0;
-    const tenant = await activatesTheOther(t, story, false, (activating) => {
+    const tenant = await activatesTheOther(t, story, false, async (activating) => {
         const { freeze } = activating;
         const writesItsOwn = freeze.freezeOnPlanChange.bind(freeze);
         t.mock.method(freeze, 'freezeOnPlanChange', async (...given) => {
             calls += 1;
-            if (isEndedBetween) await endsLater(activating);
+            if (isBetween) await endsLater(activating);
             return writesItsOwn(...given);
         });
     });
     assert.equal(calls, 1, 'premise: the activation writes its contract itself');
-    if (!isEndedBetween) await endsLater(tenant);
+    if (!isBetween) await endsLater(tenant);
     return tenant;
 }
 
@@ -143,6 +143,18 @@ async function onTimeAndLate(t, story, happens) {
             isLate ? ['terminated', LATER] : ['superseded', CHANGE],
             'premise: how the contract they left ended by then',
         );
+        outcomes.push(await comesTo(tenant));
+        t.mock.reset();
+    }
+    return outcomes;
+}
+
+/** What `ends` comes to after the activation has written its contract, and right before it does. */
+async function afterwardsAndBetween(t, story, ends) {
+    const outcomes = [];
+    for (const isBetween of [false, true]) {
+        t.mock.timers.reset();
+        const tenant = await endsAMinuteAfter(t, story, { isBetween, ends });
         outcomes.push(await comesTo(tenant));
         t.mock.reset();
     }
@@ -306,20 +318,34 @@ describe('the contract the tenant left is ended before the activation has its ow
 
     for (const [what, story] of Object.entries(WITH)) {
         test(`between the activation and its own contract, with ${what}: that one takes its place all the same`, async (t) => {
-            const outcomes = [];
-            for (const isEndedBetween of [false, true]) {
-                t.mock.timers.reset();
-                const tenant = await endsAMinuteAfter(t, story, { isEndedBetween });
-                outcomes.push(await comesTo(tenant));
-                t.mock.reset();
-            }
+            const [afterwards, between] = await afterwardsAndBetween(t, story, (tenant) =>
+                endingOf(tenant).endsIt(),
+            );
 
-            const [afterwards, between] = outcomes;
             assert.deepEqual(between, afterwards);
             assert.deepEqual(
                 between.contracts.map(([, , status]) => status),
                 ['superseded', 'terminated'],
             );
+        });
+    }
+
+    for (const [when, end] of [
+        ['at once', { effectiveUntil: after(CHANGE, A_MINUTE), status: 'terminated' }],
+        ['by its date, for a later day', { effectiveUntil: DECEMBER, status: null }],
+        ['for a later day, as over already', { effectiveUntil: DECEMBER, status: 'terminated' }],
+    ]) {
+        test(`alone ${when}, between the activation and its own contract: that one ends there too`, async (t) => {
+            const [afterwards, between] = await afterwardsAndBetween(t, {}, (tenant) =>
+                endsTheContractAlone(tenant, end),
+            );
+
+            assert.deepEqual(between, afterwards);
+            assert.deepEqual(between.charged, [49 + 74.5, 0, 0]);
+            assert.deepEqual(between.contracts.at(-1).slice(1, 3), [
+                end.effectiveUntil.toISOString().slice(0, 10),
+                end.status ?? 'active',
+            ]);
         });
     }
 });

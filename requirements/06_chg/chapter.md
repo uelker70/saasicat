@@ -3362,6 +3362,7 @@ _Tested by:_
           neither is refused
         - between the activation and its own contract, with ${what}: that one takes its place all
           the same
+        - alone ${when}, between the activation and its own contract: that one ends there too
 - `packages/nest/tests/an-activation-whose-contract-failed-is-charged-from-its-first-day.test.js`
     - an activation whose contract the store failed to write
         - ${name}: ${isLate ? 'its contract written first' : 'on time'}

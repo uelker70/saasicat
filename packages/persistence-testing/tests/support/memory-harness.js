@@ -1412,12 +1412,14 @@ export function createMemoryHarness() {
             const row = contractsSeenOn(tx).find(
                 (candidate) => candidate.id === contractId && candidate.tenantId === data.tenantId,
             );
-            // The condition the adapters put on their update: in force under
-            // an active status, and ending when the caller read it.
+            // The condition the adapters put on their update: under an active
+            // status, or the one the caller read it with, and ending when the
+            // caller read it.
+            const asRead = data.readStatus ? [data.readStatus] : ACTIVE_CONTRACT_STATUSES;
             const endedAsRead =
                 (row?.effectiveUntil?.getTime() ?? null) ===
                 (data.readEffectiveUntil?.getTime() ?? null);
-            if (!row || !ACTIVE_CONTRACT_STATUSES.includes(row.status) || !endedAsRead) {
+            if (!row || !asRead.includes(row.status) || !endedAsRead) {
                 return null;
             }
             row.effectiveUntil = data.at;
