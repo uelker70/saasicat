@@ -170,7 +170,11 @@ export interface ContractFreezePort {
      * has begun since (`SC-CHG-057`). From the day of the activation, in place of
      * the one that ran until then, at the version bound and on the terms agreed
      * then, with the add-ons and the code the activation came with, and ending
-     * where the subscription ends.
+     * where the subscription ends. Where somebody ended the contract before it
+     * alone since the activation, and the subscription runs on, it ends on that
+     * day instead. An end that contract had already as the plan was activated,
+     * which the notice of the activation holds (`contractLeftEndsAt`), is not
+     * this one's.
      *
      * `true` where one was written, so what the caller read of the tenant's
      * contracts is behind; `false` where none is due, as for a subscription
@@ -222,7 +226,9 @@ export interface ContractFreezePort {
          * with a fresh one. Without this the replacement is uncapped and the
          * ending is lost — repaired once at the cancellation, undone by the
          * next change. For a first contract it stands only where the
-         * subscription records no end, or the platform finds none.
+         * subscription records no end, or the platform finds none. The contract
+         * of an activation ends earlier where somebody ended the one before it
+         * alone since (`writeContractDue`).
          */
         endsAt: Date | null,
         /**
