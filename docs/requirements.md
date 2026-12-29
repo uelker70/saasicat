@@ -24247,6 +24247,9 @@ _Tested by:_
         - ${what} at once, where the move tried first charged what came before its date: the page
           asks again
         - and the tenant comes back ${what}
+    - the tenant left the version, and nothing was charged or credited since the date
+        - the first run charges December and credits DMS from the date, the second nothing
+        - an add-on that ran on past the change is not credited as the subscription ends ${how}
     - a move that is made after all
         - costs the replacement from the date, where the click before it was refused
         - costs the replacement from the date, where an add-on was ended at once in between

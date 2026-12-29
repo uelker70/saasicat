@@ -9935,15 +9935,20 @@ as after every other cancellation; `terminated` marks one that ended the moment 
 ended under a withdrawal.
 
 **The first run after the update also moves subscriptions that ended before it**: those that ended
-after the retirement's date, unless they ended the moment they were cancelled, and it charges their
-time since that date. The page of their tenant said that this would never be charged, so you
+after the retirement's date, and it charges their time since that date. Those that ended the moment
+they were cancelled are not moved, but charged for it too
+([The time since a retirement's date is charged where its move never comes](#the-time-since-a-retirements-date-is-charged-where-its-move-never-comes)).
+The page of their tenant said that this would never be charged, so you
 may have billed it yourself. Before the update, list the tenants with an audit entry
 `PLAN_VERSION_RETIREMENT_MOVE_FAILED` of the reason `no-contract` and note whom you have billed;
 after the run, `PLAN_VERSION_RETIREMENT_MOVE` names whom it moved. Where both apply,
 [cancel the platform's invoice](wire-the-backend.md#cancelling-an-invoice) for that time with
-nothing still owed on its line, or leave the charge out where you write the invoices. Add-ons are
-not affected: one whose subscription ended before its move or switch was charged at the version it
-ran on before the update too.
+nothing still owed on its line, or leave the charge out where you write the invoices. An add-on the
+replacement includes ends on the date and is credited from it on the same invoice: a tenant with
+DMS at 15 whose replacement at 52 includes it gets 52.00 less 15.00 for December. There, leave as
+much owed on the line as the invoice credits, 15.00 of the 52.00, since with less the cancellation is
+refused. Any other add-on is not affected: one whose subscription ended before its move or switch
+was charged at the version it ran on before the update too.
 
 An add-on booked between the date and a late run counts from its booking (`SC-SUB-061`), and of an
 add-on that ends no more is credited than is left of what it cost (`SC-PRIC-109`). The same holds
@@ -10510,7 +10515,60 @@ not be made yet, so nothing was changed. Reason: …". Until now only the click 
 6. **Where a page of yours lists the add-ons a change ends**, say the day of one that carries
    `endedOn` instead of "ends with this change".
 
-A period left uncharged before the update stays so: the subscription is on another version by then.
+**The first run after the update also charges and credits tenants who had left the version before
+it.** That is the next `recordDueCharges` for them, from your renewal job or a change of theirs, or
+the deletion of a tenant whose subscription has ended. The version replaced on 1 December costs 49 a
+month or 490 a year, and the page before the update showed them nothing of this time:
+
+| what the tenant did before the update                                                        | what the first run after it books                                                          |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| took the plan at 99 a month on 10 December, updated in December                              | 49.00, and the 35.48 they were shown for the change                                        |
+| the same, updated once January is charged                                                    | nothing                                                                                    |
+| on a year from 1 December, took the plan at 990 a year on the 10th, updated within that year | 490.00, and 487.67 for the change                                                          |
+| took the newer version at 52 on 10 December, the replacement at 47, updated in December      | 47.00 and 3.55                                                                             |
+| ended the subscription at once on 10 December, updated whenever                              | 49.00 less 34.77 for the days after the end                                                |
+| went from the month into a year, activated a plan, or came back after an end                 | nothing for the plan: that opened a period of its own                                      |
+| had DMS at 15, which the replacement includes and which ended with the change or at that end | 4.35 credited beside the row above for the days from the 1st to the 10th, however long ago |
+
+It books each of them once; a second run finds nothing left. A period of the plan is found until the
+account holds a later one, so it stays uncharged for good once the next month or year is charged.
+The credit for an add-on has no such limit. It goes back to the date, or to the day the add-on was
+booked where that is later; an add-on that still runs beside what the tenant took is not credited.
+
+Call `recordDueCharges` for every tenant right after the update. Until then a change of theirs in the
+same rhythm charges this time as well, and its preview does not name it.
+
+Before the update, list the tenants who were told of a retirement whose date has come and that wrote
+none of their contracts:
+
+```sql
+SELECT DISTINCT n."tenantId", n."content" ->> 'effectiveAt' AS "date"
+  FROM "subscription_notices" n
+ WHERE n."kind" = 'version-retired'
+   AND (n."content" ->> 'effectiveAt')::timestamptz <= now()
+   AND NOT EXISTS (
+     SELECT 1
+       FROM "subscription_contracts" c
+       JOIN "contract_line_items" l ON l."contractId" = c."id" AND l."kind" = 'plan'
+      WHERE c."tenantId" = n."tenantId"
+        AND (c."effectiveUntil" IS NULL OR c."effectiveUntil" > c."effectiveFrom")
+        AND l."metadata" ->> 'retirementId' = n."content" ->> 'retirementId'
+   );
+```
+
+Those who left the version on that date or later, or whose subscription ended then, are the ones the
+run can reach. One still on the version waits for the move, and one who left before the date is
+charged nothing. The audit log does not name them all: where no run came between, or a change of the
+tenant's own was due by then and failed, it holds no `PLAN_VERSION_RETIREMENT_MOVE_FAILED`.
+
+Note whom you have billed for that time yourself. For them,
+[cancel the platform's invoice](wire-the-backend.md#cancelling-an-invoice) for it with nothing still
+owed on its line, which also takes back what was credited of it for unused days, or leave the charge
+out where you write the invoices. Where that invoice credits an add-on as well, leave as much owed on
+the plan's line as it credits, 4.35 of the 49.00: with less the cancellation is refused, since the
+replacement would ask for less than nothing. The replacement then asks for nothing, and what the
+tenant should still have for the add-on is yours to settle. An invoice that comes to a credit cannot
+be cancelled: where you credited the add-on yourself, settle that with the tenant too.
 
 **There is no migration, and no codemod step.** `SC-PRIC-156` supersedes `SC-PRIC-062`,
 `SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079` `SC-ADM-077`.

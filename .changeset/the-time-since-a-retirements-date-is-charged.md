@@ -17,7 +17,9 @@ return after the end and an offer concluded then, and the run that deletes a ten
 An add-on the replacement includes ends on the date and is charged nothing from it;
 what was paid beyond is credited, and the page says since when it is over and that
 it can be booked again. A tenant who does nothing is charged nothing until the move
-is made, as before.
+is made, as before. The first run after the update also charges or credits this time
+for tenants who left the version before it, where no later period is charged yet, and
+an add-on however long ago: if you billed it yourself, read the upgrade guide first.
 
 What is shown before the click is what is booked. The preview of a plan change,
 the offer of a newer version and the return name those periods in `openPeriods`,
