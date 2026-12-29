@@ -6964,6 +6964,11 @@ _Tested by:_
         - the operator reads no credit from the date once the subscription is over, and none is
           booked
         - the tenant takes BUSINESS in its place: DMS is credited from the date, once and as shown
+        - the tenant ends the subscription at once beside a change ${what}: credited as shown
+        - the tenant ended the subscription at once and comes back › on BUSINESS: the days until the
+          end are charged as shown
+        - the tenant ended the subscription at once and comes back › through a checkout offer: the
+          days until the end are charged
     - no run makes moves of retirements, and the tenant takes the year
         - December is charged before the year begins, ${what}
     - no run makes moves of retirements, and the tenant books an add-on that includes theirs: the
@@ -8179,6 +8184,9 @@ _Tested by:_
 - `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
     - what follows from the month it comes off in
         - an end at once credits the rest of what was paid, not of what it cost
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - an end at once while a change is due
+        - where ${why}, the subscription ends all the same, and nothing uncharged is credited
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
     - ending at once while the feature is withdrawn
         - shows first what it then credits: ${name}
@@ -8199,6 +8207,9 @@ _Tested by:_
         - owed at 29 first, then reduced from the 10th and credited by no run: the six days at 29,
           8.70 asked
         - owed at nothing first, then reduced from the 10th: nothing is credited
+- `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
+    - a change of the tenant’s own is due before the move, and a run still makes it
+        - the tenant ends the subscription at once beside a change ${what}: credited as shown
 
 <!-- END proof -->
 
@@ -8496,6 +8507,11 @@ _Tested by:_
         - the operator reads no credit from the date once the subscription is over, and none is
           booked
         - the tenant takes BUSINESS in its place: DMS is credited from the date, once and as shown
+        - the tenant ends the subscription at once beside a change ${what}: credited as shown
+        - the tenant ended the subscription at once and comes back › on BUSINESS: the days until the
+          end are charged as shown
+        - the tenant ended the subscription at once and comes back › through a checkout offer: the
+          days until the end are charged
 - `examples/notesapp/tests/integration/a-deletion-waits-for-a-plan-change-that-is-due.integration.test.mjs`
     - a tenant of the notes app whose plan change waits is due for deletion, on PostgreSQL
         - once the add-on has a price, the month is charged and the next run deletes it

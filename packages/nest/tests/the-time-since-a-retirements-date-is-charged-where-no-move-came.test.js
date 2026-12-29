@@ -29,6 +29,7 @@ import {
 } from './helpers/a-winter-without-the-move.js';
 import { WAREHOUSE } from './helpers/a-change-composed-ahead.js';
 import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
+import { anOfferBesideADueChange } from './helpers/an-offer-beside-a-due-change.js';
 import { discountLine, utc } from './helpers/charge-journal.js';
 import { ADD_ONS, LATER_VERSIONS, addOn } from './helpers/covered-add-ons.js';
 import { sevenOffForThreeMonths } from './helpers/nights-around-a-change.js';
@@ -1098,6 +1099,58 @@ describe('a change of the tenant’s own is due before the move, and a run still
         assert.equal(tenant.account.subscription.plan, 'BUSINESS', 'premise: they took it');
         assert.equal(paidFor(tenant, DMS), 22.26);
         assertBookedAsShown(tenant);
+    });
+
+    // A run makes the change after the end as well, so DMS is credited from the
+    // 20th at 5.81 and not from the date. A year nobody would stay for is never
+    // begun, and no change stands before the move: 7.74 from the date.
+    for (const { what, cycle, reads } of [
+        { what: 'which is made after the end', cycle: 'MONTHLY', reads: [-24.78, 0] },
+        { what: 'into a year, which the end settles', cycle: 'YEARLY', reads: [-26.71, 0] },
+    ]) {
+        // @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
+        test(`the tenant ends the subscription at once beside a change ${what}: credited as shown`, async (t) => {
+            const tenant = await inWinter(t, {
+                told: [
+                    schedulesFor(DECEMBER_2, 'ECO', 'pv-eco', cycle),
+                    failsUntil('2028-01-01T00:00'),
+                ],
+                steps: [['2026-12-20T09:00', endsAtOnce()]],
+            });
+
+            assertBookedAsShown(tenant, reads);
+        });
+    }
+
+    // At 49 until the end on the 10th, after which no move prices those days any
+    // more: whatever brings the tenant back takes the change's place.
+    describe('the tenant ended the subscription at once and comes back', () => {
+        const endedAtOnce = (t, comesBack) =>
+            aWinter(t, {
+                replacement: 'pv-standard-3',
+                tenant: { onSale: NEWER_AT_55, names: () => [] },
+                told: [schedulesFor(DECEMBER, 'ECO', 'pv-eco')],
+                steps: [
+                    ['2026-12-10T09:00', endsAtOnce()],
+                    ['2026-12-20T09:00', comesBack],
+                ],
+            });
+
+        test('on BUSINESS: the days until the end are charged as shown', async (t) => {
+            const tenant = await endedAtOnce(t, returnsTo('BUSINESS', 'MONTHLY'));
+
+            assertBookedAsShown(tenant, [99, 14.23], [0, 0]);
+            assert.equal(byMonth(tenant)[1], 113.23);
+        });
+
+        test('through a checkout offer: the days until the end are charged', async (t) => {
+            const tenant = await endedAtOnce(t, async (one) => {
+                const offer = await anOfferBesideADueChange(one);
+                await offer.concludes();
+            });
+
+            assert.equal(byMonth(tenant)[1], 69.23);
+        });
     });
 });
 

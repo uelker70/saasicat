@@ -578,16 +578,16 @@ describe('an end at once while a change is due', () => {
         };
     }
 
-    // 22 of 31 days: of 99 and 3 before the change, of 49 and 5 after it. The end
-    // of Warehouse alone settles no change, so its account waits: of December
-    // nothing is charged yet, and nothing would be given back.
-    for (const [ends, shownBefore, shownAfter] of [
-        ['the subscription', 70.26 + 2.13, 34.77 + 3.55],
-        ['the add-on', 0, 3.55],
+    // The change is due from the 1st, and neither end settles it, so the account
+    // waits: of December nothing is charged yet, and nothing would be given back.
+    // Once it is made, 22 of 31 days of 49 and 5 are.
+    for (const [ends, shownAfter] of [
+        ['the subscription', 34.77 + 3.55],
+        ['the add-on', 3.55],
     ]) {
         test(`${ends} ends once the change is made and the credit shown is the one booked`, async (t) => {
             const tenant = await toldOfAWithdrawal(t, { ends });
-            assert.equal(await tenant.creditShown(), Number(shownBefore.toFixed(2)));
+            assert.equal(await tenant.creditShown(), 0);
 
             await assert.rejects(tenant.endsIt(), refusedWith('CANCELLATION_TERMS_CHANGED'));
             assert.equal(tenant.subscription.plan, 'STANDARD');
@@ -606,12 +606,15 @@ describe('an end at once while a change is due', () => {
     }
 
     for (const [why, place, error] of REASONS) {
-        test(`where ${why}, the subscription ends all the same`, async (t) => {
+        // @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
+        test(`where ${why}, the subscription ends all the same, and nothing uncharged is credited`, async (t) => {
             const tenant = await toldOfAWithdrawal(t);
             tenant.failAt(place, error());
 
-            await tenant.endsIt();
+            const shown = await tenant.creditShown();
+            const { creditNet } = await tenant.endsIt();
 
+            assert.deepEqual([shown, creditNet, tenant.credited()], [0, 0, 0]);
             assert.deepEqual(tenant.subscription.canceledEffectiveAt, THE_TENTH);
             assert.deepEqual(theRunRecorded(tenant), ONE_FAILURE);
         });

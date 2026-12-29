@@ -2183,7 +2183,7 @@ _Tested by:_
         - in a trial, whose change its conversion makes, it asks nothing
     - an end at once while a change is due
         - ${ends} ends once the change is made and the credit shown is the one booked
-        - where ${why}, the subscription ends all the same
+        - where ${why}, the subscription ends all the same, and nothing uncharged is credited
         - where it is refused, the add-on ends all the same, and nothing uncharged is credited
         - one the port does not name, or that nothing makes, stands in no end’s way
         - at the very moment of the change the subscription’s end settles it, the add-on’s does not

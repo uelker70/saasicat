@@ -25,7 +25,10 @@ What is shown before the click is what is booked. The preview of a plan change,
 the offer of a newer version and the return name those periods in `openPeriods`,
 in the same rhythm as well, and the question before an end at once names them
 above the credit: "We have not yet charged you 49.00 net for 1 December to 31
-December. We do so as it ends and invoice it separately."
+December. We do so as it ends and invoice it separately." An end at once beside a
+scheduled change that is due and could not be made names no credit any more for a
+period not charged yet: at 99 and 3 a month, the page and the answer said 72.39, and
+the account booked nothing (`SC-PRIC-075`).
 
 Where a scheduled change is due and its contract is refused, the page of another
 plan or of a return says so before the tenant confirms, with the reason, as the
