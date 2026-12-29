@@ -14,7 +14,12 @@ import { Logger } from '@nestjs/common';
 import { DOWN, INCOMPLETE, answerTo, endsOn } from './helpers/a-choice-beside-a-due-change.js';
 import { ACTOR, theReturnOf } from './helpers/a-return-beside-a-due-change.js';
 import { utc } from './helpers/charge-journal.js';
-import { byTheYear, schedules, throughTheNights } from './helpers/nights-around-a-change.js';
+import {
+    byTheYear,
+    onStandard,
+    schedules,
+    throughTheNights,
+} from './helpers/nights-around-a-change.js';
 
 Logger.overrideLogger(false);
 
@@ -125,6 +130,34 @@ describe('the page of a plan change while the change before it is refused', () =
             assert.deepEqual(blockers, []);
         });
     }
+
+    test('leaves the period before a move it looks at uncharged', async (t) => {
+        const tenant = await throughTheNights(t, {
+            tenant: onStandard({ startedAt: utc('2026-10-15') }),
+            steps: [
+                [
+                    '2026-11-05T09:00',
+                    (one) =>
+                        one.tellsOfTheRetirement('pv-standard', 'pv-standard-3', utc('2026-12-01')),
+                ],
+                [
+                    '2026-11-10T09:00',
+                    (one) => one.schedule({ plan: 'ECO', names: 'pv-eco', at: utc('2026-12-15') }),
+                ],
+            ],
+            order: runsInVain(0),
+            until: '2026-11-14',
+        });
+        // From here on neither a renewal nor a run came: the period from
+        // 15 November is open, and the move and the change after it are due.
+        tenant.at(utc('2026-12-20'));
+
+        const { blockers } = await readsWithoutWriting(tenant, () =>
+            tenant.previewOfTheRoute('BUSINESS'),
+        );
+
+        assert.deepEqual(blockers, []);
+    });
 
     test('the click answers for itself where the store fails', async (t) => {
         const tenant = await onTheTenth(t, [TO_THE_MONTH, refuses(DOWN)]);

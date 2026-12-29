@@ -589,7 +589,7 @@ export class RetirementMoveService {
         moving: Moving,
     ): Promise<{ failure?: MoveFailure | null; refusal: HttpException | null }> {
         try {
-            const decided = await this.decide(notice, moving);
+            const decided = await this.decide(notice, moving, null);
             return decided instanceof MoveNotMade ? decided : { refusal: null };
         } catch (error) {
             if (!(error instanceof MoveNotMade)) throw error;
@@ -775,12 +775,13 @@ export class RetirementMoveService {
      * move prices from there, so one a step of an add-on wrote late is in force on
      * no day beside it, and nothing would price the time before the date that
      * waited for that one any more. Where the account cannot be written, the move
-     * stays due.
+     * stays due. With `moved` null nothing is charged: whoever asks only what
+     * would become of the move leaves the account as it is.
      */
     private async decide(
         notice: VersionRetiredNotice,
         moving: Moving,
-        moved: BookingMoved,
+        moved: BookingMoved | null,
     ): Promise<MoveDecided | MoveNotMade> {
         const now = moving.clock();
         const sub = await this.standingToBeMoved(notice, moving);
@@ -791,7 +792,9 @@ export class RetirementMoveService {
             moving,
             at,
             until,
-            chargesFirst: () => recordChargesBefore(this.charges, notice.tenantId, at, moved),
+            ...(moved && {
+                chargesFirst: () => recordChargesBefore(this.charges, notice.tenantId, at, moved),
+            }),
         });
     }
 

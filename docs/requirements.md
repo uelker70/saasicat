@@ -13513,6 +13513,7 @@ _Tested by:_
         - names the reason and the plan of that change, as the click does: ${what}
         - names one cause once, where the contract chosen would be refused for it too
         - names nothing where ${what}
+        - leaves the period before a move it looks at uncharged
         - the click answers for itself where the store fails
         - names nothing the day before the change is due
         - names nothing where no change of theirs is due, whatever refuses the move
