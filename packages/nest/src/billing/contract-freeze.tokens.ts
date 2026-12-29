@@ -171,6 +171,11 @@ export interface ContractFreezePort {
      * of version, an add-on ended at once, and what a run makes on a date are
      * written with their contract instead (`composeForAChange`).
      *
+     * The tenant's first contract is written for the subscription as it stands
+     * under the lock on it (`SC-SUB-063`): refused with
+     * `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where that is over by
+     * `effectiveFrom`, and ending where it ends, whatever `endsAt` says.
+     *
      * Reads and writes on transactions of its own, so it is never called inside
      * one that holds the lock on the subscription.
      */
@@ -192,7 +197,8 @@ export interface ContractFreezePort {
          * subscription is allowed, and each one supersedes the capped contract
          * with a fresh one. Without this the replacement is uncapped and the
          * ending is lost — repaired once at the cancellation, undone by the
-         * next change.
+         * next change. For a first contract it stands only where the
+         * subscription records no end, or the platform finds none.
          */
         endsAt: Date | null,
         /**
@@ -433,7 +439,7 @@ export interface EndsAddOnsContractTerms {
  * change's moment the freeze refuses it with `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`
  * and writes nothing: a first contract would be one nobody concluded
  * (`SC-SUB-055`). A change the subscriber or the operator confirms leaves it
- * out, and may write the first.
+ * out, and may write the first, while the subscription runs (`SC-SUB-063`).
  */
 export interface SuccessorOnlyContractTerms {
     readonly onlyAsSuccessor: boolean;

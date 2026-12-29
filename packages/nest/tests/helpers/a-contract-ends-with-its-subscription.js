@@ -185,32 +185,37 @@ export function freezeOver({ ports }, contracts = ports.contracts) {
     );
 }
 
+/** The parties of a contract with the tenant's subscriber, as `subscribers` keeps it. */
+export async function partiesOf(subscribers) {
+    const { id, customerNumber, legalName } = await subscribers.findByTenantId(TENANT);
+    return {
+        subscriberId: id,
+        subscriber: {
+            customerNumber,
+            legalName,
+            vatId: null,
+            taxNumber: null,
+            addressLine1: null,
+            addressLine2: null,
+            postalCode: null,
+            city: null,
+            country: null,
+        },
+        issuer: { ...ISSUER_PARTY },
+    };
+}
+
 /**
  * The contract in force since `from`, open-ended, concluded with the tenant's
  * subscriber at fourteen days of notice — or as `overrides` says.
  */
 export async function aContractInForce({ ports, subscribers }, from, overrides = {}) {
-    const subscriber = await subscribers.findByTenantId(TENANT);
     return ports.contracts.create({
         tenantId: TENANT,
         status: 'active',
         effectiveFrom: from,
         effectiveUntil: null,
-        parties: {
-            subscriberId: subscriber.id,
-            subscriber: {
-                customerNumber: subscriber.customerNumber,
-                legalName: subscriber.legalName,
-                vatId: null,
-                taxNumber: null,
-                addressLine1: null,
-                addressLine2: null,
-                postalCode: null,
-                city: null,
-                country: null,
-            },
-            issuer: { ...ISSUER_PARTY },
-        },
+        parties: await partiesOf(subscribers),
         cancellationNoticeDays: 14,
         termsVersion: null,
         agreedAt: from,

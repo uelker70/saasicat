@@ -361,9 +361,10 @@ export async function aTenantAboutToChange(
         features: plannedOnly.map((key) => ({ key, name: key, plannedOnly: true })),
     });
     const reads = async () => entitledTo(account);
+    const subscriptionRows = { findByTenantId: reads, findByTenantIdLocked: reads };
     const entitlements = new EntitlementService(
         catalogs,
-        { findByTenantId: reads, findByTenantIdLocked: reads },
+        subscriptionRows,
         { findActive: async (planKey) => PLAN_VERSIONS[onSale[planKey]] },
         transactions,
         null,
@@ -407,15 +408,10 @@ export async function aTenantAboutToChange(
         plans,
         notices,
         readsBookings ? bookings : null,
-        new BookingLock(
-            transactions,
-            { findByTenantIdLocked: reads },
-            bookings,
-            entitlements,
-            account.contracts,
-        ),
+        new BookingLock(transactions, subscriptionRows, bookings, entitlements, account.contracts),
         bundles,
         {
+            ...subscriptionRows,
             findByTenantIdLocked: async () => {
                 const { planVersionId, ...record } = await reads();
                 return saysWhatIsBound ? { ...record, planVersionId } : record;

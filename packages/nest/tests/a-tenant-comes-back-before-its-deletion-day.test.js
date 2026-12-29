@@ -445,6 +445,87 @@ describe('a return that is refused writes nothing', () => {
     });
 });
 
+// @requirement SC-SUB-063 — A first contract ends with its subscription, and none begins once that is over
+describe('a contract written beside a return, or on its way since before the end', () => {
+    const A_MOMENT_LATER = new Date(RETURN_AT.getTime() + 1);
+
+    for (const [name, from] of [
+        ['that runs', RETURN_AT],
+        ['that begins later', A_MOMENT_LATER],
+    ]) {
+        test(`one ${name}, written once the return is being written: refused, and all of the return taken back`, async () => {
+            const tenant = await aTenantThatEnded();
+            const before = await whatIsKept(tenant);
+            const held = aReturnHeldAtItsWrite(tenant);
+
+            const returning = tenant.service.takeOut(TENANT, STANDARD_MONTHLY, ADMIN, RETURN_AT);
+            await held.arrived;
+            await contracted(tenant, TENANT, from);
+            held.open();
+
+            await assert.rejects(returning, refusedWith('SUBSCRIPTION_CONTRACT_CHANGED'));
+            assert.deepEqual(await whatIsKept(tenant), { ...before, contracts: 1 });
+            assert.deepEqual(tenant.calls.audited, []);
+        });
+    }
+
+    test('one that is over by the return, written once the return is being written: the tenant comes back', async () => {
+        const tenant = await aTenantThatEnded();
+        const held = aReturnHeldAtItsWrite(tenant);
+
+        const returning = tenant.service.takeOut(TENANT, STANDARD_MONTHLY, ADMIN, RETURN_AT);
+        await held.arrived;
+        await contracted(tenant, TENANT, new Date('2026-01-01T00:00:00.000Z'), RETURN_AT);
+        held.open();
+
+        await returning;
+        assert.equal(tenant.subscription.row.status, 'ACTIVE');
+    });
+
+    const A_DAY_BEFORE_THE_END = new Date(ENDED.getTime() - 86_400_000);
+    for (const [name, from, written] of [
+        ['from the end on', ENDED, []],
+        ['from a day before the end', A_DAY_BEFORE_THE_END, [ENDED]],
+    ]) {
+        const onItsWay = async () => {
+            const tenant = await aTenantThatEnded();
+            const freezing = tenant.freeze
+                .freezeOnPlanChange(TENANT, 'STANDARD', 'MONTHLY', from, null)
+                .then(
+                    () => null,
+                    (error) => error.response?.code,
+                );
+            assert.equal(
+                await freezing,
+                written.length > 0 ? null : 'SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED',
+            );
+            assert.deepEqual(
+                (await contractsOf(tenant)).map((contract) => contract.effectiveUntil),
+                written,
+            );
+            return tenant;
+        };
+
+        test(`the first contract of a change made before it, ${name}: the tenant can come back`, async () => {
+            const tenant = await onItsWay();
+
+            await tenant.service.takeOut(TENANT, STANDARD_MONTHLY, ADMIN, RETURN_AT);
+
+            assert.equal(tenant.subscription.row.status, 'ACTIVE');
+        });
+
+        test(`the first contract of a change made before it, ${name}: the tenant is deleted on its day`, async () => {
+            const tenant = await onItsWay();
+
+            assert.deepEqual(await tenant.run.service.deleteDue(DELETION_DAY), {
+                deleted: 1,
+                halted: 0,
+                failed: 0,
+            });
+        });
+    }
+});
+
 // @requirement SC-CANC-036 — A tenant that cannot come back because a contract still runs is told so
 describe('a contract that still runs although the subscription ended', () => {
     const BEFORE = new Date('2026-01-01T00:00:00.000Z');

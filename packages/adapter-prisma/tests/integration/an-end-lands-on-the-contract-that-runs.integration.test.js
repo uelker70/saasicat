@@ -1,5 +1,5 @@
 // A subscription's end is written into the contract that runs when it is
-// written, and into none another writer replaced meanwhile (`SC-CANC-041`) —
+// written, and into none another writer replaced meanwhile (`SC-CANC-047`) —
 // against PostgreSQL, through this adapter. That the end waits for a successor
 // whose transaction is still open, and that the statement ending the contract
 // finds it replaced then, only a database shows.
@@ -30,7 +30,7 @@ after(() => prisma.$disconnect());
 
 const aRunningInstallation = () => anInstallation(prisma, A_RUNNING_SUBSCRIPTION);
 
-// @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+// @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
 describe('a contract ended while a successor takes its place, against PostgreSQL', () => {
     beforeEach(() => rebuildFromReferenceSchema(prisma));
 

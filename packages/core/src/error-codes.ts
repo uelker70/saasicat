@@ -966,11 +966,13 @@ export const CONTRACT_ERROR_CODES = {
      */
     SUBSCRIPTION_CONTRACT_CHANGED: 'SUBSCRIPTION_CONTRACT_CHANGED',
     /**
-     * A run of the platform would have written the tenant's first contract:
-     * no contract is in force at `params.at` for the one it writes to succeed,
-     * and a run concludes none in the subscriber's place (`SC-SUB-055`,
-     * `SC-BUN-092`). Nothing was written. A change the subscriber confirms
-     * writes a first contract; a run that meets this leaves its change undone.
+     * The tenant's first contract is not written, for one of two reasons. A run
+     * of the platform would have written it: no contract is in force at
+     * `params.at` for its own to succeed, and a run concludes none in the
+     * subscriber's place (`SC-SUB-055`, `SC-BUN-092`), so it leaves its change
+     * undone. Or the subscription is over at `params.at`, whoever asked
+     * (`SC-SUB-063`): nothing is owed under it from then on. Nothing was
+     * written.
      */
     SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED: 'SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED',
     /**

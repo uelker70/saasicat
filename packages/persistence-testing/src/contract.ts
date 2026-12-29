@@ -5616,7 +5616,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(unchanged?.effectiveUntil, null, 'still running');
         });
 
-        // @requirement SC-CANC-041
+        // @requirement SC-CANC-047
         test('an end is written into a contract that runs, earlier or later, and into none that is over', async (t) => {
             // A successor may take a contract's place after the caller that
             // ends it read it. An end written by the id alone would land in the

@@ -7,7 +7,10 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { anInstallationInMemory } from './helpers/a-contract-ends-with-its-subscription.js';
+import { firstContractsOver } from './helpers/a-first-contract-beside-an-end.js';
 import { aLockOver, race, rowLocks, untilSettled } from './helpers/row-locks.js';
+import { TENANT } from './helpers/subscription-return.js';
 
 const AT = new Date('2026-11-16T00:00:00.000Z');
 const TAKEN_INSIDE = {
@@ -99,6 +102,41 @@ describe('the lock on a subscription, taken inside a write under it', () => {
         await settled(lock.book('t1', DECIDED, () => lock.book('t1', DECIDED, WRITTEN)));
 
         assert.equal((await lock.book('t1', DECIDED, WRITTEN)).written, 'written');
+    });
+});
+
+describe('a first contract asked for inside a write under the lock', () => {
+    const FROM = new Date('2026-11-16T00:00:00.000Z');
+    const asksForOne = (installation) =>
+        firstContractsOver(installation).freezeOnPlanChange(TENANT, 'STANDARD', 'MONTHLY', FROM);
+
+    test('of the same tenant, or of another: refused at once, and none is written', async () => {
+        for (const holder of ['t1', 't2']) {
+            const { lockOf } = twoTenants();
+            const installation = anInstallationInMemory();
+
+            const { error } = await settled(
+                lockOf('outer').writeAsItStands(holder, () => asksForOne(installation)),
+            );
+
+            assert.equal(error?.message, TAKEN_INSIDE.message);
+            assert.deepEqual(await installation.ports.contracts.list({ tenantId: TENANT }), []);
+        }
+    });
+
+    test('beside a write of another tenant that holds its own: it does not wait', async () => {
+        const { locks, lockOf } = twoTenants();
+        const installation = anInstallationInMemory();
+
+        const [held, asked] = await race(
+            locks,
+            { who: 'other', run: () => lockOf('other').writeAsItStands('t2', WRITTEN) },
+            { who: 'none', run: () => asksForOne(installation) },
+        );
+
+        assert.equal(held.value, 'written');
+        assert.equal(asked.status, 'fulfilled', String(asked.reason));
+        assert.equal((await installation.ports.contracts.list({ tenantId: TENANT })).length, 1);
     });
 });
 

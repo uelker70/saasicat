@@ -2,6 +2,8 @@
 // (`SC-CANC-018`) — against PostgreSQL, through this adapter. That a write of
 // the subscription waits for the lock the end of its contract holds, and that
 // the contract is ended on the transaction that holds it, only a database shows.
+// So is that the end waits for a first contract being written, and that one whose
+// write fails leaves nothing (`SC-SUB-063`).
 //
 // Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database, as the
 // contract suite does: it drops and recreates the `public` schema.
@@ -16,6 +18,16 @@ import {
     assertTheCancellationWhileAnEndAtOnceEndsTheContract,
     assertTheContractIsReadAndEndedOnTheLocksTransaction,
 } from '../../../nest/tests/helpers/a-contract-ends-with-its-subscription.js';
+import {
+    ENDS_BY_ITS_START,
+    assertAFailedEndLeavesNoContract,
+    assertAnEndWaitsForTheFirstContract,
+    assertItEndsOnTheDayACancellationLands,
+    assertItEndsWithAnEndAtOnce,
+    assertNoneBesideTheContractOfAReturn,
+    assertNoneForASubscriptionThatIsOver,
+    assertTheSecondOfTwoSucceedsTheFirst,
+} from '../../../nest/tests/helpers/a-first-contract-beside-an-end.js';
 import { anInstallation, emptied } from './support/an-installation-with-an-ended-pilot.mjs';
 import { openDisposableDatabase } from './support/disposable-database.mjs';
 
@@ -43,4 +55,32 @@ describe('a contract ends where its subscription does, whichever end is written 
     // @requirement SC-COMP-025 — The platform reads and writes a tenant's data on the transaction it has open
     test('the contract is read and ended on the transaction that holds the lock, and beside it nowhere', async () =>
         assertTheContractIsReadAndEndedOnTheLocksTransaction(await aRunningInstallation()));
+});
+
+// @requirement SC-SUB-063 — A first contract ends with its subscription, and none begins once that is over
+describe('a first contract and an end at the same moment, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    for (const [when, earlier] of Object.entries(ENDS_BY_ITS_START)) {
+        test(`the subscription ended ${when} its start, once it was composed: none is written`, async () =>
+            assertNoneForASubscriptionThatIsOver(await aRunningInstallation(), earlier));
+    }
+
+    test('the subscription ended a moment after its start: it is written with that end', async () =>
+        assertItEndsWithAnEndAtOnce(await aRunningInstallation()));
+
+    test('the subscription was cancelled for a later day once it was composed: it ends on that day', async () =>
+        assertItEndsOnTheDayACancellationLands(await aRunningInstallation()));
+
+    test('it has the lock first: the end waits, and ends it', async () =>
+        assertAnEndWaitsForTheFirstContract(await aRunningInstallation()));
+
+    test('two at once: the second waits and succeeds the first, and one runs', async () =>
+        assertTheSecondOfTwoSucceedsTheFirst(await aRunningInstallation()));
+
+    test('the tenant came back meanwhile: none is written beside the contract of the return', async () =>
+        assertNoneBesideTheContractOfAReturn(await aRunningInstallation()));
+
+    test('its end cannot be written: no contract stays', async () =>
+        assertAFailedEndLeavesNoContract(await aRunningInstallation()));
 });

@@ -552,7 +552,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     SUBSCRIPTION_CONTRACT_CHANGED:
         "The contracts of tenant '{tenantId}' changed while a successor was being written or a contract was being ended, or one begins after the moment the successor would take effect, so it would run beside another. Nothing was written.",
     SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED:
-        "Tenant '{tenantId}' has no contract in force at {at} for this change's contract to succeed, and a run concludes none in the subscriber's place. Nothing was written.",
+        "Tenant '{tenantId}' has no contract in force at {at} for this change's contract to succeed, or its subscription has ended by then. A run concludes no contract in the subscriber's place, and none is written for a subscription that is over. Nothing was written.",
     // ── subscriber ──
     SUBSCRIBER_REQUIRED:
         "Tenant '{tenantId}' has no subscriber. Nothing is agreed or charged without the party to it: create the tenant's subscriber first.",

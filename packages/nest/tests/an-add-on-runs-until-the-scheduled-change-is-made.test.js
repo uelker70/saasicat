@@ -20,7 +20,6 @@ import 'reflect-metadata';
 import {
     AddOnsBesideAChangeService,
     CoveredAddOnEndService,
-    SubscriptionContractFreezeService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { EntitlementService } from '../dist/entitlement/index.js';
@@ -31,6 +30,7 @@ import {
     FakeSubscriptionRepository,
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { PARTIES } from './helpers/charge-journal.js';
 import { addOn, bookingStore, transactionsOver } from './helpers/covered-add-ons.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
@@ -124,11 +124,11 @@ async function aTenant() {
         requireForTenant: async () => ({ id: PARTIES.subscriberId }),
         contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
     });
-    const freeze = new SubscriptionContractFreezeService(
-        givenPlanCatalogSource(CATALOG),
+    const freeze = aContractFreeze({
+        catalogs: givenPlanCatalogSource(CATALOG),
         entitlements,
-        contractService,
-        {
+        contracts: contractService,
+        source: {
             findBoundPlanVersion: async () =>
                 boundPlanVersion(PLANS[subscription.plan], subscription.planVersionId),
             // Every booking is billed, a cancelled one included, the way both
@@ -152,23 +152,18 @@ async function aTenant() {
                 bundleVersionIds: account.bookings.map((b) => b.bundleVersionId),
             }),
         },
-        discountsOverAccount(contractService, account),
-        undefined,
-        { findForTenant: async () => ({ ...subscription }) },
-        null,
-        null,
-        {
+        discounts: discountsOverAccount(contractService, account),
+        subscriptions: { findForTenant: async () => ({ ...subscription }) },
+        plans: {
             findVersionById: async (id) =>
                 versionsSold.find((version) => version.id === id) ?? null,
             findActivePlanVersion: async (key) =>
                 versionsSold.find((version) => version.planId === key) ?? null,
         },
-        null,
-        store,
-        undefined,
-        { findVersionById: async (id) => VERSIONS[id] ?? null },
-        subscriptions,
-    );
+        bookings: store,
+        addOnVersions: { findVersionById: async (id) => VERSIONS[id] ?? null },
+        subscriptionOf: (tenantId) => subscriptions.findByTenantId(tenantId),
+    });
     /** A contract written again with the plan as it is, as a booking's change writes it. */
     const refreeze = (at) => freeze.freezeOnPlanChange('t1', 'STANDARD', 'YEARLY', at, null);
 

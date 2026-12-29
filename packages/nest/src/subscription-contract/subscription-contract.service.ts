@@ -96,8 +96,9 @@ export function contractChanged(tenantId: string): ConflictException {
 }
 
 /**
- * The refusal of a run's contract where no contract of the tenant is in force
- * at `at` for it to succeed: written, it would be one nobody concluded.
+ * The refusal of a tenant's first contract, which would begin at `at`: a run's,
+ * which has none in force to succeed and would be one nobody concluded, or
+ * anybody's where the subscription is over by then.
  */
 export function contractNoneToSucceed(tenantId: string, at: Date): ConflictException {
     return new ConflictException(

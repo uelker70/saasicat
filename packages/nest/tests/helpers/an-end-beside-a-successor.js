@@ -5,7 +5,7 @@
 // between the moment the end of the subscription reads the contract
 // (`endOnCancellation`) and the moment it ends it. Whatever runs then has to
 // end where the subscription does, and the contract replaced stays the closed
-// document it became (`SC-CANC-041`). Run over the in-memory ports here and over
+// document it became (`SC-CANC-047`). Run over the in-memory ports here and over
 // both shipped adapters against PostgreSQL in theirs, since only a database
 // shows that the condition is in the statement that writes the end.
 //

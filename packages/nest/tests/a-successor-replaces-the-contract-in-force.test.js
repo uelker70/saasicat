@@ -10,15 +10,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-    SubscriptionContractFreezeService,
-    givenPlanCatalogSource,
-} from '../dist/billing/index.js';
+import { givenPlanCatalogSource } from '../dist/billing/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import {
     FakeSubscriptionContractRepository,
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { anAccount, line, utc } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
@@ -487,15 +485,15 @@ const plan = {
  * where it says, and the subscription from `subscriptions` where given.
  */
 function freezeOver(t, source = {}, subscriptions = null) {
-    return new SubscriptionContractFreezeService(
-        givenPlanCatalogSource({
+    return aContractFreeze({
+        catalogs: givenPlanCatalogSource({
             schemaVersion: 1,
             app: { name: 'Demo' },
             currency: 'EUR',
             vatRate: 19,
             plans: [plan],
         }),
-        {
+        entitlements: {
             computeContractLimits: async () => ({
                 limits: { plan: 'STANDARD', quotas: {}, features: new Set() },
                 leftOutBundleVersionIds: [],
@@ -503,16 +501,15 @@ function freezeOver(t, source = {}, subscriptions = null) {
             ...NAMES_AS_WRITTEN,
             invalidateTenant() {},
         },
-        t.service,
-        {
+        contracts: t.service,
+        source: {
             findBoundPlanVersion: async () => boundPlanVersion(plan, 'pv-1'),
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
             ...source,
         },
-        discountsFromTheContract(t.service),
-        null,
+        discounts: discountsFromTheContract(t.service),
         subscriptions,
-    );
+    });
 }
 
 // @requirement SC-CHG-056 — A contract is composed from what runs when it is written, or not written
@@ -632,7 +629,7 @@ describe('a plan change beside another writer', () => {
         return written.effectiveUntil?.toISOString() ?? null;
     }
 
-    // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+    // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
     test('a change that read the subscription before its cancellation writes a contract that ends with it', async () => {
         assert.equal(
             await endWrittenOver(null, CANCELLED_FOR),
@@ -641,7 +638,7 @@ describe('a plan change beside another writer', () => {
         );
     });
 
-    // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+    // @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
     test('and one that read a later end writes the end the subscription has', async () => {
         assert.equal(
             await endWrittenOver(new Date('2027-06-30T22:00:00.000Z'), CANCELLED_FOR),

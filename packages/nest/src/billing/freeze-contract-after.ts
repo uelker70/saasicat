@@ -3,7 +3,10 @@ import type { BillingCycle, ContractAgreement, SubscriptionUsageRecord } from '@
 
 import { cancellationLandsAt, type CancellationDates } from '../entitlement/landed-cancellation.js';
 import { hasContractToSucceed } from './a-change-a-run-makes.js';
-import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
+import {
+    isNoneToSucceed,
+    type IntendedContract,
+} from '../subscription-contract/subscription-contract.service.js';
 import type { ContractChangeTerms, ContractFreezePort } from './contract-freeze.tokens.js';
 
 /** The contract a change freezes: the plan and rhythm it leaves, from when, and until when. */
@@ -106,6 +109,9 @@ export async function wouldWriteAFirstContract(
  * contract (`writeWithItsContract`), and calls of the freeze that only log go
  * through here, so that is checked from the source. Without a freeze port
  * nothing is frozen and entitlements stay resolved from the version bound.
+ *
+ * Not logged where no contract is due: the subscription is over as this one
+ * would begin, or it could only succeed one and none is in force.
  */
 export async function freezeHealedByTheJournal(
     contractFreeze: ContractFreezePort | null,
@@ -125,7 +131,11 @@ export async function freezeHealedByTheJournal(
             ...changeTermsOf(terms),
         );
     } catch (err) {
-        logger.error(`Contract freeze after ${change} failed (tenant ${tenantId}): ${String(err)}`);
+        if (!isNoneToSucceed(err)) {
+            logger.error(
+                `Contract freeze after ${change} failed (tenant ${tenantId}): ${String(err)}`,
+            );
+        }
     }
 }
 

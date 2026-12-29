@@ -13,6 +13,7 @@ import type {
     SubscriptionContractPriceSnapshot,
     SubscriptionContractRecord,
     SubscriptionNoticeRepository,
+    SubscriptionRecord,
     SubscriptionRepository,
     SubscriptionUsagePort,
     TenantSubscriptionWritePort,
@@ -28,7 +29,7 @@ import {
     SUBSCRIPTION_REPOSITORY_TOKEN,
 } from '../entitlement/entitlement.tokens.js';
 import type { StandingNames } from '../entitlement/feature-aliases.js';
-import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { cancellationLandsAt, subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
 import { compareBookingIds } from './booking-id-order.js';
 import { BookingLock } from './booking-lock.js';
 import {
@@ -38,6 +39,7 @@ import {
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
     type IntendedContract,
+    type SuccessorOptions,
     withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import type { SuccessorAgreement } from '../subscription-contract/contract-agreement.js';
@@ -327,9 +329,14 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         @Inject(BUNDLE_REPOSITORY_TOKEN)
         private readonly bundles: BundleRepository | null = null,
         // Reads which version the subscription is bound to once a change is
-        // written, on the transaction its contract is written on.
+        // written, on the transaction its contract is written on, and where a
+        // subscription that gets its first contract ends: the store the lock
+        // reads too.
         @Inject(SUBSCRIPTION_REPOSITORY_TOKEN)
-        private readonly boundTo: Pick<SubscriptionRepository, 'findByTenantIdLocked'>,
+        private readonly subscriptionRows: Pick<
+            SubscriptionRepository,
+            'findByTenantId' | 'findByTenantIdLocked'
+        >,
     ) {
         // Said once, at start. A write that does not bind is wrong for every
         // tenant at once: a change would name one version in its contract and
@@ -505,7 +512,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         { tenantId, originalPlanVersionId: named }: CreateSubscriptionContractData,
         tx: TransactionContext,
     ): Promise<void> {
-        const bound = (await this.boundTo.findByTenantIdLocked(tenantId, tx))?.planVersionId;
+        const bound = (await this.subscriptionRows.findByTenantIdLocked(tenantId, tx))
+            ?.planVersionId;
         if (!bound || !named || bound === named) return;
         throw new Error(
             `The change left the subscription on plan version '${bound}', and its contract names ` +
@@ -905,6 +913,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         endsAt: Date | null = null,
         terms?: ContractChangeTerms,
     ): Promise<void> {
+        const onlyAsSuccessor = terms?.onlyAsSuccessor === true;
+        const options = withComposedLines({ agreement: agreementOfChange(terms), onlyAsSuccessor });
+        const compose = (until: Date | null) =>
+            this.composeOnPlanChange(tenantId, newPlan, billingCycle, effectiveFrom, until, terms);
         for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
             // The contract in force is read before the successor is composed,
             // and both again at each attempt. A writer that replaced it in
@@ -912,23 +924,20 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             // composed before that and written over its contract, this one
             // would bring back what had ended.
             const previous = await this.contracts.findActiveByTenantId(tenantId, effectiveFrom);
-            const data = await this.composeOnPlanChange(
-                tenantId,
-                newPlan,
-                billingCycle,
-                effectiveFrom,
-                await this.endToWriteOver(previous, tenantId, endsAt),
-                terms,
-            );
-            const written = await this.contracts.writeSuccessor(
-                previous,
-                data,
-                effectiveFrom,
-                withComposedLines({
-                    agreement: agreementOfChange(terms),
-                    onlyAsSuccessor: terms?.onlyAsSuccessor === true,
-                }),
-            );
+            const written =
+                previous || onlyAsSuccessor
+                    ? await this.contracts.writeSuccessor(
+                          previous,
+                          await compose(await this.endToWriteOver(previous, tenantId, endsAt)),
+                          effectiveFrom,
+                          options,
+                      )
+                    : await this.writeTheFirst(
+                          tenantId,
+                          { effectiveFrom, endsAt },
+                          compose,
+                          options,
+                      );
             if (written) {
                 // The next read uses the new contract snapshot.
                 this.entitlements.invalidateTenant(tenantId);
@@ -936,6 +945,50 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             }
         }
         throw contractChanged(tenantId);
+    }
+
+    /**
+     * Writes the first contract of `tenantId` from `effectiveFrom`, in nobody's
+     * place, for the subscription as it stands under the lock on it: refused
+     * where that is over by then, and ending where that ends, whatever the
+     * caller read. No contract ran to carry an end to the caller, and an end
+     * found no contract to end: written past it, this one would run for good.
+     * An end written once this has the lock waits, and ends this contract
+     * (`endOnCancellation`). `endsAt` stands where the subscription records no
+     * end, or none is found. It is composed for the subscription as the lock's
+     * own store reads it before the lock, so that the two readings differ only
+     * where the row moved.
+     *
+     * `null`, nothing written, where the subscription ends elsewhere under the
+     * lock than the contract was composed for, or a contract runs by then.
+     */
+    private async writeTheFirst(
+        tenantId: string,
+        { effectiveFrom, endsAt }: Pick<IntendedContract, 'effectiveFrom' | 'endsAt'>,
+        compose: (endsAt: Date | null) => Promise<CreateSubscriptionContractData>,
+        options: SuccessorOptions,
+    ): Promise<SubscriptionContractRecord | null> {
+        const endOf = (subscription: SubscriptionRecord | null): Date | null => {
+            if (!subscription) return endsAt;
+            if (subscriptionHasEnded(subscription, effectiveFrom)) {
+                throw contractNoneToSucceed(tenantId, effectiveFrom);
+            }
+            return cancellationLandsAt(subscription) ?? endsAt;
+        };
+        const data = await compose(endOf(await this.subscriptionRows.findByTenantId(tenantId)));
+        return this.lock.writeAsItStands(tenantId, async (subscription, tx) => {
+            const end = endOf(subscription);
+            if (end?.getTime() !== data.effectiveUntil?.getTime()) return null;
+            const written = await this.contracts.writeSuccessor(
+                null,
+                data,
+                effectiveFrom,
+                options,
+                tx,
+            );
+            if (!written || !subscription || !end) return written;
+            return this.endWith(written, tenantId, subscription, end, tx);
+        });
     }
 
     /**

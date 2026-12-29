@@ -11,7 +11,9 @@
 // Whichever comes second waits for the first to commit, and reads what it
 // wrote. A write that only refers to the row, such as a booking or a promo
 // redemption on another connection, does not wait for it; what keeps a booking
-// from slipping past a holder is that every booking takes the lock first.
+// from slipping past a holder is that every booking takes the lock first. What
+// keeps a tenant's first contract from outliving the subscription is that the
+// freeze writes that one under the lock too.
 //
 // A write is decided before the lock and written under it. The decision
 // reads through the application's own ports, which take no transaction; the

@@ -16,10 +16,8 @@ import {
     subscriptionBundleMovedMeanwhile,
 } from '@saasicat/core';
 
-import {
-    SubscriptionContractFreezeService,
-    givenPlanCatalogSource,
-} from '../../dist/billing/index.js';
+import { givenPlanCatalogSource } from '../../dist/billing/index.js';
+import { aContractFreeze } from './a-contract-freeze.js';
 import { PARTIES, line } from './charge-journal.js';
 import { entitlementsGranting } from './subscription-fixtures.js';
 import { discountsOverAccount } from './discounts-as-charged.js';
@@ -494,23 +492,21 @@ export function contractFreezeOver(
             };
         },
     };
-    return new SubscriptionContractFreezeService(
-        givenPlanCatalogSource(plans.catalog),
+    return aContractFreeze({
+        catalogs: givenPlanCatalogSource(plans.catalog),
         entitlements,
         contracts,
         source,
-        discountsOverAccount(contracts, account, ledger),
-        undefined,
-        { findForTenant: async () => account.subscription },
+        discounts: discountsOverAccount(contracts, account, ledger),
+        subscriptions: { findForTenant: async () => account.subscription },
         promoCodes,
         reductions,
-        { ...soldFrom(plans), ...plans.repository },
-        account.notices,
-        store,
-        undefined,
-        { findVersionById: async (id) => versionOf(id) },
-        { findByTenantIdLocked: async () => subscriptionRecordOf(account.subscription) },
-    );
+        plans: { ...soldFrom(plans), ...plans.repository },
+        notices: account.notices,
+        bookings: store,
+        addOnVersions: { findVersionById: async (id) => versionOf(id) },
+        subscriptionOf: async () => subscriptionRecordOf(account.subscription),
+    });
 }
 
 /** Each plan of `plans.catalog` as the one version it sells, under the id a store binds (`subscriptionStore`). */

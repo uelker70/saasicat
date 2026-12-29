@@ -16,7 +16,7 @@ import {
     assertTheSuccessorIsEndedInItsStead,
 } from './helpers/an-end-beside-a-successor.js';
 
-// @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+// @requirement SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
 describe('a contract ended while a successor takes its place', () => {
     for (const [way, replaces] of Object.entries(SUCCESSORS)) {
         for (const [when, atOnce] of Object.entries(ENDS)) {

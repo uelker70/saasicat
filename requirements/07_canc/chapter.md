@@ -136,6 +136,25 @@ _Tested by:_
 
 ### SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
 
+🔵 _(Superseded on 2026-12-29 by `SC-CANC-047`.)_ A tenant cancels for 31 October while the operator
+carries a renamed feature into its contract, which writes a successor of it. Written into the
+contract just replaced, the end would leave the successor running for good: the tenant could not
+come back after 31 October until an operator ended that contract by hand, and would never be
+deleted. So an end is written only into a contract that runs. One that was replaced keeps the end
+its successor gave it, and the successor is ended where the subscription ends. A successor that
+begins after the subscription had already ended ends as it begins: it was never in force, and the
+register and the record say so. A change of plan or of an add-on that read the subscription before
+it was cancelled, and writes its contract after, writes the end the subscription has by then. Where
+the contract is replaced again at each attempt, the end is refused and logged rather than taken for
+written. Where it stops: without a transaction runner an end can fall between the two writes of a
+successor, and then finds neither contract; a first contract written for a subscription ended at
+once in between carries the end its caller read; and a contract replaced by a successor that began
+after the end keeps the successor's start as its end, a moment after the subscription's.
+
+_Source:_ #339
+
+### SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+
 🟢 A tenant cancels for 31 October while the operator carries a renamed feature into its contract,
 which writes a successor of it. Written into the contract just replaced, the end would leave the
 successor running for good: the tenant could not come back after 31 October until an operator ended
@@ -144,12 +163,12 @@ runs. One that was replaced keeps the end its successor gave it, and the success
 the subscription ends. A successor that begins after the subscription had already ended ends as it
 begins: it was never in force, and the register and the record say so. A change of plan or of an
 add-on that read the subscription before it was cancelled, and writes its contract after, writes the
-end the subscription has by then. Where the contract is replaced again at each attempt, the end is
+end the subscription has by then; where that contract is the tenant's first, `SC-SUB-063` says
+whether it is written at all. Where the contract is replaced again at each attempt, the end is
 refused and logged rather than taken for written. Where it stops: without a transaction runner an
-end can fall between the two writes of a successor, and then finds neither contract; a first
-contract written for a subscription ended at once in between carries the end its caller read; and a
-contract replaced by a successor that began after the end keeps the successor's start as its end, a
-moment after the subscription's.
+end can fall between the two writes of a successor, and then finds neither contract; and a contract
+replaced by a successor that began after the end keeps the successor's start as its end, a moment
+after the subscription's.
 
 _Source:_ #339
 
@@ -1042,7 +1061,7 @@ yet and the next run tries again; the ends of other tenants are recorded all the
 
 Where it stops: an installation that records no ends has no such run, and there a cancellation
 declared again ends the contract. A contract that begins after the end and replaced none is left as
-it is (`SC-CANC-041`). An end recorded already is not looked at again.
+it is (`SC-CANC-047`). An end recorded already is not looked at again.
 
 _Source:_ #338, #339 (decided 2026-12-29)
 

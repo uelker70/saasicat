@@ -111,9 +111,9 @@ properties it has while doing it.
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 118     |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 63      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 56      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 46      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 47      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 156     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 960 entries: 🟢 750 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 187 superseded, 🔴 8 withdrawn.
+Of 962 entries: 🟢 751 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 188 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -222,6 +222,7 @@ Of 960 entries: 🟢 750 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-044](#sc-chg-044--an-upgrade-made-before-a-late-renewal-is-quoted-for-the-period-that-runs-by-then),
 [SC-CHG-046](#sc-chg-046--a-change-made-at-once-names-what-is-still-charged-for-the-time-before),
 [SC-CHG-050](#sc-chg-050--a-contract-is-composed-from-what-runs-when-it-is-written-or-not-written),
+[SC-CANC-041](#sc-canc-041--a-subscriptions-end-lands-on-the-contract-that-runs-not-on-one-replaced-meanwhile),
 [SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
 [SC-CANC-042](#sc-canc-042--where-nothing-is-left-to-run-the-cancellation-lands-now-not-on-a-day-gone-by),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
@@ -348,7 +349,7 @@ Of 960 entries: 🟢 750 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 960 requirements. Do not edit by hand:
+Generated from `requirements/` — 962 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -10588,6 +10589,95 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-SUB-063 — A first contract ends with its subscription, and none begins once that is over
+
+🟢 💰 A tenant books an add-on and ends the subscription in the same moment, and the contract that
+follows the booking is still to be written. No contract ran for the end to be written into, and
+none told whoever writes this one of the end: written as decided, it would run on for good, the
+tenant could not come back until an operator ended it, and would never be deleted. So a first
+contract is written for the subscription as it stands when it is written, read under the lock on
+it. For one that is over as the contract would begin, none is written: refused with
+`SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` and charged nothing, and after a booking or an activation
+nothing is reported as failed. For one that ends later, by a cancellation or an end at once, the
+contract ends there, whatever its caller knew. An add-on booked on 16 November beside a subscription
+ended at once on 19 November is charged for those three days, whichever of the two came to its
+contract first.
+
+A return that finds a contract written meanwhile is refused with `SUBSCRIPTION_CONTRACT_CHANGED`,
+and nothing of it is written: two contracts would run beside each other from its first day.
+
+Where it stops: where the platform finds no subscription, or one that records no end, the end the
+caller names stands; and a first contract an application writes through the contract service
+itself, past the freeze, ends where the application says.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a first contract and an end at the same moment, against PostgreSQL
+        - the subscription ended ${when} its start, once it was composed: none is written
+        - the subscription ended a moment after its start: it is written with that end
+        - the subscription was cancelled for a later day once it was composed: it ends on that day
+        - it has the lock first: the end waits, and ends it
+        - two at once: the second waits and succeeds the first, and one runs
+        - the tenant came back meanwhile: none is written beside the contract of the return
+        - its end cannot be written: no contract stays
+- `packages/adapter-drizzle/tests/integration/a-return-beside-a-deletion.integration.test.js`
+    - a tenant coming back while another contract of it is written, against PostgreSQL
+        - alone: the return writes its contract
+        - one committed once the return began to write: refused, and nothing of the return stands
+        - one written under the lock on the subscription: the return waits, finds it and is refused
+- `packages/adapter-prisma/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a first contract and an end at the same moment, against PostgreSQL
+        - the subscription ended ${when} its start, once it was composed: none is written
+        - the subscription ended a moment after its start: it is written with that end
+        - the subscription was cancelled for a later day once it was composed: it ends on that day
+        - it has the lock first: the end waits, and ends it
+        - two at once: the second waits and succeeds the first, and one runs
+        - the tenant came back meanwhile: none is written beside the contract of the return
+        - its end cannot be written: no contract stays
+- `packages/adapter-prisma/tests/integration/a-return-beside-a-deletion.integration.test.js`
+    - a tenant coming back while another contract of it is written, against PostgreSQL
+        - alone: the return writes its contract
+        - one committed once the return began to write: refused, and nothing of the return stands
+        - one written under the lock on the subscription: the return waits, finds it and is refused
+- `packages/nest/tests/a-first-contract-stands-with-its-subscription.test.js`
+    - an add-on is booked and the subscription ended at once, its contract still to be written
+        - at the same moment, under the contract it is on: that contract is the last, nothing is
+          charged after it, and nothing is logged
+        - at the same moment, under no contract: none is written, and nothing is charged
+        - three days later, ${under}: the time it was used is charged as where the contract came
+          first
+        - a change of plan in its place is refused, the subscription having moved, and writes no
+          contract
+        - a cancellation for 1 December in its place: the contract of the booking ends on that day,
+          and so does what is charged
+    - where a first contract ends, by what its caller read and what the subscription records
+        - ${what}: ${until?.toISOString().slice(0, 10) ?? 'it runs on'}
+        - a subscription ${what}: refused, and nothing is written
+        - asked for twice, as a call that is repeated does: one contract
+    - a first contract and an end at the same moment
+        - the subscription ended ${when} its start, once it was composed: none is written
+        - the subscription ended a moment after its start: it is written with that end
+        - the subscription was cancelled for a later day once it was composed: it ends on that day
+        - the cancellation it was composed for is withdrawn: it runs on
+        - it has the lock first: the end waits, and ends it
+        - two at once: the second waits and succeeds the first, and one runs
+        - the tenant came back meanwhile: none is written beside the contract of the return
+- `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - a contract written beside a return, or on its way since before the end
+        - one ${name}, written once the return is being written: refused, and all of the return
+          taken back
+        - one that is over by the return, written once the return is being written: the tenant comes
+          back
+        - the first contract of a change made before it, ${name}: the tenant can come back
+        - the first contract of a change made before it, ${name}: the tenant is deleted on its day
+
+<!-- END proof -->
+
 ### SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
 
 🟢 💰 Whether a trial is paid for — a payment method entered, a plan chosen — is the application's
@@ -15033,6 +15123,25 @@ _Tested by:_
 
 ### SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
 
+🔵 _(Superseded on 2026-12-29 by `SC-CANC-047`.)_ A tenant cancels for 31 October while the operator
+carries a renamed feature into its contract, which writes a successor of it. Written into the
+contract just replaced, the end would leave the successor running for good: the tenant could not
+come back after 31 October until an operator ended that contract by hand, and would never be
+deleted. So an end is written only into a contract that runs. One that was replaced keeps the end
+its successor gave it, and the successor is ended where the subscription ends. A successor that
+begins after the subscription had already ended ends as it begins: it was never in force, and the
+register and the record say so. A change of plan or of an add-on that read the subscription before
+it was cancelled, and writes its contract after, writes the end the subscription has by then. Where
+the contract is replaced again at each attempt, the end is refused and logged rather than taken for
+written. Where it stops: without a transaction runner an end can fall between the two writes of a
+successor, and then finds neither contract; a first contract written for a subscription ended at
+once in between carries the end its caller read; and a contract replaced by a successor that began
+after the end keeps the successor's start as its end, a moment after the subscription's.
+
+_Source:_ #339
+
+### SC-CANC-047 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+
 🟢 A tenant cancels for 31 October while the operator carries a renamed feature into its contract,
 which writes a successor of it. Written into the contract just replaced, the end would leave the
 successor running for good: the tenant could not come back after 31 October until an operator ended
@@ -15041,12 +15150,12 @@ runs. One that was replaced keeps the end its successor gave it, and the success
 the subscription ends. A successor that begins after the subscription had already ended ends as it
 begins: it was never in force, and the register and the record say so. A change of plan or of an
 add-on that read the subscription before it was cancelled, and writes its contract after, writes the
-end the subscription has by then. Where the contract is replaced again at each attempt, the end is
+end the subscription has by then; where that contract is the tenant's first, `SC-SUB-063` says
+whether it is written at all. Where the contract is replaced again at each attempt, the end is
 refused and logged rather than taken for written. Where it stops: without a transaction runner an
-end can fall between the two writes of a successor, and then finds neither contract; a first
-contract written for a subscription ended at once in between carries the end its caller read; and a
-contract replaced by a successor that began after the end keeps the successor's start as its end, a
-moment after the subscription's.
+end can fall between the two writes of a successor, and then finds neither contract; and a contract
+replaced by a successor that began after the end keeps the successor's start as its end, a moment
+after the subscription's.
 
 _Source:_ #339
 
@@ -15939,7 +16048,7 @@ yet and the next run tries again; the ends of other tenants are recorded all the
 
 Where it stops: an installation that records no ends has no such run, and there a cancellation
 declared again ends the contract. A contract that begins after the end and replaced none is left as
-it is (`SC-CANC-041`). An end recorded already is not looked at again.
+it is (`SC-CANC-047`). An end recorded already is not looked at again.
 
 _Source:_ #338, #339 (decided 2026-12-29)
 

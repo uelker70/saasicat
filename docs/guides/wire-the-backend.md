@@ -3706,7 +3706,10 @@ the manifest announces it as `subscriptions.withoutContract`.
 
     `contractFreeze` is `CONTRACT_FREEZE_PORT_TOKEN` and `charges` the `SubscriberChargeService`, both
     from `@saasicat/nest/billing`; `endsAt` is the date a cancellation takes effect, otherwise
-    `null`. A tenant without a subscriber is refused with `SUBSCRIBER_REQUIRED`:
+    `null`. The contract is written for the subscription as it stands at that moment: it ends on the
+    date recorded there, whatever `endsAt` says, and for a subscription that is over by `periodStart`
+    none is written, refused with `409 SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` (`SC-SUB-063`). A
+    tenant without a subscriber is refused with `SUBSCRIBER_REQUIRED`:
     `SubscriberService.createForTenant` creates it first. An add-on booked in the trial that you
     turned into a paid subscription by hand has no billing period of its own, and stays uncharged
     until `openFirstPeriod` of the `SubscriptionBundleRepository` gives it one.
@@ -4118,20 +4121,22 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter one while it can come
   back, though no invoice is open
   ([Starting a payment is left](#an-invoice-unpaid-on-its-due-date)). Where a contract of the tenant
-  is concluded while it confirms, `409 SUBSCRIPTION_CONTRACT_CHANGED`: looking again is enough.
+  is concluded while it confirms, `409 SUBSCRIPTION_CONTRACT_CHANGED`, nothing of the return
+  written: looking again is enough.
 - **Where the old contract still runs**, the tenant cannot come back (`SC-CANC-036`):
   `409 TENANT_RETURN_CONTRACT_STILL_RUNNING`. It happens where the subscription ended and the
   contract it was sold under was given no end, or one after the subscription's. The platform writes
-  an end only into the contract that runs, and ends a successor written beside it (`SC-CANC-041`):
-  such a contract comes from a path of your application's own, from an earlier version, or from a
-  store of your own whose `terminate` does not carry its condition in the write (the
-  [upgrade guide](upgrade-to-1.0.md#an-end-is-written-into-the-contract-that-runs) says how). The
-  tenant cannot change that, so it is told before it confirms: `mayReturn` is `false` with the
-  `returnRefusal` `contract-still-running`, the banner and the plan card say in place of "Subscribe
-  again" that a contract still runs and its provider can end it, and the preview answers the same
-  `refusal`. For you, the refusal's `message` names the contract, as `params.contractId` does. End
-  it with `SubscriptionContractService.terminate`, effective when the subscription ended; the tenant
-  can come back from then on.
+  an end only into the contract that runs, and ends a successor written beside it (`SC-CANC-047`); a
+  first contract that is still on its way as the subscription ends is written with that end, or not
+  at all (`SC-SUB-063`). Such a contract comes from a path of your application's own, from an
+  earlier version, or from a store of your own whose `terminate` does not carry its condition in the
+  write (the [upgrade guide](upgrade-to-1.0.md#an-end-is-written-into-the-contract-that-runs) says
+  how). The tenant cannot change that, so it is told before it confirms: `mayReturn` is `false` with
+  the `returnRefusal` `contract-still-running`, the banner and the plan card say in place of
+  "Subscribe again" that a contract still runs and its provider can end it, and the preview answers
+  the same `refusal`. For you, the refusal's `message` names the contract, as `params.contractId`
+  does. End it with `SubscriptionContractService.terminate`, effective when the subscription ended;
+  the tenant can come back from then on.
 - **A checkout offer** concluded for such a tenant through `CheckoutOfferService.conclude` takes it
   back by itself, in the conclusion's transaction, and is refused as the route is, the offer left
   open. It is audited as `SUBSCRIPTION_RETURNED` too, naming the offer and no person. Its `within`

@@ -14,10 +14,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    SubscriptionContractFreezeService,
-    givenPlanCatalogSource,
-} from '../dist/billing/index.js';
+import { givenPlanCatalogSource } from '../dist/billing/index.js';
 import { EntitlementService } from '../dist/entitlement/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import {
@@ -26,6 +23,7 @@ import {
     FakeSubscriptionRepository,
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
@@ -103,11 +101,11 @@ function tenantInATrial() {
         requireForTenant: async () => ({ id: PARTIES.subscriberId }),
         contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
     });
-    const freeze = new SubscriptionContractFreezeService(
-        givenPlanCatalogSource(CATALOG),
+    const freeze = aContractFreeze({
+        catalogs: givenPlanCatalogSource(CATALOG),
         entitlements,
-        contractService,
-        {
+        contracts: contractService,
+        source: {
             findBoundPlanVersion: async () => boundPlanVersion(BUSINESS, 'pv-business'),
             loadBookedBundles: async () => {
                 const lines = running(clock.today).map((b) => ({
@@ -128,8 +126,9 @@ function tenantInATrial() {
                 return { lineItems: lines, bundleVersionIds: lines.map((l) => l.sourceVersionId) };
             },
         },
-        discountsFromTheContract(contractService),
-    );
+        discounts: discountsFromTheContract(contractService),
+        subscriptionOf: (tenantId) => subscriptions.findByTenantId(tenantId),
+    });
     return {
         clock,
         contracts,

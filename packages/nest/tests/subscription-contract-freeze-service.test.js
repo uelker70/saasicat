@@ -21,6 +21,7 @@ import {
     SUBSCRIPTION_REPOSITORY_TOKEN,
 } from '../dist/entitlement/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { publishingCatalogue } from './helpers/publishing-catalogue.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { versionOf } from './helpers/covered-add-ons.js';
@@ -128,22 +129,18 @@ function makeService({
             return bundles;
         },
     };
-    const service = new SubscriptionContractFreezeService(
+    const service = aContractFreeze({
         catalogs,
         entitlements,
         contracts,
         source,
-        discountsFromTheContract(contracts),
-        undefined,
+        discounts: discountsFromTheContract(contracts),
         subscriptions,
         promoCodes,
-        null,
-        null,
         notices,
         bookings,
-        undefined,
         addOnVersions,
-    );
+    });
     return { calls, service };
 }
 
@@ -486,13 +483,13 @@ describe('a contract is composed only in a rhythm BillingCycle names', () => {
             },
         };
         const contracts = new SubscriptionContractService({}, subscribers);
-        const service = new SubscriptionContractFreezeService(
-            givenPlanCatalogSource(CATALOG),
-            {},
+        const service = aContractFreeze({
+            catalogs: givenPlanCatalogSource(CATALOG),
+            entitlements: {},
             contracts,
-            {},
-            discountsFromTheContract(contracts),
-        );
+            source: {},
+            discounts: discountsFromTheContract(contracts),
+        });
 
         await assert.rejects(
             () => service.assertPartyFor('t1', { effectiveFrom: AT, cycle: 'month', endsAt: null }),

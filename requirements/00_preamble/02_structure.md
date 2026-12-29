@@ -79,9 +79,9 @@ properties it has while doing it.
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 118     |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 63      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 56      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 46      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 47      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 156     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 960 entries: 🟢 750 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 187 superseded, 🔴 8 withdrawn.
+Of 962 entries: 🟢 751 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 188 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -190,6 +190,7 @@ Of 960 entries: 🟢 750 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-044](#sc-chg-044--an-upgrade-made-before-a-late-renewal-is-quoted-for-the-period-that-runs-by-then),
 [SC-CHG-046](#sc-chg-046--a-change-made-at-once-names-what-is-still-charged-for-the-time-before),
 [SC-CHG-050](#sc-chg-050--a-contract-is-composed-from-what-runs-when-it-is-written-or-not-written),
+[SC-CANC-041](#sc-canc-041--a-subscriptions-end-lands-on-the-contract-that-runs-not-on-one-replaced-meanwhile),
 [SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
 [SC-CANC-042](#sc-canc-042--where-nothing-is-left-to-run-the-cancellation-lands-now-not-on-a-day-gone-by),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),

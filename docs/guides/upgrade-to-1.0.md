@@ -8050,7 +8050,7 @@ write, the end went into the contract just replaced: the successor ran on withou
 31 October the tenant could not subscribe again (`409 TENANT_RETURN_CONTRACT_STILL_RUNNING`) nor be
 deleted until you ended that contract by hand. No charge was wrong, since the account ends with the
 subscription. Now an end is written only into a contract that runs, and the successor is the one
-ended (`SC-CANC-041`).
+ended (`SC-CANC-047`).
 
 | before                                                                                          | after                                                                                                                                                                                                                       |
 | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10666,6 +10666,42 @@ the subscription ended, and only then records the end (`SC-CANC-046`).
 `addOnsLeftOut`, and what a store of yours does with its transaction is behaviour. `SC-BUN-117`
 supersedes `SC-BUN-067`, `SC-BUN-118` supersedes `SC-BUN-114`, `SC-CHG-056` supersedes `SC-CHG-050`,
 and `SC-CANC-046` is new.
+
+### A subscription that has ended gets no first contract
+
+A tenant without a contract yet booked an add-on and ended the subscription at once in the same
+moment. The booking was committed, the end followed, and only then was the contract of the booking
+written: as its caller had read the subscription, without an end. The same happened where the end
+came as the contract in force was being replaced. Nothing was charged after the end, but the
+contract ran on, so the tenant could not subscribe again
+(`409 TENANT_RETURN_CONTRACT_STILL_RUNNING`) nor be deleted until you ended it by hand.
+
+Now a first contract is written under the lock on the subscription, for the subscription as it
+stands there (`SC-SUB-063`): none where that is over as the contract would begin, and otherwise one
+that ends where the subscription ends. And a tenant that comes back looks once more for a contract
+of its own as its return is written, so that two never run beside each other.
+
+| before                                                                                                                   | after                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `ContractFreezePort.freezeOnPlanChange` for a tenant with no contract in force, the subscription over by `effectiveFrom` | `409 SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`, nothing written; it was an open contract                              |
+| the same, the subscription cancelled for a later day than `endsAt` says, or `endsAt` left out                            | the contract ends where the subscription does; `endsAt` stands where the subscription records no end               |
+| the same, called inside a write under `BookingLock`                                                                      | throws at once, as every call that takes that lock again does                                                      |
+| the last argument of `SubscriptionContractFreezeService`                                                                 | also reads `findByTenantId`, which `SubscriptionRepository` has                                                    |
+| the text of `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`                                                                      | also says that the subscription may have ended                                                                     |
+| a contract of the tenant written while its return is, after the return looked for one                                    | `409 SUBSCRIPTION_CONTRACT_CHANGED`, and nothing of the return is written; two contracts ran from its first day on |
+
+1. **Where a job or a seed of yours calls `freezeOnPlanChange`** for a tenant without a contract,
+   answer `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` by leaving the tenant alone: its subscription is
+   over, and nothing is owed from there on. A subscription your code starts again has to carry no
+   landed cancellation, and no status `CANCELED`, before its contract is asked for.
+2. **Where you construct `SubscriptionContractFreezeService` by hand**, a stand-in for the
+   subscriptions answers `findByTenantId` as well, and the `BookingLock` you pass is used by
+   `freezeOnPlanChange` too.
+3. **A contract left open by an earlier version** stays as it is: end it with
+   `SubscriptionContractService.terminate`, effective when the subscription ended.
+
+**There is no migration, and no codemod step.** **Requirement identifiers** you wrote down:
+`SC-SUB-063` is new, and `SC-CANC-047` supersedes `SC-CANC-041`.
 
 ## What the codemod leaves to you
 

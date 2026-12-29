@@ -17,7 +17,6 @@ import 'reflect-metadata';
 import {
     AddOnsBesideAChangeService,
     PlanChangePreviewService,
-    SubscriptionContractFreezeService,
     VersionOfferService,
     VersionSwitchService,
     givenPlanCatalogSource,
@@ -28,6 +27,7 @@ import {
     FakeSubscriptionContractRepository,
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
+import { aContractFreeze } from './helpers/a-contract-freeze.js';
 import { utc } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
 import { addOn, pricedLine } from './helpers/covered-add-ons.js';
@@ -212,11 +212,11 @@ async function aTenant(
             origin: null,
         }),
     });
-    const freeze = new SubscriptionContractFreezeService(
+    const freeze = aContractFreeze({
         catalogs,
         entitlements,
-        contractService,
-        {
+        contracts: contractService,
+        source: {
             findBoundPlanVersion: async () => row.planVersion,
             async loadBookedBundles() {
                 const running = bundleModule
@@ -231,18 +231,10 @@ async function aTenant(
                 };
             },
         },
-        discountsFromTheContract(contractService),
-        undefined,
-        undefined,
-        null,
-        null,
+        discounts: discountsFromTheContract(contractService),
         plans,
-        null,
-        null,
-        undefined,
-        null,
-        { findByTenantIdLocked: async () => ({ planVersionId: row.planVersion.id }) },
-    );
+        subscriptionOf: read,
+    });
     const subscriptionUsage = { findForTenant: read };
     const usageSnapshot = { snapshot: async () => usage };
     const addOnsAhead = { of: async () => told };

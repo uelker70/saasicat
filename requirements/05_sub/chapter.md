@@ -1884,6 +1884,95 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-SUB-063 — A first contract ends with its subscription, and none begins once that is over
+
+🟢 💰 A tenant books an add-on and ends the subscription in the same moment, and the contract that
+follows the booking is still to be written. No contract ran for the end to be written into, and
+none told whoever writes this one of the end: written as decided, it would run on for good, the
+tenant could not come back until an operator ended it, and would never be deleted. So a first
+contract is written for the subscription as it stands when it is written, read under the lock on
+it. For one that is over as the contract would begin, none is written: refused with
+`SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` and charged nothing, and after a booking or an activation
+nothing is reported as failed. For one that ends later, by a cancellation or an end at once, the
+contract ends there, whatever its caller knew. An add-on booked on 16 November beside a subscription
+ended at once on 19 November is charged for those three days, whichever of the two came to its
+contract first.
+
+A return that finds a contract written meanwhile is refused with `SUBSCRIPTION_CONTRACT_CHANGED`,
+and nothing of it is written: two contracts would run beside each other from its first day.
+
+Where it stops: where the platform finds no subscription, or one that records no end, the end the
+caller names stands; and a first contract an application writes through the contract service
+itself, past the freeze, ends where the application says.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a first contract and an end at the same moment, against PostgreSQL
+        - the subscription ended ${when} its start, once it was composed: none is written
+        - the subscription ended a moment after its start: it is written with that end
+        - the subscription was cancelled for a later day once it was composed: it ends on that day
+        - it has the lock first: the end waits, and ends it
+        - two at once: the second waits and succeeds the first, and one runs
+        - the tenant came back meanwhile: none is written beside the contract of the return
+        - its end cannot be written: no contract stays
+- `packages/adapter-drizzle/tests/integration/a-return-beside-a-deletion.integration.test.js`
+    - a tenant coming back while another contract of it is written, against PostgreSQL
+        - alone: the return writes its contract
+        - one committed once the return began to write: refused, and nothing of the return stands
+        - one written under the lock on the subscription: the return waits, finds it and is refused
+- `packages/adapter-prisma/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a first contract and an end at the same moment, against PostgreSQL
+        - the subscription ended ${when} its start, once it was composed: none is written
+        - the subscription ended a moment after its start: it is written with that end
+        - the subscription was cancelled for a later day once it was composed: it ends on that day
+        - it has the lock first: the end waits, and ends it
+        - two at once: the second waits and succeeds the first, and one runs
+        - the tenant came back meanwhile: none is written beside the contract of the return
+        - its end cannot be written: no contract stays
+- `packages/adapter-prisma/tests/integration/a-return-beside-a-deletion.integration.test.js`
+    - a tenant coming back while another contract of it is written, against PostgreSQL
+        - alone: the return writes its contract
+        - one committed once the return began to write: refused, and nothing of the return stands
+        - one written under the lock on the subscription: the return waits, finds it and is refused
+- `packages/nest/tests/a-first-contract-stands-with-its-subscription.test.js`
+    - an add-on is booked and the subscription ended at once, its contract still to be written
+        - at the same moment, under the contract it is on: that contract is the last, nothing is
+          charged after it, and nothing is logged
+        - at the same moment, under no contract: none is written, and nothing is charged
+        - three days later, ${under}: the time it was used is charged as where the contract came
+          first
+        - a change of plan in its place is refused, the subscription having moved, and writes no
+          contract
+        - a cancellation for 1 December in its place: the contract of the booking ends on that day,
+          and so does what is charged
+    - where a first contract ends, by what its caller read and what the subscription records
+        - ${what}: ${until?.toISOString().slice(0, 10) ?? 'it runs on'}
+        - a subscription ${what}: refused, and nothing is written
+        - asked for twice, as a call that is repeated does: one contract
+    - a first contract and an end at the same moment
+        - the subscription ended ${when} its start, once it was composed: none is written
+        - the subscription ended a moment after its start: it is written with that end
+        - the subscription was cancelled for a later day once it was composed: it ends on that day
+        - the cancellation it was composed for is withdrawn: it runs on
+        - it has the lock first: the end waits, and ends it
+        - two at once: the second waits and succeeds the first, and one runs
+        - the tenant came back meanwhile: none is written beside the contract of the return
+- `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - a contract written beside a return, or on its way since before the end
+        - one ${name}, written once the return is being written: refused, and all of the return
+          taken back
+        - one that is over by the return, written once the return is being written: the tenant comes
+          back
+        - the first contract of a change made before it, ${name}: the tenant can come back
+        - the first contract of a change made before it, ${name}: the tenant is deleted on its day
+
+<!-- END proof -->
+
 ### SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
 
 🟢 💰 Whether a trial is paid for — a payment method entered, a plan chosen — is the application's

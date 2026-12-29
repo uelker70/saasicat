@@ -6,11 +6,19 @@
 // transaction ends, and that whoever waited then reads the pilot another
 // connection changed meanwhile, only a database shows.
 //
+// And a tenant coming back while another contract of it is written
+// (`SC-SUB-063`).
+//
 // Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database, as the
 // contract suite does: it drops and recreates the `public` schema.
 
 import { after, beforeEach, describe, test } from 'node:test';
 
+import {
+    assertAContractCommittedMeanwhileRefusesTheReturn,
+    assertAContractUnderTheLockRefusesTheReturn,
+    assertAReturnAloneWritesItsContract,
+} from '../../../nest/tests/helpers/a-return-beside-a-contract.js';
 import {
     assertADeletionFirstRefusesTheReturn,
     assertAMarkTakenOffMeanwhileRefusesTheReturn,
@@ -34,4 +42,18 @@ describe('a held pilot coming back at the moment its deletion could begin, again
 
     test('the mark taken off while it waits: the return reads the pilot once it has the lock, and is refused', async () =>
         assertAMarkTakenOffMeanwhileRefusesTheReturn(await anInstallation(db)));
+});
+
+// @requirement SC-SUB-063 — A first contract ends with its subscription, and none begins once that is over
+describe('a tenant coming back while another contract of it is written, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    test('alone: the return writes its contract', async () =>
+        assertAReturnAloneWritesItsContract(await anInstallation(db)));
+
+    test('one committed once the return began to write: refused, and nothing of the return stands', async () =>
+        assertAContractCommittedMeanwhileRefusesTheReturn(await anInstallation(db)));
+
+    test('one written under the lock on the subscription: the return waits, finds it and is refused', async () =>
+        assertAContractUnderTheLockRefusesTheReturn(await anInstallation(db)));
 });

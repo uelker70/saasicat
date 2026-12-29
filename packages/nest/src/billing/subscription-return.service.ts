@@ -40,7 +40,10 @@
 // operator ends it (`TENANT_RETURN_CONTRACT_STILL_RUNNING`): the preview, the
 // tenant's view and the access check say so before anybody confirms. A
 // contract found only after that check came to run meanwhile, and looking
-// again helps (`SUBSCRIPTION_CONTRACT_CHANGED`).
+// again helps (`SUBSCRIPTION_CONTRACT_CHANGED`). It is looked for once more on
+// the transaction, right before the return writes its own: the subscription is
+// written by then, and whatever writes a contract under the lock on it has
+// committed or waits.
 //
 // The subscription, its contract, the lift of the end and its reason and the
 // charge of the first period are one transaction: where any of them fails, none
@@ -760,7 +763,12 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
                         codedError(BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED),
                     );
                 }
-                if (contract && this.contracts) await this.contracts.create(contract, tx);
+                if (contract && this.contracts) {
+                    if (await this.runningContract(tenantId, now, tx)) {
+                        throw contractChanged(tenantId);
+                    }
+                    await this.contracts.create(contract, tx);
+                }
                 await this.liftEnd(holds, returnable, now, actorTagOf(actor), tx);
                 await this.charges?.recordDueChargesOn(tenantId, now, tx);
                 return started.endedSpecialTerms;
@@ -1106,8 +1114,9 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     private async runningContract(
         tenantId: string,
         now: Date,
+        tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
-        return (await this.contracts?.runningFrom(tenantId, now)) ?? null;
+        return (await this.contracts?.runningFrom(tenantId, now, tx)) ?? null;
     }
 
     /**
