@@ -117,7 +117,8 @@ pnpm --filter @saasicat/adapter-drizzle test:integration  # contract vs. real PG
 The integration run applies the normative reference SQL and executes the
 `@saasicat/persistence-testing` contract plus drizzle-specific interop
 tests. **The database is disposable: the harness drops and recreates its
-`public` schema.**
+`public` schema.** The files run side by side, each on a database of its own
+beside the one you name: `<name>_1`, `<name>_2` and so on.
 
 ## Next
 

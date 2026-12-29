@@ -125,17 +125,28 @@ jobs:
                   include-hidden-files: true
                   if-no-files-found: ignore
 
-    # The unit suites are two jobs, because the one of `@saasicat/nest` takes as
-    # long as all the others together: here it runs alone, and `build-and-test`
-    # runs the rest. The nest suite reaches nothing but `core` and `spec`, so
-    # nothing else is built.
+    # The unit suites are two jobs, because the one of `@saasicat/nest` takes
+    # longer than all the others together: here it runs alone and in two shards,
+    # and `build-and-test` runs the rest. The nest suite reaches nothing but `core`
+    # and `spec`, so nothing else is built.
+    #
+    # A shard fails on a red test and compares no number: what the suite covers is
+    # known once both are counted together, in `nest-coverage`. The ratchet divides
+    # the files, so a new one is in one of the shards without being named.
     #
     # The ratchet is called directly, not through `pnpm run coverage`, which
     # would first build every package this job left out.
     nest-suite:
+        name: nest-suite (${{ matrix.shard }} of 2)
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
         runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - shard: 1
+                    - shard: 2
         steps:
             - name: Checkout
               uses: actions/checkout@v5
@@ -153,9 +164,42 @@ jobs:
             - name: Build nest and its workspace dependencies
               id: prepared
               run: pnpm --filter "@saasicat/nest..." build
-            - name: Run the nest suite under the coverage ratchet
+            - name: Run a shard of the nest suite under coverage
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-              run: node scripts/coverage-ratchet.mjs --only=nest
+              run: node scripts/coverage-ratchet.mjs --only=nest --shard=${{ matrix.shard }}/2
+            # A shard that failed has left nothing, and the join says so.
+            - name: Hand its coverage to the join
+              uses: actions/upload-artifact@v7
+              with:
+                  name: coverage-shard-nest-${{ matrix.shard }}
+                  path: coverage-shards/
+
+    # The coverage of the nest suite, counted from its shards as that of one run
+    # and compared with coverage-baseline.json. It runs no test of the suite and
+    # needs neither an install nor a build: the shards bring the files they
+    # measured. It refuses shards that together are not the suite, so it also runs
+    # where one of them failed.
+    nest-coverage:
+        needs: [tested-before, nest-suite]
+        if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+            - name: Setup Node
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+            - name: Fetch the shards
+              id: prepared
+              uses: actions/download-artifact@v8
+              with:
+                  pattern: coverage-shard-nest-*
+                  path: coverage-shards/
+                  merge-multiple: true
+            - name: Compare the suite's coverage with the baseline
+              if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+              run: node scripts/coverage-ratchet.mjs --join=nest
             - name: Upload coverage report
               if: always()
               uses: actions/upload-artifact@v7
@@ -164,9 +208,10 @@ jobs:
                   path: coverage-report.json
                   if-no-files-found: warn
 
-    # Every unit suite but the one of `@saasicat/nest`. It takes the rest by
-    # leaving out that one package, so a new package is tested here without being
-    # named.
+    # Every unit suite but the one of `@saasicat/nest` and those of the two
+    # adapters, which `persistence-contract` measures without and with their
+    # contract. It takes the rest by leaving out those three, so a new package is
+    # tested here without being named.
     # `tests/every-suite-runs-in-one-part-of-ci.test.js` holds that no suite is
     # left out of every job and none runs twice.
     build-and-test:
@@ -198,7 +243,7 @@ jobs:
             # it fails only when coverage DROPS below coverage-baseline.json.
             - name: Run unit tests under the coverage ratchet
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-              run: pnpm run coverage --except=nest
+              run: pnpm run coverage --except=nest,adapter-prisma,adapter-drizzle
             # Uploaded even when the step above fails — that is precisely when
             # someone needs the numbers to see WHICH package dropped and by how
             # much, without re-running the suite locally.
@@ -206,7 +251,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@v7
               with:
-                  name: coverage-report-all-but-nest
+                  name: coverage-report-other-packages
                   path: coverage-report.json
                   if-no-files-found: warn
             # Two suites the ratchet does not measure, because it reads
@@ -251,15 +296,16 @@ jobs:
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm --filter @saasicat/ui-vue-tenant test:component
 
-    # What runs no suite is three jobs beside the ones that do: `duplication`,
-    # `source-checks`, which needs nothing built, and `workspace-checks`, which
-    # needs every package.
+    # The checks that run no suite are three jobs beside the ones that do:
+    # `duplication`, `source-checks`, which needs nothing built, and
+    # `workspace-checks`, which needs every package.
     #
     # One run names everything that is red, so one push corrects it. In a job
     # with several checks each of them runs once the job is prepared, also after
     # an earlier one failed, and the job fails at its end. A job that fails ends
     # no other one, and none waits for another's checks: that would make every
-    # run longer that passes and hide the suites of one that does not.
+    # run longer that passes and hide the suites of one that does not. The one job
+    # that waits is `nest-coverage`, which counts what the shards of a suite ran.
     source-checks:
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
@@ -557,10 +603,10 @@ jobs:
                   name: invoice-format-reports
                   path: samples/
 
-    # The Playwright suite in two halves, which Playwright divides itself: every
+    # The Playwright suite in two shards, which Playwright divides itself: every
     # test is in one of them.
     e2e:
-        name: e2e (${{ matrix.half }} of 2)
+        name: e2e (${{ matrix.shard }} of 2)
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
         runs-on: ubuntu-latest
@@ -568,8 +614,8 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - half: 1
-                    - half: 2
+                    - shard: 1
+                    - shard: 2
         steps:
             - name: Checkout
               uses: actions/checkout@v5
@@ -589,4 +635,4 @@ jobs:
             - name: Install Playwright browser
               run: pnpm --filter "@saasicat/ui-vue" exec playwright install --with-deps chromium
             - name: Run Playwright tests
-              run: pnpm --filter "@saasicat/ui-vue" test:e2e --shard=${{ matrix.half }}/2
+              run: pnpm --filter "@saasicat/ui-vue" test:e2e --shard=${{ matrix.shard }}/2

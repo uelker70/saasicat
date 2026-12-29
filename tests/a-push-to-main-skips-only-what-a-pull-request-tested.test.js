@@ -47,9 +47,30 @@ describe('the CI workflow', () => {
     test('hangs every other job on that decision, run unless it says the tree was tested', () => {
         const loose = Object.entries(jobs)
             .filter(([name]) => name !== DECIDING_JOB)
-            .filter(([, job]) => job.needs !== DECIDING_JOB || job.if !== SKIP_CONDITION)
+            .filter(
+                ([, job]) =>
+                    ![job.needs].flat().includes(DECIDING_JOB) || job.if !== SKIP_CONDITION,
+            )
             .map(([name]) => name);
         assert.deepEqual(loose, []);
+    });
+
+    test('lets a job wait for another only to join the shards that one ran, and has it wait then', () => {
+        const doing = (option) =>
+            Object.keys(jobs).filter((name) =>
+                jobs[name].steps.some(
+                    ({ run = '' }) => run.includes('coverage-ratchet') && run.includes(option),
+                ),
+            );
+        const waiting = Object.entries(jobs)
+            .map(([name, { needs }]) => [name, [needs].flat().filter((other) => other)])
+            .map(([name, needs]) => [name, needs.filter((other) => other !== DECIDING_JOB)])
+            .filter(([, needs]) => needs.length > 0);
+        assert.ok(waiting.length > 0);
+        assert.deepEqual(
+            waiting,
+            doing(' --join=').map((name) => [name, doing(' --shard=')]),
+        );
     });
 });
 

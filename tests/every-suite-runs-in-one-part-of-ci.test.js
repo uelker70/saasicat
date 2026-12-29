@@ -1,7 +1,8 @@
 // CI divides the suites over jobs that run beside each other, and some of those
 // jobs over a matrix. Each suite is run by exactly one part: none by two, which
 // would only cost time, and above all none by nobody, which no red job would
-// ever say. A suite in shards has each shard of one total once.
+// ever say. A suite in shards has each shard of one total once, and where the
+// ratchet runs them, one step that joins them: a shard compares no number.
 //
 // Both sides are read, not listed. What there is to run is every `test` script
 // of a workspace package and every directory `tests/integration`; what a step
@@ -54,7 +55,7 @@ const keepsIntegrationTests = ({ dir }) => {
 const WITH_DATABASE = packages
     .filter(keepsIntegrationTests)
     .map(({ name }) => `${name} test:integration`);
-const WITHOUT_DATABASE = packages.flatMap(({ name, scripts = {} }) =>
+const WITHOUT_ONE = packages.flatMap(({ name, scripts = {} }) =>
     Object.keys(scripts)
         .filter((script) => /^test(:|$)/.test(script))
         .filter((script) => script !== 'test:integration' && !NO_SUITE.includes(script))
@@ -82,8 +83,19 @@ function partsOf({ jobs }) {
     });
 }
 
-/** The suites a call of the ratchet runs, as the script itself answers. */
+/** How the ratchet says that it runs a package's contract as well. */
+const WITH_CONTRACT = ' (with the contract)';
+
+const answers = new Map();
+
+/** The suites a call of the ratchet runs, as the script itself answers, asked once a call. */
 function measuredBy(args, env = {}) {
+    const call = JSON.stringify([args, env]);
+    if (!answers.has(call)) answers.set(call, askTheRatchet(args, env));
+    return answers.get(call);
+}
+
+function askTheRatchet(args, env) {
     const { SAASICAT_TEST_DATABASE_URL: _, ...clean } = process.env;
     const { status, stdout, stderr } = spawnSync(
         process.execPath,
@@ -95,8 +107,11 @@ function measuredBy(args, env = {}) {
         .trim()
         .split('\n')
         .map((line) => {
-            const [dir, contract] = line.split(' (');
-            return `${inPackages(dir).name} ${contract ? 'test:integration' : 'test'}`;
+            const [dir, ...detail] = line.split(' ');
+            const { name } = inPackages(dir);
+            return line.endsWith(WITH_CONTRACT)
+                ? `${name} test:integration`
+                : [name, 'test', ...detail].join(' ');
         });
 }
 
@@ -113,15 +128,17 @@ function filtered(words) {
         : { names, script: words.at(-1), shard: null };
 }
 
-/** Each shard of the total the first one found names, or the suite where it runs whole. */
-function shardsOf(suite, found) {
-    const total = found
-        .find((one) => one.startsWith(`${suite} shard `))
-        ?.split('/')
-        .at(-1);
-    return total === undefined
-        ? [suite]
-        : Array.from({ length: Number(total) }, (_, at) => `${suite} shard ${at + 1}/${total}`);
+/**
+ * What a suite asks of CI: to run once, or where it is divided, each shard of the
+ * total the first one found names. Only the ratchet divides a `test` script, and
+ * its shards compare no number until one step joins them.
+ */
+function wantedOf(suite, found) {
+    const divided = found.find((one) => one.startsWith(`${suite} shard `));
+    if (!divided) return [suite];
+    const total = Number(divided.split('/').at(-1));
+    const shards = Array.from({ length: total }, (_, at) => `${suite} shard ${at + 1}/${total}`);
+    return suite.endsWith(' test') ? [...shards, `${suite} joined`] : shards;
 }
 
 /**
@@ -151,36 +168,22 @@ function suitesOf(step) {
         : [];
 }
 
-/** Every suite `jobs` do not run exactly once where it belongs, with how often they do. */
+/** Every suite `jobs` do not run exactly once, with how often they do. */
 function misplaced(jobs) {
     const steps = partsOf({ jobs }).flatMap((part) =>
         part.steps.filter((step, at) => counts(step, part.steps.slice(0, at))),
     );
-    const hasDatabase = (step) => step.env?.SAASICAT_TEST_DATABASE_URL !== undefined;
-    const without = steps.filter((step) => !hasDatabase(step)).flatMap(suitesOf);
-    // Beside a package's contract the ratchet measures its unit suite once more,
-    // as the lower of its two numbers. That is no part of its own; the suite of
-    // a package without a contract there is one too many.
-    const isAPartsOwn = (suite, _, suites) => !suites.includes(`${suite}:integration`);
-    const withOne = steps.filter(hasDatabase).flatMap((step) => suitesOf(step).filter(isAPartsOwn));
-
-    const counted = (expected, found, where) =>
-        [...new Set([...expected, ...found])]
-            .map((suite) => [
-                suite,
-                found.filter((one) => one === suite).length,
-                expected.includes(suite) ? 1 : 0,
-            ])
-            .filter(([, times, wanted]) => times !== wanted)
-            .map(([suite, times]) => `${suite}: ${times} times ${where} a database`);
-    return [
-        ...counted(
-            WITHOUT_DATABASE.flatMap((suite) => shardsOf(suite, without)),
-            without,
-            'without',
-        ),
-        ...counted(WITH_DATABASE, withOne, 'with'),
-    ];
+    // What needs a database does not run without one.
+    const runs = (step) =>
+        step.env?.SAASICAT_TEST_DATABASE_URL === undefined
+            ? suitesOf(step).filter((suite) => !WITH_DATABASE.includes(suite))
+            : suitesOf(step);
+    const found = steps.flatMap(runs);
+    const wanted = [...WITHOUT_ONE, ...WITH_DATABASE].flatMap((suite) => wantedOf(suite, found));
+    return [...new Set([...wanted, ...found])]
+        .map((suite) => ({ suite, times: found.filter((one) => one === suite).length }))
+        .filter(({ suite, times }) => times !== 1 || !wanted.includes(suite))
+        .map(({ suite, times }) => `${suite}: ${times} times`);
 }
 
 /** `ci.yml` with one thing changed. */
@@ -197,46 +200,82 @@ describe('every suite of the workspace', () => {
         const measured = measuredBy([]);
         assert.ok(measured.length >= 8, `only ${measured.length} packages are measured`);
         assert.deepEqual(
-            measured.filter((suite) => !WITHOUT_DATABASE.includes(suite)),
+            measured.filter((suite) => !WITHOUT_ONE.includes(suite)),
             [],
         );
         assert.ok(WITH_DATABASE.length >= 4, `only ${WITH_DATABASE.join(', ')}`);
     });
 
-    test('is run by exactly one part, where it has the database it needs', () => {
+    test('is run by exactly one part, with the database it needs', () => {
         assert.deepEqual(misplaced(workflow.jobs), []);
     });
 
     test('is missed where its job is gone', () => {
         const jobs = changed((all) => delete all['nest-suite']);
-        assert.deepEqual(misplaced(jobs), ['@saasicat/nest test: 0 times without a database']);
+        assert.deepEqual(misplaced(jobs), [
+            '@saasicat/nest test: 0 times',
+            '@saasicat/nest test joined: 1 times',
+        ]);
     });
 
-    test('is missed where one of its shards is gone, runs twice, or is of another total', () => {
-        const halves = (edit) => misplaced(changed((all) => edit(all.e2e)));
-        const shard = (which, times) =>
-            `@saasicat/ui-vue test:e2e shard ${which}: ${times} times without a database`;
-        const matrix = ({ strategy }) => strategy.matrix.include;
+    for (const [suite, id] of [
+        ['@saasicat/nest test', 'nest-suite'],
+        ['@saasicat/ui-vue test:e2e', 'e2e'],
+    ]) {
+        test(`is missed where a shard of ${id} is gone, runs twice, or is of another total`, () => {
+            const after = (edit) => {
+                const jobs = changed((all) => {
+                    const { steps, strategy } = all[id];
+                    const running = steps.find(({ run = '' }) => run.includes(' --shard='));
+                    edit(strategy.matrix.include, running, steps);
+                });
+                return misplaced(jobs);
+            };
+            const shard = (which, times) => `${suite} shard ${which}: ${times} times`;
+            assert.deepEqual(
+                after((include) => include.pop()),
+                [shard('2/2', 0)],
+            );
+            assert.deepEqual(
+                after((include) => (include[1].shard = 1)),
+                [shard('1/2', 2), shard('2/2', 0)],
+            );
+            assert.deepEqual(
+                after((_, running) => (running.run = running.run.replace(/2$/, '3'))),
+                [shard('3/3', 0)],
+            );
+            assert.deepEqual(
+                after((_, running, steps) =>
+                    steps.push({ run: running.run.replace(/ --shard=.*/, '') }),
+                ),
+                [`${suite}: 2 times`],
+            );
+        });
+    }
+
+    test('is missed where its shards are not joined, or twice', () => {
+        const joining = (edit) => {
+            const jobs = changed((all) => {
+                const { steps } = all['nest-coverage'];
+                edit(
+                    steps,
+                    steps.find(({ run = '' }) => run.includes(' --join=')),
+                );
+            });
+            return misplaced(jobs);
+        };
+        const joined = (times) => [`@saasicat/nest test joined: ${times} times`];
         assert.deepEqual(
-            halves((job) => matrix(job).pop()),
-            [shard('2/2', 0)],
+            joining((steps, step) => steps.splice(steps.indexOf(step), 1)),
+            joined(0),
         );
         assert.deepEqual(
-            halves((job) => (matrix(job)[1].half = 1)),
-            [shard('1/2', 2), shard('2/2', 0)],
-        );
-        const lastOf = ({ steps }) => steps.at(-1);
-        assert.deepEqual(
-            halves((job) => (lastOf(job).run = lastOf(job).run.replace(/2$/, '3'))),
-            [shard('3/3', 0)],
+            joining((steps, step) => steps.push(step)),
+            joined(2),
         );
         assert.deepEqual(
-            halves((job) => job.steps.push({ run: 'pnpm --filter @saasicat/ui-vue test:e2e' })),
-            ['@saasicat/ui-vue test:e2e: 2 times without a database'],
-        );
-        assert.deepEqual(
-            halves((job) => (lastOf(job).run += ' || true')),
-            ['@saasicat/ui-vue test:e2e: 0 times without a database'],
+            joining((_, step) => (step.run += ' --list')),
+            joined(0),
         );
     });
 
@@ -247,24 +286,43 @@ describe('every suite of the workspace', () => {
                 matrix.include = matrix.include.filter((one) => one.part !== part);
             });
         assert.deepEqual(misplaced(without('adapter-drizzle')), [
-            '@saasicat/adapter-drizzle test:integration: 0 times with a database',
+            '@saasicat/adapter-drizzle test: 0 times',
+            '@saasicat/adapter-drizzle test:integration: 0 times',
         ]);
         assert.deepEqual(misplaced(without('migrations and notes app')).sort(), [
-            '@saasicat/spec test:integration: 0 times with a database',
-            'notesapp-example test:integration: 0 times with a database',
+            '@saasicat/spec test:integration: 0 times',
+            'notesapp-example test:integration: 0 times',
         ]);
     });
 
     test('is seen where a second part runs it too', () => {
-        const jobs = changed((all) => {
-            const [prisma, drizzle] = matrixOf(all).include;
-            drizzle.suites = prisma.suites.replace('=adapter-prisma', '=adapter-prisma,nest');
+        const measuredToo = changed((all) => {
+            const { steps } = all['build-and-test'];
+            const step = steps.find(({ run = '' }) => run.startsWith('pnpm run coverage '));
+            step.run = step.run.replace(',adapter-drizzle', '');
         });
-        assert.deepEqual(misplaced(jobs), [
-            '@saasicat/adapter-prisma test:integration: 2 times with a database',
-            '@saasicat/adapter-drizzle test:integration: 0 times with a database',
-            '@saasicat/nest test: 1 times with a database',
+        assert.deepEqual(misplaced(measuredToo), ['@saasicat/adapter-drizzle test: 2 times']);
+        const withItsContract = changed((all) => {
+            const [prisma, drizzle] = matrixOf(all).include;
+            drizzle.suites = prisma.suites.replace('=adapter-prisma', '=adapter-prisma,core');
+        });
+        assert.deepEqual(misplaced(withItsContract).sort(), [
+            '@saasicat/adapter-drizzle test: 0 times',
+            '@saasicat/adapter-drizzle test:integration: 0 times',
+            '@saasicat/adapter-prisma test: 2 times',
+            '@saasicat/adapter-prisma test:integration: 2 times',
+            '@saasicat/core test: 2 times',
         ]);
+    });
+
+    test('is missed where what needs a database gets none', () => {
+        const jobs = changed((all) => {
+            for (const step of all['persistence-contract'].steps) delete step.env;
+        });
+        assert.deepEqual(
+            misplaced(jobs),
+            WITH_DATABASE.map((suite) => `${suite}: 0 times`),
+        );
     });
 
     test('is missed where its package is misspelled', () => {
@@ -282,8 +340,8 @@ describe('every suite of the workspace', () => {
             step.run = 'pnpm --filter notesapp-exmaple test';
         });
         assert.deepEqual(misplaced(filter), [
-            'notesapp-example test: 0 times without a database',
-            'notesapp-exmaple test: 1 times without a database',
+            'notesapp-example test: 0 times',
+            'notesapp-exmaple test: 1 times',
         ]);
     });
 
@@ -292,18 +350,14 @@ describe('every suite of the workspace', () => {
             all['component-tests'].steps.find(({ run = '' }) =>
                 run.endsWith('ui-vue test:component'),
             );
-        const expected = ['@saasicat/ui-vue test:component: 0 times without a database'];
+        const expected = ['@saasicat/ui-vue test:component: 0 times'];
         const forgiven = changed((all) => (step(all).run += ' || true'));
-        const listed = (option) =>
-            changed(
-                (all) =>
-                    (all['nest-suite'].steps.find(({ run = '' }) => run.startsWith(RATCHET)).run +=
-                        option),
-            );
         for (const option of [' --list', ' --update']) {
-            assert.deepEqual(misplaced(listed(option)), [
-                '@saasicat/nest test: 0 times without a database',
-            ]);
+            const jobs = changed((all) => {
+                const { steps } = all['build-and-test'];
+                steps.find(({ run = '' }) => run.startsWith('pnpm run coverage ')).run += option;
+            });
+            assert.ok(misplaced(jobs).includes('@saasicat/core test: 0 times'), option);
         }
         const conditional = changed((all) => (step(all).if = "${{ matrix.part == 'none' }}"));
         const shell = 'bash {0} || true';
@@ -322,7 +376,7 @@ describe('every suite of the workspace', () => {
 
     test('is missed where no step before it is the one its condition asks about', () => {
         const preparing = ({ id }) => id === 'prepared';
-        const nest = ['@saasicat/nest test: 0 times without a database'];
+        const nest = ['@saasicat/nest test: 0 times', '@saasicat/nest test joined: 1 times'];
         const gone = changed((all) => delete all['nest-suite'].steps.find(preparing).id);
         assert.deepEqual(misplaced(gone), nest);
         const behind = changed((all) => {
@@ -333,10 +387,8 @@ describe('every suite of the workspace', () => {
         const misspelled = changed((all) => {
             all['persistence-contract'].steps.find(preparing).id = 'prepare';
         });
-        assert.deepEqual(
-            misplaced(misspelled),
-            WITH_DATABASE.map((suite) => `${suite}: 0 times with a database`),
-        );
+        const missed = misplaced(misspelled);
+        for (const suite of WITH_DATABASE) assert.ok(missed.includes(`${suite}: 0 times`), suite);
     });
 });
 
