@@ -26,6 +26,7 @@ import {
 interface PlanCatalogImportClient {
     plan: unknown;
     featureCatalogEntry: unknown;
+    $transaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T>;
 }
 
 /** Narrow view used for the two fixed catalog delegates. */
@@ -78,8 +79,17 @@ export class PrismaPlanCatalogImportSink implements PlanCatalogImportSink {
     }
 
     async upsertPlanVersion(input: UpsertPlanVersionInput): Promise<UpsertResult> {
-        const planVersion = this.planVersions();
-        const storedPlanId = await this.binding.toStoragePlanId(this.prisma, input.planKey);
+        // Both writes or neither: superseded without a successor, the plan would
+        // have no version on sale.
+        return this.prisma.$transaction((tx) => this.upsertPlanVersionOn(tx, input));
+    }
+
+    private async upsertPlanVersionOn(
+        db: unknown,
+        input: UpsertPlanVersionInput,
+    ): Promise<UpsertResult> {
+        const planVersion = this.planVersions(db);
+        const storedPlanId = await this.binding.toStoragePlanId(db, input.planKey);
         const existing = await planVersion.findFirst({
             where: { planId: storedPlanId, version: input.version },
         });
@@ -115,8 +125,8 @@ export class PrismaPlanCatalogImportSink implements PlanCatalogImportSink {
         return { created: true };
     }
 
-    private planVersions(): PrismaModelDelegateLike<PlanVersionRowLike> {
-        return getPrismaDelegate(this.prisma, this.delegateName);
+    private planVersions(db: unknown): PrismaModelDelegateLike<PlanVersionRowLike> {
+        return getPrismaDelegate(db, this.delegateName);
     }
 
     async upsertFeatureCatalogEntry(input: UpsertFeatureCatalogEntryInput): Promise<UpsertResult> {

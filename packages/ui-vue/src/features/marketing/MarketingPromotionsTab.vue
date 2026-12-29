@@ -139,7 +139,10 @@
                         </div>
 
                         <label class="mc-promo-label">{{ msg.promotionsTab.valueLabel }}</label>
-                        <div class="mc-promo-valrow">
+                        <p v-if="p.value === null" class="mc-promo-muted" role="alert">
+                            {{ msg.promotionsTab.valueDamagedHint }}
+                        </p>
+                        <div v-else class="mc-promo-valrow">
                             <template v-if="p.type === 'percent' || p.type === 'amount'">
                                 <q-input
                                     outlined
@@ -375,6 +378,7 @@ import {
     type PromotionRow,
     type PromotionStatus,
     type PromotionType,
+    type PromotionValue,
     type UpdatePromotionData,
 } from '@saasicat/core';
 import AdminAccordion from '../../ui/page/AdminAccordion.vue';
@@ -503,6 +507,7 @@ function hintOfAnEmptyText(language: string): string | undefined {
         : msg.value.promotionsTab.emptyTextHint;
 }
 function typeChip(p: PromotionRow): string {
+    if (p.value === null) return msg.value.promotionsTab.chipDamaged;
     if (p.type === 'percent' && typeof p.value === 'number') return `−${p.value}%`;
     if (p.type === 'amount' && typeof p.value === 'number') return `−${amount(p.value)}`;
     if (p.type === 'intro' && typeof p.value === 'object') {
@@ -611,21 +616,22 @@ function numValue(p: PromotionRow): number {
     return typeof p.value === 'number' ? p.value : 0;
 }
 function introPrice(p: PromotionRow): number {
-    return typeof p.value === 'object' ? p.value.price : 0;
+    return typeof p.value === 'object' && p.value !== null ? p.value.price : 0;
 }
 function introMonths(p: PromotionRow): number {
-    return typeof p.value === 'object' ? p.value.months : 0;
+    return typeof p.value === 'object' && p.value !== null ? p.value.months : 0;
 }
 
 function patch(p: PromotionRow, data: UpdatePromotionData): void {
     void props.update(p.id, data);
 }
 function patchIntro(p: PromotionRow, field: 'price' | 'months', value: number): void {
-    const base = typeof p.value === 'object' ? p.value : { price: 0, months: 3 };
+    const base =
+        typeof p.value === 'object' && p.value !== null ? p.value : { price: 0, months: 3 };
     patch(p, { value: { ...base, [field]: value } });
 }
 function changeType(p: PromotionRow, type: PromotionType): void {
-    let value: PromotionRow['value'] = 10;
+    let value: PromotionValue = 10;
     if (type === 'intro') value = { price: 9, months: 3 };
     if (type === 'freeMonths') value = 2;
     patch(p, { type, value });

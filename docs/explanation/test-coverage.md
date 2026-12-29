@@ -75,15 +75,13 @@ line counts.
 The persistence contract and the integration suites beside it run against a real
 PostgreSQL. These adapters appear in none of them:
 
-| Adapter                                                                             | What it does                                                  | Risk if it is broken                                                                                                                            |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PrismaPromotionRepository`                                                         | reads and writes promotions                                   | **The one to act on.** A checkout offer is priced from what it returns, and it has no test of its own.                                          |
-| `PrismaMarketingSettingsRepository`                                                 | reads and writes the languages the public catalogue offers    | The catalogue offers a language too many or too few. No test of its own.                                                                        |
-| `PrismaPlanCatalogImportSink`, `DrizzlePlanCatalogImportSink`                       | write an imported plan catalogue                              | An import stops half way or writes wrong rows. Operator-triggered and visible at once; a second import skips what is there and writes the rest. |
-| `PrismaSuperAdminBootstrapAdapter`, `DrizzleSuperAdminBootstrapAdapter`             | create the first operator                                     | Setup fails at the one moment somebody is watching it.                                                                                          |
-| `PrismaAuditStatsAdapter`, `DrizzleAuditStatsAdapter`                               | aggregate audit rows for the dashboard                        | A KPI card is wrong. No enforcement decision reads it.                                                                                          |
-| `PrismaPromoCodeValidationLogRepository`, `DrizzlePromoCodeValidationLogRepository` | record every check of a promo code                            | The number of checks in the admin UI is wrong. A write that fails refuses the check itself, because the service waits for it.                   |
-| `PrismaAdminResourcesAdapter`                                                       | lists what the admin UI shows and writes what is edited there | An admin page shows or changes the wrong row. Its unit suite runs it against a stand-in client.                                                 |
+| Adapter                                                                             | What it does                                                  | Risk if it is broken                                                                                                          |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `PrismaMarketingSettingsRepository`                                                 | reads and writes the languages the public catalogue offers    | The catalogue offers a language too many or too few. No test of its own.                                                      |
+| `PrismaSuperAdminBootstrapAdapter`, `DrizzleSuperAdminBootstrapAdapter`             | create the first operator                                     | Setup fails at the one moment somebody is watching it.                                                                        |
+| `PrismaAuditStatsAdapter`, `DrizzleAuditStatsAdapter`                               | aggregate audit rows for the dashboard                        | A KPI card is wrong. No enforcement decision reads it.                                                                        |
+| `PrismaPromoCodeValidationLogRepository`, `DrizzlePromoCodeValidationLogRepository` | record every check of a promo code                            | The number of checks in the admin UI is wrong. A write that fails refuses the check itself, because the service waits for it. |
+| `PrismaAdminResourcesAdapter`                                                       | lists what the admin UI shows and writes what is edited there | An admin page shows or changes the wrong row. Its unit suite runs it against a stand-in client.                               |
 
 `tests/the-coverage-page-names-the-adapters-no-contract-reaches.test.js` holds
 the table against the sources: an adapter that is new and in no integration
@@ -109,14 +107,11 @@ slow, that lack locks, and that lock their rows.
 
 Ranked by what a failure would cost, not by percentage:
 
-1. **`PrismaPromotionRepository`** — its answer goes into the price of an offer
-   without anybody looking at it first. An import writes prices too, but an
-   operator starts it and sees what it wrote.
-2. **The branches of `@saasicat/nest`**, the lowest of its three figures.
+1. **The branches of `@saasicat/nest`**, the lowest of its three figures.
    Branches are conditions, and the conditions in a platform module are mostly
    "is this feature configured" — the shapes nobody runs are configurations
    nobody has yet.
-3. **`create-saasicat-admin`** generates a project. Its failure mode is a file
+2. **`create-saasicat-admin`** generates a project. Its failure mode is a file
    that does not compile, which the person running it sees at once.
 
 ## How to read a change to these numbers

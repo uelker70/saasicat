@@ -9735,6 +9735,16 @@ are refused with the new code `FEATURE_REPLACES_CYCLE`.
 [Change the feature vocabulary](change-the-feature-vocabulary.md) says what is sold until a version
 with the new key is published. There is no codemod step: which text a page needs is yours to say.
 
+### A promotion's value can be damaged, and says so
+
+`PromotionRow.value` is `null` where the database holds a value the promotion's type cannot take. It
+used to be a pair of `NaN`, or reading any promotion failed. Such a promotion applies to nothing, the
+price page and every offer go on without it, and the administration names it.
+
+An application that reads `value` itself says what it does with `null`; the compiler names the
+places. A `PromotionRepository` of its own answers `promotionValueOf(type, stored)` from
+`@saasicat/core`. Nothing is to be migrated.
+
 ### A late renewal no longer moves the day a tenant leaves or changes plan
 
 A period can be over while your renewal job has still to come: it stood still, or it runs in the

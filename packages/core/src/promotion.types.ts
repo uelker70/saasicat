@@ -44,7 +44,8 @@ export interface PromotionRow {
     /** Internal label (not public). */
     internalLabel: string;
     type: PromotionType;
-    value: PromotionValue;
+    /** Null where what is stored is no value of its type: such a promotion applies to nothing. */
+    value: PromotionValue | null;
     /** Plan keys the promotion applies to. */
     appliesTo: string[];
     /** Target type of the keys in `appliesTo`. Missing = PLAN. */
@@ -105,6 +106,22 @@ export interface UpdatePromotionData {
 // Pure functions — shared between the public catalog backend and UI preview
 // =============================================================================
 
+/**
+ * `value` as a promotion of `type` holds it, or `null` where a price cannot be
+ * worked out from it. The kind of value alone: whether it is within bounds is
+ * judged where a promotion is saved, and held where one is applied.
+ */
+export function promotionValueOf(type: PromotionType, value: unknown): PromotionValue | null {
+    if (type !== 'intro') return isFiniteNumber(value) ? value : null;
+    if (typeof value !== 'object' || value === null) return null;
+    const { price, months }: { price?: unknown; months?: unknown } = value;
+    return isFiniteNumber(price) && isFiniteNumber(months) ? { price, months } : null;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value);
+}
+
 /** Time status of a promotion relative to `today` (default: now). */
 export function promoStatus(
     promo: Pick<PromotionRow, 'validFrom' | 'validTo'>,
@@ -120,7 +137,8 @@ export function promoStatus(
 /**
  * Selects **exactly one** applicable promotion for plan + locale + cycle:
  * filtered on `appliesTo`, `billingCycle`, `onlyLocales`, status `active`,
- * `!requiresCoupon`; if several, the highest `priority` wins.
+ * `!requiresCoupon`; if several, the highest `priority` wins. One whose value
+ * is damaged is passed over, so it hides no other promotion.
  */
 export function pickActivePromo(
     promotions: PromotionRow[],
@@ -136,6 +154,7 @@ export function pickActivePromo(
         .filter((p) => p.billingCycle === 'both' || p.billingCycle === cycle)
         .filter((p) => !p.onlyLocales || p.onlyLocales.includes(locale))
         .filter((p) => !p.requiresCoupon)
+        .filter((p) => promotionValueOf(p.type, p.value) !== null)
         .filter((p) => promoStatus(p, today) === 'active')
         .sort((a, b) => (b.priority || 0) - (a.priority || 0));
     return matches[0] ?? null;

@@ -7,7 +7,7 @@
 // published, so that bound is held where a promotion is resolved (`applyPromo`).
 
 import { UnprocessableEntityException } from '@nestjs/common';
-import { CATALOG_ERROR_CODES } from '@saasicat/core';
+import { CATALOG_ERROR_CODES, promotionValueOf } from '@saasicat/core';
 import type { PromotionType } from '@saasicat/core';
 
 import { codedError } from '../errors/coded-error.js';
@@ -21,30 +21,21 @@ export function assertPromotionValue(type: PromotionType, value: unknown): void 
 }
 
 function takesValue(type: PromotionType, value: unknown): boolean {
+    const held = promotionValueOf(type, value);
+    if (held === null) return false;
+    if (typeof held === 'object') return held.price >= 0 && isMonths(held.months);
     switch (type) {
         case 'percent':
-            return isAmount(value) && value > 0 && value <= 100;
+            return held > 0 && held <= 100;
         case 'amount':
-            return isAmount(value) && value > 0;
-        case 'intro':
-            return (
-                typeof value === 'object' &&
-                value !== null &&
-                isAmount((value as { price?: unknown }).price) &&
-                (value as { price: number }).price >= 0 &&
-                isMonths((value as { months?: unknown }).months)
-            );
+            return held > 0;
         case 'freeMonths':
-            return isMonths(value);
+            return isMonths(held);
         default:
             return false;
     }
 }
 
-function isAmount(value: unknown): value is number {
-    return typeof value === 'number' && Number.isFinite(value);
-}
-
-function isMonths(value: unknown): boolean {
-    return Number.isInteger(value) && (value as number) >= 1;
+function isMonths(value: number): boolean {
+    return Number.isInteger(value) && value >= 1;
 }

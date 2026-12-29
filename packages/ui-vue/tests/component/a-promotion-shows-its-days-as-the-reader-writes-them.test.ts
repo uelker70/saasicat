@@ -4,7 +4,7 @@
 // @requirement SC-ADM-048 — Every day the administration shows is a day of the installation
 // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
 
-import type { PromotionRow } from '@saasicat/core';
+import type { PromotionRow, UpdatePromotionData } from '@saasicat/core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ref } from 'vue';
 
@@ -19,7 +19,9 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-function mountTab(locale: 'de' | 'en', promotions: PromotionRow[]) {
+type Saved = (id: string, data: UpdatePromotionData) => void;
+
+function mountTab(locale: 'de' | 'en', promotions: PromotionRow[], onUpdate?: Saved) {
     const never = async () => {
         throw new Error('nothing is written here');
     };
@@ -36,7 +38,7 @@ function mountTab(locale: 'de' | 'en', promotions: PromotionRow[]) {
             currency: 'EUR',
             deletingIds: [],
             create: never,
-            update: never,
+            update: onUpdate ?? never,
             remove: never,
         },
         global: { provide: { [i18nKey]: createSuperAdminI18n({ locale: ref(locale) }) } },
@@ -77,5 +79,35 @@ describe('the days of a promotion', () => {
             'Early',
             'Late',
         ]);
+    });
+});
+
+// @requirement SC-MKT-041 — A promotion whose stored value is damaged applies to nothing and stops nothing else
+describe('a promotion whose stored value is damaged', () => {
+    for (const [locale, chip, hint] of [
+        ['de', 'Wert beschädigt', 'gilt deshalb nicht'],
+        ['en', 'Damaged value', 'does not apply'],
+    ] as const) {
+        test(`says so in ${locale} and offers no field that would save a part of a value`, async () => {
+            const tab = mountTab(locale, [promotion({ type: 'intro', value: null })]);
+
+            expect(tab.text()).toContain(chip);
+            await tab.get('.mc-promo-bar').trigger('click');
+
+            expect(tab.get('[role="alert"]').text()).toContain(hint);
+            expect(tab.findAll('.mc-promo-valrow input[type="number"]')).toEqual([]);
+        });
+    }
+
+    test('gets a value of its type by choosing the type again', async () => {
+        const saved: unknown[] = [];
+        const tab = mountTab('en', [promotion({ type: 'percent', value: null })], (id, data) => {
+            saved.push([id, data]);
+        });
+        await tab.get('.mc-promo-bar').trigger('click');
+
+        await tab.get('.mc-promo-typeopt.active').trigger('click');
+
+        expect(saved).toEqual([['pr-winter', { type: 'percent', value: 10 }]]);
     });
 });

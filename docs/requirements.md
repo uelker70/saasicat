@@ -109,7 +109,7 @@ properties it has while doing it.
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
-| 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
+| 3   | Plans and their versions                     | `SC-PLAN-…`  | 33      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 118     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 63      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 57      |
@@ -119,7 +119,7 @@ properties it has while doing it.
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 40      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 41      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 80      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 41      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 967 entries: 🟢 753 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 969 entries: 🟢 755 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 191 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -352,7 +352,7 @@ Of 967 entries: 🟢 753 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 967 requirements. Do not edit by hand:
+Generated from `requirements/` — 969 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -2808,6 +2808,25 @@ _Tested by:_
         - holds the plan and its versions, the newest first
         - of a plan that was left meanwhile is not shown at the next one
         - that cannot be read is said to be that, not to be empty
+
+<!-- END proof -->
+
+### SC-PLAN-033 — An imported version takes the place of the one on sale whole, or not at all
+
+🟢 An import that fails part way leaves the version on sale as it was. The next import writes what is
+missing and leaves what is there.
+
+_Source:_ #584
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/an-imported-version-is-written-whole.integration.test.js`
+    - an import supersedes the version on sale and writes the next, or does neither
+- `packages/adapter-prisma/tests/integration/an-import-and-a-promotion-are-written-whole.integration.test.js`
+    - the import of a plan version
+        - supersedes the version on sale and writes the next, or does neither
 
 <!-- END proof -->
 
@@ -27750,6 +27769,10 @@ _Tested by:_
         - requiresCoupon promotions are not selected automatically
         - non-matching plan → null
         - targetType filters bundle promotions separately from plan promotions
+        - a damaged promotion is passed over, whatever its priority
+    - promotionValueOf
+        - ${type} holds ${JSON.stringify(value)}
+        - ${type} does not hold ${JSON.stringify(value) ?? value}
     - applyPromo
         - percent
         - a percentage takes off its discount rounded, as a promo code does
@@ -27810,6 +27833,10 @@ _Tested by:_
         - requiresCoupon promotions are not selected automatically
         - non-matching plan → null
         - targetType filters bundle promotions separately from plan promotions
+        - a damaged promotion is passed over, whatever its priority
+    - promotionValueOf
+        - ${type} holds ${JSON.stringify(value)}
+        - ${type} does not hold ${JSON.stringify(value) ?? value}
     - applyPromo
         - percent
         - a percentage takes off its discount rounded, as a promo code does
@@ -29091,6 +29118,7 @@ _Tested by:_
         - requiresCoupon promotions are not selected automatically
         - non-matching plan → null
         - targetType filters bundle promotions separately from plan promotions
+        - a damaged promotion is passed over, whatever its priority
 - `packages/nest/tests/public-marketing-catalog-bundles.test.js`
     - PublicMarketingCatalogService — Bundles
         - a promotion the price it meets cannot bear › a percentage above 100 shows the add-on free,
@@ -29114,6 +29142,9 @@ _Source:_ #311
 
 _Tested by:_
 
+- `packages/adapter-prisma/tests/integration/an-import-and-a-promotion-are-written-whole.integration.test.js`
+    - a promotion in the database
+        - of type ${type} is read with the value it was written with
 - `packages/nest/tests/a-promotion-takes-a-value-its-type-can-take.test.js`
     - creating a promotion
         - a ${type} of ${JSON.stringify(value)} is refused, and nothing is stored
@@ -29124,6 +29155,44 @@ _Tested by:_
         - a ${field} sent as null is judged as null, not as the one stored, and nothing is written
         - a change of both to a pair that fits is saved
         - a change of another field leaves a valid value alone
+    - a promotion whose stored value is damaged
+        - takes a new value
+        - keeps no other change while its value is damaged
+        - is deleted
+
+<!-- END proof -->
+
+### SC-MKT-041 — A promotion whose stored value is damaged applies to nothing and stops nothing else
+
+🟢 💰 A value can only be damaged past the platform, by a write to the database: saving one is refused
+(`SC-MKT-026`). No price is worked out from it, the price page and a checkout offer go on without
+that promotion, and the next one by priority applies in its place. The administration names it in
+the list, where a new value or its deletion settles it.
+
+_Source:_ #584
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/integration/an-import-and-a-promotion-are-written-whole.integration.test.js`
+    - a promotion in the database
+        - with a damaged value is listed as damaged, hides no other, and is corrected or deleted
+- `packages/core/tests/promotion-helpers.test.js`
+    - pickActivePromo
+        - a damaged promotion is passed over, whatever its priority
+    - promotionValueOf
+        - ${type} holds ${JSON.stringify(value)}
+        - ${type} does not hold ${JSON.stringify(value) ?? value}
+- `packages/nest/tests/a-promotion-takes-a-value-its-type-can-take.test.js`
+    - a promotion whose stored value is damaged
+        - takes a new value
+        - keeps no other change while its value is damaged
+        - is deleted
+- `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
+    - a promotion whose stored value is damaged
+        - says so in ${locale} and offers no field that would save a part of a value
+        - gets a value of its type by choosing the type again
 
 <!-- END proof -->
 
@@ -34620,6 +34689,9 @@ _Tested by:_
         - are written as ${locale} writes them, in its row and on its bar
         - stay the days a date field reads, once the row is open
         - order the list by day, not by how a day is written
+    - a promotion whose stored value is damaged
+        - says so in ${locale} and offers no field that would save a part of a value
+        - gets a value of its type by choosing the type again
 - `packages/ui-vue/tests/component/an-operator-reads-the-open-items.test.ts`
     - the open items’ days
         - are the days of ${timeZone ?? 'UTC, where the manifest names no zone'}: ${day}
@@ -41332,6 +41404,9 @@ _Tested by:_
         - are written as ${locale} writes them, in its row and on its bar
         - stay the days a date field reads, once the row is open
         - order the list by day, not by how a day is written
+    - a promotion whose stored value is damaged
+        - says so in ${locale} and offers no field that would save a part of a value
+        - gets a value of its type by choosing the type again
 - `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
     - the catalogue of features
         - in %s says what it lists

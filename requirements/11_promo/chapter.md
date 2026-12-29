@@ -360,6 +360,10 @@ _Tested by:_
         - requiresCoupon promotions are not selected automatically
         - non-matching plan → null
         - targetType filters bundle promotions separately from plan promotions
+        - a damaged promotion is passed over, whatever its priority
+    - promotionValueOf
+        - ${type} holds ${JSON.stringify(value)}
+        - ${type} does not hold ${JSON.stringify(value) ?? value}
     - applyPromo
         - percent
         - a percentage takes off its discount rounded, as a promo code does
@@ -420,6 +424,10 @@ _Tested by:_
         - requiresCoupon promotions are not selected automatically
         - non-matching plan → null
         - targetType filters bundle promotions separately from plan promotions
+        - a damaged promotion is passed over, whatever its priority
+    - promotionValueOf
+        - ${type} holds ${JSON.stringify(value)}
+        - ${type} does not hold ${JSON.stringify(value) ?? value}
     - applyPromo
         - percent
         - a percentage takes off its discount rounded, as a promo code does

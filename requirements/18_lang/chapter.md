@@ -358,6 +358,9 @@ _Tested by:_
         - are written as ${locale} writes them, in its row and on its bar
         - stay the days a date field reads, once the row is open
         - order the list by day, not by how a day is written
+    - a promotion whose stored value is damaged
+        - says so in ${locale} and offers no field that would save a part of a value
+        - gets a value of its type by choosing the type again
 - `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
     - the catalogue of features
         - in %s says what it lists

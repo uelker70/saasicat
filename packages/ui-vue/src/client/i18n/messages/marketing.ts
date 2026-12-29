@@ -116,6 +116,9 @@ export const marketingMessages = defineMessages(
             onlyPrefix: 'nur',
             chipIntro: '{price} · {months} Mo.',
             chipFreeMonths: '{months} Mo. gratis',
+            chipDamaged: 'Wert beschädigt',
+            valueDamagedHint:
+                'Der gespeicherte Wert ist beschädigt, die Aktion gilt deshalb nicht. Wählen Sie oben einen Typ, um den Wert neu festzulegen.',
             newPromotionLabel: 'Neue Aktion',
             internalLabelLabel: 'Interne Bezeichnung',
             typePercent: 'Rabatt in Prozent',
@@ -257,6 +260,9 @@ export const marketingMessages = defineMessages(
             onlyPrefix: 'only',
             chipIntro: '{price} · {months} mo.',
             chipFreeMonths: '{months} mo. free',
+            chipDamaged: 'Damaged value',
+            valueDamagedHint:
+                'The stored value is damaged, so the promotion does not apply. Choose a type above to set the value anew.',
             newPromotionLabel: 'New promotion',
             internalLabelLabel: 'Internal label',
             typePercent: 'Percentage discount',
