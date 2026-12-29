@@ -40,7 +40,7 @@ import {
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 testDatabaseUrl();
-const PrismaClient = generatedPrismaClient('a-page-payment-beside-another');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 after(() => prisma.$disconnect());
 

@@ -383,8 +383,10 @@ The integration run builds its schema from the normative reference SQL,
 generates a client from the composed fragments and executes the
 `@saasicat/persistence-testing` contract — CI does the same against a
 postgres service. **The database is disposable: the harness drops and
-recreates its `public` schema.** The RLS suite beside it creates the database
-`<name>_rls` and the role `saasicat_rls_probe`, puts the policy above on the
+recreates its `public` schema.** The files run side by side, each on a database
+of its own beside the one you name: `<name>_1`, `<name>_2` and so on. The RLS
+suite beside it adds `_rls` to the name of its own and creates the role
+`saasicat_rls_probe`, puts the policy above on the
 tables it reads and writes, and runs the bundle as that role — on its own, and
 under the platform's overdue-invoice run.
 

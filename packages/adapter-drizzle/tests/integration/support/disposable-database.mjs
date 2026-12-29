@@ -4,9 +4,10 @@
 // Extracted because two integration files needed the same seventeen lines, and
 // a schema bootstrap copied twice is worse than most duplication: the copies
 // run in separate processes, each dropping and recreating `public`, and the one
-// that loses the race sees its tables vanish mid-test. `--test-concurrency=1`
-// is the other half of that fix; this is the half that stops the third copy
-// from being written.
+// that loses the race sees its tables vanish mid-test. That each process has a
+// database of its own (`scripts/a-database-per-test-process.mjs`) is the other
+// half of that fix; this is the half that stops the third copy from being
+// written.
 //
 // Setup, not subject. The scenarios stay written out in full where a reader
 // can see them.

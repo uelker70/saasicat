@@ -1,53 +1,53 @@
 {
     "spec": {
-        "line": 96.06,
+        "line": 96.24,
         "branch": 88.89,
         "funcs": 100
     },
     "core": {
-        "line": 90.05,
-        "branch": 94.86,
-        "funcs": 84.77
+        "line": 94.39,
+        "branch": 96.9,
+        "funcs": 93.08
     },
     "nest": {
-        "line": 92.31,
-        "branch": 77.7,
-        "funcs": 87.84
+        "line": 97.88,
+        "branch": 88.64,
+        "funcs": 97.04
     },
     "adapter-prisma": {
-        "line": 65.8,
-        "branch": 68.61,
-        "funcs": 76.11,
+        "line": 68.1,
+        "branch": 74.47,
+        "funcs": 77.27,
         "withDatabase": {
-            "line": 67.41,
-            "branch": 69.01,
-            "funcs": 77.47
+            "line": 94.21,
+            "branch": 84.79,
+            "funcs": 95.82
         }
     },
     "adapter-drizzle": {
-        "line": 53.12,
-        "branch": 62.94,
+        "line": 55.04,
+        "branch": 71.82,
         "funcs": 56.62,
         "withDatabase": {
-            "line": 86.66,
-            "branch": 70.64,
-            "funcs": 90.34
+            "line": 96.95,
+            "branch": 86.01,
+            "funcs": 94.97
         }
     },
     "persistence-testing": {
-        "line": 85.18,
-        "branch": 67.91,
-        "funcs": 91.53
+        "line": 93.54,
+        "branch": 71.62,
+        "funcs": 98.88
     },
     "cli": {
-        "line": 86.19,
-        "branch": 81.17,
-        "funcs": 80.48
+        "line": 93.07,
+        "branch": 84.14,
+        "funcs": 89.58
     },
     "ui-vue": {
-        "line": 94.28,
-        "branch": 92.06,
-        "funcs": 91.72
+        "line": 95.83,
+        "branch": 94.15,
+        "funcs": 93.11
     },
     "create-saasicat-admin": {
         "line": 84.1,
@@ -55,18 +55,18 @@
         "funcs": 81.82
     },
     "payment-stripe": {
-        "line": 95.58,
-        "branch": 83.33,
+        "line": 98.73,
+        "branch": 92.03,
         "funcs": 100
     },
     "tax-de": {
-        "line": 99.7,
+        "line": 99.72,
         "branch": 96.73,
-        "funcs": 98.55
+        "funcs": 98.65
     },
     "invoice-zugferd": {
-        "line": 99.55,
-        "branch": 96.99,
+        "line": 100,
+        "branch": 99.05,
         "funcs": 100
     }
 }

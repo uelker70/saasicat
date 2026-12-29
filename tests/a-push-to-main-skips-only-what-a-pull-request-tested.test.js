@@ -47,9 +47,32 @@ describe('the CI workflow', () => {
     test('hangs every other job on that decision, run unless it says the tree was tested', () => {
         const loose = Object.entries(jobs)
             .filter(([name]) => name !== DECIDING_JOB)
-            .filter(([, job]) => job.needs !== DECIDING_JOB || job.if !== SKIP_CONDITION)
+            .filter(
+                ([, job]) => [job.needs].flat()[0] !== DECIDING_JOB || job.if !== SKIP_CONDITION,
+            )
             .map(([name]) => name);
         assert.deepEqual(loose, []);
+    });
+
+    test('lets a job wait for another only where it fetches what that one uploads, and has it wait then', () => {
+        const artifacts = (name, action) =>
+            jobs[name].steps
+                .filter(({ uses = '' }) => uses.startsWith(`actions/${action}-artifact@`))
+                .map((step) => step.with.name ?? step.with.pattern);
+        // Up to where the name differs from one run of the job's matrix to the next.
+        const known = (artifact) => artifact.split(/[*$]/)[0];
+        const uploading = (artifact) =>
+            Object.keys(jobs).filter((name) =>
+                artifacts(name, 'upload').some((other) => known(other) === known(artifact)),
+            );
+        const waiting = Object.entries(jobs)
+            .filter(([name]) => name !== DECIDING_JOB)
+            .map(([name, { needs }]) => [name, [needs].flat().slice(1)]);
+        assert.deepEqual(
+            waiting,
+            waiting.map(([name]) => [name, artifacts(name, 'download').flatMap(uploading)]),
+        );
+        assert.ok(waiting.some(([, others]) => others.length > 0));
     });
 });
 

@@ -25,7 +25,7 @@ import {
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 testDatabaseUrl();
-const PrismaClient = generatedPrismaClient('a-cancellation-beside-a-run');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 after(() => prisma.$disconnect());
 

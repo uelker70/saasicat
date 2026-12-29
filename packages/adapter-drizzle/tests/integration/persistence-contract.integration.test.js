@@ -5,8 +5,9 @@
 // proves both adapters deliver the same semantics on the same schema.
 //
 // Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database —
-// the harness DROPS and recreates its `public` schema. CI provides a
-// postgres service; locally:
+// the harness DROPS and recreates its `public` schema. `test:integration` runs
+// several files at once and creates a database for each, `<name>_1` and so on.
+// CI provides a postgres service; locally:
 //
 //   docker run --rm -p 5432:5432 -e POSTGRES_PASSWORD=test postgres:16
 //   SAASICAT_TEST_DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres \

@@ -25,6 +25,7 @@ import {
     namesUntilReplaced,
     namesWhere,
 } from './helpers/features-of-the-code.js';
+import { shortenTheWait } from './helpers/shorten-the-wait.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -1881,7 +1882,7 @@ describe('the run that sends what an announcement could not', () => {
         });
         const { service, notices } = retiring({ port });
         // The answers come after the attempt has counted as failed.
-        service.deliveryTimeoutMs = 20;
+        shortenTheWait(service, 'deliveryTimeoutMs', 20);
         await service.announce(RETIRED.id, REPLACEMENT.id, ['sub-t1', 'sub-t2'], ACTOR, NOW);
         await new Promise((resolve) => setTimeout(resolve, 150));
         const [{ deliveredAt: afterTheLateAnswer }] = await notices.listForSubscription('sub-t1');

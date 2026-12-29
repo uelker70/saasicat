@@ -21,7 +21,7 @@ import {
 } from '../../../nest/tests/helpers/an-account-beside-a-change.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
-const PrismaClient = generatedPrismaClient('an-account-beside-a-change');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 const pool = new pg.Pool({ connectionString: testDatabaseUrl() });
 await rebuildFromReferenceSchema(prisma);

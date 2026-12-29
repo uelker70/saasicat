@@ -28,7 +28,7 @@ import {
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 testDatabaseUrl();
-const PrismaClient = generatedPrismaClient('a-suspension-beside-a-deletion');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 after(() => prisma.$disconnect());
 

@@ -118,7 +118,7 @@ function diagnosticsOf(directory, source) {
 
 // @requirement SC-COMP-020 — Every shipped adapter takes the client Prisma generates from the shipped fragments
 describe('a client Prisma generates from the shipped fragments', () => {
-    const clientDirectory = generatePrismaClient('a-generated-client-wires-every-adapter');
+    const clientDirectory = generatePrismaClient();
     const workDirectory = dirname(clientDirectory);
 
     test('there are adapters to wire', () => {

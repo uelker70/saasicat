@@ -36,7 +36,7 @@ import {
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 testDatabaseUrl();
-const PrismaClient = generatedPrismaClient('a-write-off-beside-another');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 after(() => prisma.$disconnect());
 
