@@ -45,9 +45,11 @@ jobs:
         if: github.event.issue.state_reason == 'completed'
         # `inputs` is empty when this repository's own issue starts the run.
         runs-on: ${{ fromJSON(inputs.runner || '"ubuntu-latest"') }}
-        timeout-minutes: 5
         steps:
+            # The limit stands on the step: on a self-hosted runner a job can wait for
+            # a free place after it has started, and a limit on the job counts that wait.
             - uses: actions/github-script@v9
+              timeout-minutes: 5
               env:
                   MESSAGE: ${{ inputs.message }}
               with:
