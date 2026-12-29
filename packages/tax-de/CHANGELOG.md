@@ -1,5 +1,41 @@
 # @saasicat/tax-de
 
+## 1.0.0-rc.38
+
+### Patch Changes
+
+- Updated dependencies [ac4984f]
+- Updated dependencies [df331e6]
+- Updated dependencies [ac4984f]
+- Updated dependencies [df331e6]
+- Updated dependencies [823e2f1]
+- Updated dependencies [29101d3]
+- Updated dependencies [ac4984f]
+- Updated dependencies [3454da5]
+- Updated dependencies [b1751c0]
+- Updated dependencies [df331e6]
+- Updated dependencies [ac4984f]
+- Updated dependencies [6ef72db]
+- Updated dependencies [203a3b3]
+- Updated dependencies [57b2958]
+- Updated dependencies [ed61a08]
+- Updated dependencies [df331e6]
+- Updated dependencies [203a3b3]
+- Updated dependencies [203a3b3]
+- Updated dependencies [25aa149]
+- Updated dependencies [25aa149]
+- Updated dependencies [df331e6]
+- Updated dependencies [4401c2c]
+- Updated dependencies [9d294bb]
+- Updated dependencies [df331e6]
+- Updated dependencies [c9b0572]
+- Updated dependencies [637a405]
+- Updated dependencies [9d294bb]
+- Updated dependencies [df331e6]
+- Updated dependencies [203a3b3]
+- Updated dependencies [203a3b3]
+    - @saasicat/core@1.0.0-rc.38
+
 ## 1.0.0-rc.37
 
 ### Patch Changes
