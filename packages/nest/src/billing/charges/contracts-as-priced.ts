@@ -208,7 +208,8 @@ function isWithin({ start, end }: AgreedTime, at: Date): boolean {
     return start <= at && (end === null || at < end);
 }
 
-function wasInForce(contract: ContractCharged): boolean {
+/** Whether `contract` was ever in force: not one still scheduled, nor one replaced before it began. */
+export function wasInForce(contract: ContractCharged): boolean {
     return contract.status !== 'scheduled' && !neverInForce(contract);
 }
 

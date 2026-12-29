@@ -11,6 +11,7 @@
 import { columnsOfPeriodOpened } from '@saasicat/core';
 
 import {
+    AnnouncedMoveService,
     BookingLock,
     CoveredAddOnEndService,
     SubscriptionContractFreezeService,
@@ -277,8 +278,10 @@ export async function aTenantAboutToChange(
     const { planId, monthlyNet, yearlyNet, features } = PLAN_VERSIONS[planVersionId];
     const window = initialPeriodWindow(startedAt, cycle, 'UTC');
     const month = initialPeriodWindow(startedAt, 'MONTHLY', 'UTC');
-    // The freeze and the reductions are composed over the account they heal.
+    // The freeze and the reductions are composed over the account they heal, and
+    // what a retirement's move had announced is read from the same stores.
     const healing = {};
+    const announced = {};
     const account = anAccount({
         subscription: {
             plan: planId,
@@ -299,6 +302,10 @@ export async function aTenantAboutToChange(
             : null,
         scheduledChangesAreMade,
         versionsAreRetired,
+        announcedMoves: {
+            pricesOf: (...given) => announced.moves.pricesOf(...given),
+            endedBy: (...given) => announced.moves.endedBy(...given),
+        },
         timeZone,
     });
     for (const version of [...addOns, ...unnamed]) {
@@ -370,6 +377,15 @@ export async function aTenantAboutToChange(
         { list: async () => withdrawals },
         { timeZone },
     );
+    announced.moves = new AnnouncedMoveService(
+        { findForTenant: async () => ({ ...account.subscription }) },
+        notices,
+        bookings,
+        bundles,
+        catalogs,
+        entitlements,
+        { timeZone },
+    );
     const { contracts, subscribers, subscriberService } = await contractServiceOver(
         account,
         transactions,
@@ -426,6 +442,7 @@ export async function aTenantAboutToChange(
             plans,
             subscribers,
             subscriberService,
+            announcedMoves: announced.moves,
         },
         /** The version of `planKey` on sale, as a change that names none binds it. */
         onSale: (planKey) => onSale[planKey],

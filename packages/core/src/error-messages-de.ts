@@ -334,6 +334,10 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen {creditNet} {currency} an.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket mit diesem Wechsel.',
+    ADD_ON_ENDED_AT_RETIREMENT:
+        '{bundleName} sollte ab dem {date} in {coveredBy} enthalten sein, weil Ihre bisherige Version eingestellt wird. Ihr Zusatzpaket endet deshalb rückwirkend zu diesem Tag, und für die Zeit danach rechnen wir Ihnen {creditNet} {currency} an. Enthält Ihre neue Auswahl es nicht, können Sie es danach neu buchen.',
+    ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT:
+        '{bundleName} sollte ab dem {date} in {coveredBy} enthalten sein, weil Ihre bisherige Version eingestellt wird. Ihr Zusatzpaket endet deshalb rückwirkend zu diesem Tag. Enthält Ihre neue Auswahl es nicht, können Sie es danach neu buchen.',
     ADD_ON_ENDS_WITH_BOOKING:
         '{coveredBy} enthält alle Funktionen von {bundleName}. {bundleName} endet mit dieser Buchung, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
     ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT:

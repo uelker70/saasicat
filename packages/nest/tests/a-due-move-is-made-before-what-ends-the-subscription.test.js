@@ -75,14 +75,14 @@ for (const [where, options] of [
     ['where nothing makes scheduled changes', { scheduledChangesAreMade: false }],
 ]) {
     // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
-    // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+    // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
     describe(`a move that is due and not made, ${where}`, () => {
+        // The page named the month at what it costs where nobody makes the move.
         for (const [what, renewals, open] of [
-            ['which the page then names: the tenant is asked again once', [DECEMBER], [null, 52]],
-            // The move charges it, so the page would show what it showed before.
-            ['which its renewal had opened: the tenant is asked once', undefined, [null]],
+            ['which the page then names at the new price', [DECEMBER], [49, 52]],
+            ['which its renewal had opened, so the page names nothing then', undefined, [49, null]],
         ]) {
-            test(`is made before the tenant comes back, and January charged, ${what}`, async (t) => {
+            test(`is made before the tenant comes back, who is asked again once, and January charged, ${what}`, async (t) => {
                 const tenant = await anEndedTenant(t, { ...options, renewals });
 
                 const returned = await comesBack(tenant);
@@ -121,13 +121,14 @@ for (const [where, options] of [
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a move that cannot be made', () => {
-    test('keeps nobody from coming back, who is not asked again', async (t) => {
+    test('keeps nobody from coming back, who is asked once and charged the price of before', async (t) => {
         const tenant = await anEndedTenant(t);
         cannotBeMoved(tenant);
 
         const { open } = await comesBack(tenant);
 
-        assert.deepEqual(open, [null]);
+        assert.deepEqual(open, [49]);
+        assert.deepEqual(await tenant.chargedBy(MONTHS), [49, 49, 29]);
         assert.deepEqual(actionsOf(tenant), [MOVE_FAILED]);
         assert.equal(tenant.account.subscription.plan, 'ECO');
     });
@@ -216,7 +217,7 @@ describe('a tenant whose version was not retired', () => {
 });
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
-test('an offer concluded on the application’s own transaction makes no move, and the log says so', async (t) => {
+test('an offer concluded on the application’s own transaction makes no move, and charges what waited for it', async (t) => {
     const tenant = await anEndedTenant(t);
     const logged = t.mock.method(Logger.prototype, 'error', () => {});
     const { concludes } = await anOfferBesideADueChange(tenant, { plan: 'STANDARD' });
@@ -224,8 +225,6 @@ test('an offer concluded on the application’s own transaction makes no move, a
     await concludes({ tx: { over: 'the account' } });
 
     assert.deepEqual(actionsOf(tenant), []);
-    const [line] = logged.mock.calls
-        .map(({ arguments: [said] }) => String(said))
-        .filter((said) => said.includes("on the caller's transaction"));
-    assert.match(line, /move to the replacement of a retired version is not made/);
+    assert.deepEqual(fromJanuary(tenant), [49]);
+    assert.equal(logged.mock.callCount(), 0);
 });

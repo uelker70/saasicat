@@ -99,6 +99,7 @@ export async function aChargedTenant({
         'recordDueCharges',
         'recordChargesBefore',
         'recordChargesBeforeOn',
+        'recordWaitedOn',
         'holdAccountOf',
         'recordDueChargesOn',
         'chargesOfOpening',

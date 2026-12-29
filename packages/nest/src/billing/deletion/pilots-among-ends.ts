@@ -3,7 +3,7 @@
 // a tenant, whoever names or announces its deletion day, and the return that
 // takes a pilot back after it (`SC-CANC-039`). And, for the run and the
 // operator, whether a change of plan is still due on one of them
-// (`SC-PRIV-033`): the same row says both, so one read answers both.
+// (`SC-PRIV-034`): the same row says both, so one read answers both.
 //
 // A deletion cannot be taken back, and a day once told is relied on. So where
 // the application does not answer for a subscription, or has no such
@@ -129,7 +129,7 @@ export async function pilotOf(
 
 /**
  * Whether the change of plan `reading` found due holds the deletion of its
- * tenant (`SC-PRIV-033`): where the tenant has a contract or had one
+ * tenant (`SC-PRIV-034`): where the tenant has a contract or had one
  * (`everContracted`). One without any was never charged, so nothing waits to be,
  * and an application may leave such a change lying for good, until the tenant
  * concludes a contract that never comes.

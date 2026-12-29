@@ -131,6 +131,10 @@ describe('a refusal the tenant reads', () => {
         expect(said({ ...about, code: 'NOBODY_WORDED_IT', message: 'NOBODY_WORDED_IT' })).toBe(
             DEFAULT_I18N_DE.requestFailed,
         );
+        // The page that lists it before the click says the same sentence.
+        expect(issueSentence(about, NAMED, formatDate)).toBe(said(about));
+        expect(issueSentence(about, english, formatDate)).toBe(said(about, english));
+        expect(issueSentence(incomplete, NAMED, formatDate)).toBe(said(incomplete));
     });
 
     test('names a billing cycle and a reason in the language of the page', () => {

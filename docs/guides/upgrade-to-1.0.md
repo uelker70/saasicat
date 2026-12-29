@@ -9137,7 +9137,7 @@ There is no codemod step: whether the label is yours is yours to say.
 the price of the new plan holds from its date (`SC-PRIC-155`). Their subscription ended on
 1 January, and on the deletion day their tenant was deleted. December was never charged, and could
 not be any more. Now the run waits: it holds the deletion from its day on until the change is made,
-says so in the server log once a day, and keeps `plan-change-due` with the end (`SC-PRIV-033`). The
+says so in the server log once a day, and keeps `plan-change-due` with the end (`SC-PRIV-034`). The
 operator reads the reason on the tenant's page and with `tenants delete-now`, and can delete the
 tenant all the same, giving up what is not charged (`SC-ADM-075`). The day the tenant was told and
 its reminders stay as they are.
@@ -9273,10 +9273,10 @@ nobody charged them. Both now open them, where you pass `pendingBillingCycle` (s
     deletions of that subscriber, and there is no going back.
 
 - **The preview of a deletion by hand names what is not charged yet**, per currency and net
-  (`uncharged`, `SC-ADM-077`), in the dialog and with `tenants delete-now`. Nothing charges it first:
+  (`uncharged`, `SC-ADM-079`), in the dialog and with `tenants delete-now`. Nothing charges it first:
   start your charging job before you delete the tenant, if you want it. Where your renewal has
   periods to catch up on, their amount is named apart: that job has to run first.
-- **Requirement identifiers** you wrote down: `SC-PRIV-033` and `SC-ADM-077` are new, and
+- **Requirement identifiers** you wrote down: `SC-PRIV-034` and `SC-ADM-079` are new, and
   `SC-ADM-075` supersedes `SC-ADM-061`.
 - **Added:** in `@saasicat/core` `deletionDayIsWithheld`, whether a tenant is told no deletion day,
   and the types `TenantUncharged` and `TenantUnchargedAmount`; in `@saasicat/ui-vue` the type `ReleasedDeletionHold`.
@@ -10245,8 +10245,9 @@ For that, the account waits for the move as it does for a scheduled change: whil
 not made, `recordDueCharges` charges this tenant nothing from the date on, the add-ons included,
 where it charged the add-ons before. The run that makes the move charges what waited. An add-on the
 replacement includes is therefore no longer charged from the date and credited on the invoice of the
-move; it is not charged at all. The deletion of a tenant under a contract waits for no move and
-charges what is open as it stands.
+move; it is not charged at all. The deletion of a tenant under a contract waits for no move, and
+charges what waited at the lower of the two prices
+([The time since a retirement's date is charged where its move never comes](#the-time-since-a-retirements-date-is-charged-where-its-move-never-comes)).
 
 **Time without a contract stays uncharged** (`SC-SUB-055`). A contract can run out on 20 November
 while the subscription runs on, and the next be written on 5 January, as the tenant books an add-on.
@@ -10293,7 +10294,7 @@ as they stand when it is sent. The booking dialog names it as well.
 | ending an add-on at once under a withdrawal while a move is due                                                                   | the move is made first; where that moved what the page showed, `409 CANCELLATION_TERMS_CHANGED`                                                                                                                                             |
 | `TrialConversionService.convert`, where the plan's version is replaced from the day the trial ended and the move is still to come | `charges` is empty; the move writes the first charges                                                                                                                                                                                       |
 | `ContractFreezePort`                                                                                                              | `+ underContractFrom(tenantId, from, until)`, point 5 below                                                                                                                                                                                 |
-| the constructor of `SubscriberChargeService`                                                                                      | takes the `VersionRetirementRepository` as its last argument, optional; without it nothing waits for a move                                                                                                                                 |
+| the constructor of `SubscriberChargeService`                                                                                      | takes the `VersionRetirementRepository` before the `AnnouncedMoveService`, optional; without it nothing waits for a move                                                                                                                    |
 | the constructor of `ChangesNotMadeService`                                                                                        | takes the `SubscriptionBundleRepository` as its last argument, optional                                                                                                                                                                     |
 | the constructor of `RetirementReminderService`                                                                                    | takes the `VersionRetirementService` as its last argument, optional; without it a reminder names the add-ons as the notice did                                                                                                              |
 | the constructor of `BundleRetirementReminderService`                                                                              | takes the `PlanStepsWaitedForService` as its last argument, required                                                                                                                                                                        |
@@ -10443,6 +10444,76 @@ left.
 
 **There is no migration, and no codemod step.** `SC-CHG-055` is new, and `SC-PRIC-155` supersedes
 `SC-PRIC-147`.
+
+### The time since a retirement's date is charged where its move never comes
+
+A tenant pays 49 a month for a version that is replaced on 1 December by one at 52, and the move
+fails: the replacement is not on sale any more, or a store is down. On the 10th they choose the plan
+at 99 a month. The move had held the account since the 1st, and once they were off the retired
+version no run made it any more: December was never charged, while the preview showed them 35.48.
+Now the change charges the time since the date first, at the lower of the price they paid and the
+one announced, and says so before they confirm (`SC-PRIC-156`): 49.00 for December, and 35.48 for
+the change.
+
+| the move due on 1 December fails; what the tenant does                                         | November, December, January before | now            |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------- | -------------- |
+| takes a plan at 99 on 10 December                                                              | 49, 0, 99                          | 49, 84.48, 99  |
+| the same, where the replacement costs 47                                                       | 49, 0, 99                          | 49, 83.90, 99  |
+| the same, beside DMS at 15, which the new plan includes                                        | 64, 4.35, 99                       | 64, 88.83, 99  |
+| takes a year of that plan at 990 on 10 December                                                | 49, 990, 0                         | 49, 1004.23, 0 |
+| takes the newer version offered at 52 on 10 December, the replacement at 47                    | 49, 0, 52                          | 49, 50.55, 52  |
+| ends the subscription at once on 10 December, beside DMS at 15, which the replacement includes | 64, 4.35, 0                        | 64, 14.23, 0   |
+| comes back after an end on 1 February                                                          | 49, 0, 0                           | 49, 49, 49     |
+
+An add-on the replacement includes ends on the date, whether the new plan includes it or not, and
+nothing is charged for it from then. What was paid beyond is credited on an invoice of its own: with
+DMS at 15, paid for all of December, and a move due on the 16th that includes it, taking the newer
+version on the 20th credits 7.74. The preview says since when the add-on is over and that it can be
+booked again, and counts its features among those the change takes away. A tenant who does nothing
+is charged nothing until the move is made, as before, and then at the replacement's price. Time
+without a contract stays uncharged.
+
+**The page of another plan, or of a return, names why their scheduled change is held up**
+(`SC-CHG-051`), where it is due and its contract is refused: "Your scheduled change to Standard could
+not be made yet, so nothing was changed. Reason: …". Until now only the click said it.
+
+| before                                                                                                                            | after                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `openPeriods` of a plan change's preview, of a version offer and of a return                                                      | also names the periods that waited for a move that never came, in the same rhythm as well                                                                                |
+| `GET` and `POST billing/feature-withdrawals/:id/end`, and those of a booking: `EndAtOncePreview`                                  | `+ openPeriods`, required: what the end still charges for the time before, `null` where nothing                                                                          |
+| `blockers` of `POST billing/plan/preview` and of the preview of a return                                                          | a reason may carry `scheduledChange: { planKey }`: it is about the change scheduled before                                                                               |
+| an account whose subscription was deleted while a move was due                                                                    | is charged the time since the date before the deletion begins; the preview of a deletion by hand names it                                                                |
+| `ChangeNotMadeCharging` (`@saasicat/core`), `charging` of `GET admin/tenants/:slug/changes-not-made`                              | without `'never'`: a move nobody makes any more is not listed                                                                                                            |
+| `tenants.detail.changesNotMade` of a language of your own for the administration                                                  | without the text named `never`                                                                                                                                           |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                               | `+ endAtOnceOpenPeriods`, with `{from}`, `{lastDay}` and `{amount}`; required where you write all of it                                                                  |
+| `SubscriberChargeService`                                                                                                         | `+ recordWaitedOn(tenantId, at, tx)` and `accountOfAnEndAtOnce(tenantId, addOn, at)`                                                                                     |
+| `SubscriptionReturnService`                                                                                                       | `+ recordWhatAMoveHeld(tenantId, now, tx)`                                                                                                                               |
+| `SubscriptionReturnService.openPeriodsBeforeAConclusion(tenantId, now)`                                                           | `accountBeforeAConclusion(tenantId, now)`: `{ openPeriods, creditedNet }`                                                                                                |
+| `earlierContractNet` of a return, of an offer's conclusion and of a plan change's preview                                         | also names, below zero, what is credited of the time before, where that time comes to a credit                                                                           |
+| `addOnsEnding[]` of a plan change's preview and of a version offer: `AddOnEndingView`, `AddOnEndingShape`                         | `+ endedOn`, optional: the day before the change an add-on ended on; `endsAt` is that moment then                                                                        |
+| `warnings[]` of the plan change preview                                                                                           | `+ ADD_ON_ENDED_AT_RETIREMENT`, `ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT` (`dayParams: ['date']`)                                                                   |
+| `TenantPlanSectionI18n`, `PlanChangeWizardI18n`, `AddOnCreditsI18n` (`@saasicat/ui-vue-tenant`)                                   | `+ addOnEndedAtRetirement`, with `{bundleName}`, `{coveredBy}`, `{date}` and `{amount}`, and `addOnEndedAtRetirementNothingToCredit`; required where you write all of it |
+| the constructors of `SubscriberChargeService`, `AddOnsBesideAChangeService`, `PlanChangePreviewService` and `VersionOfferService` | take the `AnnouncedMoveService`, new in `@saasicat/nest/billing`, as their last argument, optional                                                                       |
+
+1. **Where a page of yours ends something at once under a withdrawal**, show `openPeriods` above the
+   credit where it is not `null`: the end charges it, on an invoice of its own.
+2. **Where a page of yours lists `blockers`**, word one that carries `scheduledChange` as you word the
+   refusal with that field: it is about the change scheduled before, not about the plan chosen.
+3. **Where your code reads `'never'`** of `ChangeNotMadeCharging`, take it out; the compiler names the
+   places.
+4. **Where you replace `SubscriberChargeService`** or write a conclusion of your own, call
+   `recordWaitedOn` on the transaction that takes a subscription off its version, before that write.
+   It charges nothing where no move was due.
+5. **Where you build one of the services above by hand**, pass the `AnnouncedMoveService`. Without it
+   an add-on the replacement includes runs on, and the preview counts from the price of the retired
+   version.
+6. **Where a page of yours lists the add-ons a change ends**, say the day of one that carries
+   `endedOn` instead of "ends with this change".
+
+A period left uncharged before the update stays so: the subscription is on another version by then.
+
+**There is no migration, and no codemod step.** `SC-PRIC-156` supersedes `SC-PRIC-062`,
+`SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079` `SC-ADM-077`.
 
 ## What the codemod leaves to you
 

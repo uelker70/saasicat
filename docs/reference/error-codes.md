@@ -19,7 +19,7 @@ a promo code is refused for, is written by its name with
 are the names that ship. The names of plans, quotas and features are
 yours to give, and so is how a month (`2026-07`) is written.
 
-Generated from `@saasicat/core` — 406 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 408 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -148,6 +148,8 @@ Subscriptions, plan changes, entitlements.
 
 | Code                                                      | Shipped English text                                                                                                                                                                                                                                                                                                                   |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADD_ON_ENDED_AT_RETIREMENT`                              | {bundleName} was to be included in {coveredBy} from {date}, as your current version is retired. Your add-on therefore ends as of that day, and we credit you {creditNet} {currency} for the time after that. If your new choice does not include it, you can book it again afterwards.                                                 |
+| `ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT`            | {bundleName} was to be included in {coveredBy} from {date}, as your current version is retired. Your add-on therefore ends as of that day. If your new choice does not include it, you can book it again afterwards.                                                                                                                   |
 | `ADD_ON_ENDS_AT_SCHEDULED_CHANGE`                         | {coveredBy} includes every feature of {bundleName}, so {bundleName} ends on {date}, when the change takes effect.                                                                                                                                                                                                                      |
 | `ADD_ON_ENDS_WITH_BOOKING`                                | {coveredBy} includes every feature of {bundleName}. {bundleName} ends with this booking, and {creditNet} {currency} of what you paid for it is credited.                                                                                                                                                                               |
 | `ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT`              | {coveredBy} includes every feature of {bundleName}, so {bundleName} ends with this booking.                                                                                                                                                                                                                                            |

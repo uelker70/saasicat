@@ -299,7 +299,7 @@ export class RetirementSwitchService {
     /**
      * The tax the replacement is charged at, and the refusal of the subscriber
      * the switch's contract would meet — named before the tenant confirms.
-     * The switch itself charges nothing now (`SC-PRIC-062`), so no gross is due, and
+     * The switch itself charges nothing now (`SC-PRIC-156`), so no gross is due, and
      * the rate is that of the next period: the one after the period that runs
      * now (`periodRunningNow`), on its calendar, since the switch keeps the
      * window. The terms ride on `GET billing/usage`, which stays readable where the
@@ -495,7 +495,7 @@ export class RetirementSwitchService {
      * What switching now does to the add-ons beside the plan: those the
      * replacement includes whole end, each crediting its unused rest, of a
      * period the switch charges first as well. The plan line costs nothing more
-     * until the date (`SC-PRIC-062`), so the switch itself is charged nothing.
+     * until the date (`SC-PRIC-156`), so the switch itself is charged nothing.
      */
     private async addOnsOfSwitching(
         tenantId: string,

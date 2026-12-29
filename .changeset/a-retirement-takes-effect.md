@@ -23,7 +23,7 @@ later survives the move.
 - **What a moved subscription pays.** A plan line of the retired version prices
   no period that starts on or after the date the subscriber was told: the period
   waits for the contract the move writes and is charged at the replacement's
-  price, however late that contract comes (`SC-PRIC-062`). A contract a
+  price, however late that contract comes (`SC-PRIC-156`). A contract a
   retirement writes adds no prorated difference.
 - **Switching early.** Until the date, a subscriber may switch to the
   replacement at once from the plan section — `POST /billing/retirement/switch`,

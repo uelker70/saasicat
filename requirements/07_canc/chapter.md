@@ -1679,6 +1679,7 @@ _Tested by:_
         - is open to a subscription reached through its special terms alone
         - a second attempt after a failure ends at its own moment, not the failed one
         - is refused where the cancellation moved meanwhile
+        - names what it still charges for the time before, with its days, before and after
         - shows what it would credit first, refused as the end would be
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - an end at once, sent by the run
@@ -1699,6 +1700,9 @@ _Tested by:_
     - ending at once while a feature is withdrawn
         - names what ends and what is credited before the click, and ends it on confirmation
         - ends one add-on by name, and says when nothing is credited
+        - names what it still charges for the time before › above the credit, once: ${language}
+        - names what it still charges for the time before › of an add-on as of the subscription
+        - names what it still charges for the time before › and nothing of it where ${what}
         - calls an add-on the withdrawal lists no line for an add-on, never by the number of its
           booking
         - keeps each plan line its own when the list is read again after an end

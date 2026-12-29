@@ -284,7 +284,7 @@ export function commercialRecordLost(
  * anything for them: the tenant's subscription is a pilot, a suspension holds
  * the tenant (`SC-PRIV-030`), or a change of its plan is due and not made, so
  * that what it used since the date of the change is not charged yet
- * (`SC-PRIV-033`). In the order they are asked and named in.
+ * (`SC-PRIV-034`). In the order they are asked and named in.
  */
 export const PLATFORM_DELETION_HOLDS = ['pilot', 'suspended', 'plan-change-due'] as const;
 
@@ -312,7 +312,7 @@ export type PlatformDeletionHoldReason =
  * the tenant in force at its end or beginning after it (`SC-PRIV-026`), and
  * what the platform holds itself: `pilot`, `pilot-unknown` and `suspended`
  * (`SC-PRIV-030`), and `plan-change-due` and `account-unreadable`
- * (`SC-PRIV-033`). Only `commercial-record-lost` is the begun deletion's own:
+ * (`SC-PRIV-034`). Only `commercial-record-lost` is the begun deletion's own:
  * its record keeps it halted until the operator acts.
  */
 export const TENANT_DELETION_HALTS = [

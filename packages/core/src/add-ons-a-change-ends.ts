@@ -50,8 +50,15 @@ export interface AddOnEndingView {
     readonly bundleName: string;
     /** What includes every feature of it now, by name: the plan, then each add-on that stays. */
     readonly coveredBy: string;
-    /** ISO instant: the moment of the change. */
+    /** ISO instant: the moment of the change, or before it where `endedOn` names the day. */
     readonly endsAt: string;
+    /**
+     * The day it ended on, in the installation's zone, where the change ends it as
+     * of an earlier moment: the date of a retirement whose replacement was to
+     * include it, or the day it was booked where that is later. Absent where it
+     * ends with the change.
+     */
+    readonly endedOn?: string;
     /** The unused rest of what was charged for it, net; 0 where nothing was. */
     readonly creditNet: number;
 }

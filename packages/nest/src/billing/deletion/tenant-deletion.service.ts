@@ -20,7 +20,7 @@
 //
 // Nor while the platform holds it itself: its subscription is a pilot, the
 // operator has suspended it (`SC-PRIV-030`), or a change of its plan is due and
-// not made (`SC-PRIV-033`), so that nothing is charged from the date of the
+// not made (`SC-PRIV-034`), so that nothing is charged from the date of the
 // change on and the deletion would take what is owed along. The run keeps with
 // the end from when it first found that and by what, and the record of the
 // deletion, once nothing holds it any more, carries that finding. A deletion
@@ -587,7 +587,7 @@ export class TenantDeletionService implements OnModuleInit {
             this.logger.error(
                 `What tenant ${end.tenantId} still owes could not be charged ` +
                     `(${failureCodeOf(uncharged.error)}), and once it is deleted nothing can be; ` +
-                    'its deletion does not begin, and the next run tries again (SC-PRIV-033).',
+                    'its deletion does not begin, and the next run tries again (SC-PRIV-034).',
                 stackOf(uncharged.error),
             );
             return 'failed';
@@ -622,7 +622,7 @@ export class TenantDeletionService implements OnModuleInit {
      * has written yet, the periods no renewal has opened included; what that
      * threw, or null where it went through. Written before the deletion begins
      * because the account is derived from the subscription, which the application
-     * erases: what is left out here is never charged (`SC-PRIV-033`). A tenant
+     * erases: what is left out here is never charged (`SC-PRIV-034`). A tenant
      * that owes nothing more, has no contract, or whose subscription the
      * application does not find for it gives rise to nothing.
      */
@@ -705,7 +705,7 @@ export class TenantDeletionService implements OnModuleInit {
 
     /**
      * Keeps with `end` that the platform holds its deletion by `by` from `now`
-     * on, where nothing is kept yet (`SC-PRIV-030`, `SC-PRIV-033`). What else
+     * on, where nothing is kept yet (`SC-PRIV-030`, `SC-PRIV-034`). What else
      * holds it — a contract, a missing subscriber, a pilot that cannot be told, an
      * account that cannot be read — is no hold the platform found and is kept
      * nowhere. Where it cannot be
@@ -1146,7 +1146,7 @@ function whyItHolds(
                 'so nothing is charged from that date on and the deletion would lose it; the ' +
                 `audit log says why the change fails, under ${SCHEDULED_CHANGE_FAILED}, and where ` +
                 'it has no such entry the `pendingPlanQueryPort` does not name the change, so no ' +
-                'run makes it (SC-PRIV-033)'
+                'run makes it (SC-PRIV-034)'
             );
         case 'account-unreadable':
             return found.account?.why ?? 'what it still owes cannot be worked out';

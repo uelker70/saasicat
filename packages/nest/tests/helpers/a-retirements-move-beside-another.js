@@ -37,7 +37,7 @@ import { valueOf } from './two-at-one-lock.js';
 
 const { calendar: CALENDAR, dms: DMS } = ADD_ONS;
 const { standard: STANDARD, business: BUSINESS } = PLANS;
-const STANDARD_2 = { ...STANDARD, id: 'pv-standard-2', version: 2, monthlyNet: '52.00' };
+export const STANDARD_2 = { ...STANDARD, id: 'pv-standard-2', version: 2, monthlyNet: '52.00' };
 /** 5 a month beside STANDARD and 3 beside BUSINESS. */
 const WAREHOUSE = addOn('bv-warehouse', 'Warehouse', ['WAREHOUSE'], 5, {
     pricingOverrides: [{ planId: BUSINESS.key, monthlyNet: '3.00', yearlyNet: null }],
@@ -46,10 +46,10 @@ const RETIRED_FROM = '2026-12-16';
 const NEXT_END = '2027-01-16';
 const SECOND_END = '2027-02-16';
 /** The quarter-hourly run that comes first on the date. */
-const FIRST_RUN = new Date(utc(RETIRED_FROM).getTime() + 15 * 60_000);
-const MOVED = { moved: 1, failed: 0 };
+export const FIRST_RUN = new Date(utc(RETIRED_FROM).getTime() + 15 * 60_000);
+export const MOVED = { moved: 1, failed: 0 };
 const FAILED = { moved: 0, failed: 1 };
-const NOTHING_DUE = { moved: 0, failed: 0 };
+export const NOTHING_DUE = { moved: 0, failed: 0 };
 
 /** The month from the date the version is retired. */
 const nextMonthOf = (source, { monthlyNet }) => [
@@ -66,7 +66,7 @@ const LAST_SECOND_BEFORE = new Date(utc(RETIRED_FROM).getTime() - 1_000);
  * The tenant told of the retirement for `replacement`, at `now`; `runs()` makes
  * the moves due by the time it is.
  */
-async function aMoveDue(t, installation, addOns, replacement = BUSINESS, now = FIRST_RUN) {
+export async function aMoveDue(t, installation, addOns, replacement = BUSINESS, now = FIRST_RUN) {
     const told = { replacement, retiredFrom: utc(RETIRED_FROM), alsoSold: [WAREHOUSE] };
     const world = await aTenantTold(t, installation, addOns, told);
     const moves = world.provided(RetirementMoveService);
@@ -167,11 +167,11 @@ export async function assertTheAccountBesideTheRunChargesOnce(t, installation) {
 }
 
 /**
- * What a deletion charges while the move is due: the add-on beside the version
- * retired, since no move comes for a subscription that is gone, and the plan up
- * to the date.
+ * What a deletion charges while the move is due, since none comes for a
+ * subscription that is gone: each month from the date at the lower of what was
+ * paid and what was announced, 49 of 89 for the plan and 3 of 5 for the add-on.
  */
-export async function assertADeletionChargesTheAddOnsFirst(t, installation) {
+export async function assertADeletionChargesWhatWaited(t, installation) {
     const world = await aMoveDue(t, installation, [WAREHOUSE]);
     const now = utc('2027-01-20');
     world.at(now);
@@ -180,13 +180,16 @@ export async function assertADeletionChargesTheAddOnsFirst(t, installation) {
 
     const written = await account.recordChargesBeforeErasing(TENANT, now);
 
-    const amounts = (charges) => charges.map(({ amountNet }) => Number(amountNet));
-    assert.deepEqual(amounts([...named.charges, ...named.awaitingRenewal]), [5, 5]);
-    assert.deepEqual(amounts(written), [5, 5]);
+    const amounts = (charges) =>
+        charges.map(({ amountNet }) => Number(amountNet)).sort((one, other) => one - other);
+    assert.deepEqual(amounts([...named.charges, ...named.awaitingRenewal]), [3, 3, 49, 49]);
+    assert.deepEqual(amounts(written), [3, 3, 49, 49]);
     await assertAccountHolds(world, [
         ...PAID_WITH_WAREHOUSE,
-        nextMonthOf('bundle', WAREHOUSE),
-        ['bundle', 5, NEXT_END, SECOND_END],
+        nextMonthOf('plan', STANDARD),
+        ['bundle', 3, RETIRED_FROM, NEXT_END],
+        ['plan', 49, NEXT_END, SECOND_END],
+        ['bundle', 3, NEXT_END, SECOND_END],
     ]);
 }
 

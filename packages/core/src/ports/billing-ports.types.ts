@@ -2342,7 +2342,7 @@ export interface SubscriptionUsagePort {
      * reads it inside the RLS bypass to find the subscription of each booking
      * an add-on retirement reaches, and what keeps a tenant due for deletion:
      * a pilot (`SC-PRIV-030`), read from `isPilot`, and a change of plan that is
-     * due and not made (`SC-PRIV-033`), read from `status`, `billingCycle`, the
+     * due and not made (`SC-PRIV-034`), read from `status`, `billingCycle`, the
      * two cancellation dates and the pending plan, rhythm and moment. So each is
      * the whole record, as `findForTenant` reads it: a scheduled change left out
      * reads as none, and the tenant is deleted with what it owes uncharged.

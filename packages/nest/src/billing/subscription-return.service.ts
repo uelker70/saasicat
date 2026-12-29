@@ -150,6 +150,7 @@ import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-c
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
 import type { ProrationDto } from './proration.js';
+import { blockersBehindADueChange } from './refusal-of-a-due-change.js';
 import {
     refusalBesideAChargedPeriod,
     refusedBesideAChargedPeriod,
@@ -247,12 +248,13 @@ export interface SubscriptionReturnTerms
      */
     readonly proration: ProrationDto | null;
     /**
-     * What the return moves at the same moment on the contract that ended, net
-     * and signed: what a feature withdrawal took off the days it no longer
-     * reduces is owed again. It is on that contract's own invoice, beside the
-     * first one of the return, and not part of `dueNet`; the two together with
-     * `openPeriods` are everything the return asks. Null where nothing is moved
-     * there. `expectedDueNet` does not compare it.
+     * What the return moves on the contract that ended, net and signed: what a
+     * feature withdrawal took off the days it no longer reduces is owed again,
+     * and what was paid for an add-on past the date of a retirement whose
+     * replacement includes it is credited, unless `openPeriods` has it taken
+     * off. It is on that contract's own invoice, beside the first one of the
+     * return, and not part of `dueNet`; the two together with `openPeriods` are
+     * everything the return asks. Null where nothing is moved there. `expectedDueNet` does not compare it.
      */
     readonly earlierContractNet: number | null;
     /**
@@ -349,6 +351,13 @@ export function previewWithDays(
 /** The plan a checkout offer concludes, as its tenant's account reads it. */
 export interface PlanConcluded extends PlanInARhythm {
     readonly planVersionId: string | null;
+}
+
+/** What a conclusion charges and credits first of the subscription before it. */
+export interface AccountBeforeAConclusion {
+    readonly openPeriods: OpenPeriodsWithDays | null;
+    /** Net, below zero; on invoices of the contract that ended. */
+    readonly creditedNet: number | null;
 }
 
 /** What a conclusion's plan costs beside a period charged, and the rest set off against it. */
@@ -541,7 +550,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         @Inject(PendingPlanMaterializationService)
         private readonly dueChanges: Pick<
             PendingPlanMaterializationService,
-            'makeDueChangeOf'
+            'makeDueChangeOf' | 'refusalOfDueChange'
         > | null = null,
         // Present where plan versions are retired: a move that was due before
         // the end is made before the tenant comes back.
@@ -598,11 +607,11 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         );
         const refusal = tax ? this.subscribers?.refusalOfQuoted(tax) : null;
         const waits = await this.chargedPeriodRefusalOf(tenantId, returned, now);
-        const blockers = [
+        const blockers = blockersBehindADueChange(await this.dueChangeRefusal(tenantId, now), [
             ...(waits ? [waits] : []),
             ...(await this.blockersOf(tenantId, returned, now)),
             ...(refusal ? [refusal] : []),
-        ];
+        ]);
         const contract = blockers.length > 0 ? null : await this.contractOf(tenantId, returned);
         const due = await this.chargesOf(tenantId, returned, contract);
         return {
@@ -726,6 +735,9 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
                 const waitsNow = await this.chargedPeriodRefusalOf(tenantId, returned, now, tx);
                 if (waitsNow) throw refusedBesideAChargedPeriod(waitsNow);
                 if (!(await stillDue(tx))) throw new DueChangedUnderTheLock();
+                // What waited for a retirement's move, which nobody makes once
+                // the subscription is on the version chosen.
+                await this.charges?.recordWaitedOn(tenantId, now, tx);
                 const started = await this.writes.startAgain(
                     tenantId,
                     {
@@ -849,29 +861,38 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      *
      * A change or a move due before the end is not made here, as
      * `makeWhatWasDueBeforeTheEnd` would have, since `tx` may hold the
-     * subscription it waits for. What waited for it is left uncharged rather
-     * than charged at a price it replaced, and the server log says so as an
-     * error: the new subscription takes the place of its window, and no run
-     * finds it afterwards (`SC-CHG-051`).
+     * subscription it waits for. What waited for the move is charged as after one
+     * nobody makes (`recordChargesBeforeOn`). What waited for the change is left
+     * uncharged rather than charged at a price it replaced, and the server log
+     * says so as an error: the new subscription takes the place of its window, and
+     * no run finds it afterwards (`SC-CHG-051`).
      */
     async recordWhatWaitedOn(tenantId: string, now: Date, tx: TransactionContext): Promise<void> {
         const subscription = await this.underAnAccount(tenantId, tx);
         if (!subscription) return;
         const since = this.changeDueOn(subscription, now);
         await this.charges?.recordChargesBeforeOn(tenantId, since ?? now, tx);
-        if (!cancellationHasLanded(subscription, now)) return;
-        const notMade = since
-            ? `change of plan scheduled for ${since.toISOString()}`
-            : (await this.dueMoves?.hasDueMoveOn(subscription, now, tx)) &&
-              'move to the replacement of a retired version';
-        if (!notMade) return;
+        if (!since || !cancellationHasLanded(subscription, now)) return;
         this.logger.error(
-            `Tenant ${tenantId} concludes on the caller's transaction while their ${notMade} is ` +
-                'not made. What the ended subscription owes from then on is not charged at the ' +
-                'price it changes to, and no run makes up for it. Conclude for a tenant whose ' +
-                'subscription ended without `tx`, and pass your own writes as `within`; correct ' +
-                'the account of this one.',
+            `Tenant ${tenantId} concludes on the caller's transaction while their change of plan ` +
+                `scheduled for ${since.toISOString()} is not made. ` +
+                'What the ended subscription owes from then on is not charged at the price it ' +
+                'changes to, and no run makes up for it. Conclude for a tenant whose subscription ' +
+                'ended without `tx`, and pass your own writes as `within`; correct the account of ' +
+                'this one.',
         );
+    }
+
+    /**
+     * What waited for a retirement's move of the subscription that `tenantId`
+     * concludes a new one in place of, charged on `tx`, the transaction of that
+     * conclusion, after `recordWhatWaited` charged the time before the move's date
+     * (`SubscriberChargeService.recordWaitedOn`).
+     */
+    async recordWhatAMoveHeld(tenantId: string, now: Date, tx: TransactionContext): Promise<void> {
+        const subscription = await this.underAnAccount(tenantId, tx);
+        if (!subscription) return;
+        await this.charges?.recordWaitedOn(tenantId, this.waitedUntil(subscription, now), tx);
     }
 
     /** The subscription of `tenantId` where the installation keeps an account of it; null otherwise. */
@@ -921,20 +942,24 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
 
     /**
      * What `recordWhatWaited` would charge at `now` of the periods begun
-     * before, named beside what a conclusion costs; null where nothing is
-     * owed, and where the installation keeps no account.
+     * before, and what it would credit of them, named beside what a conclusion
+     * costs; each null where nothing is, and where the installation keeps no
+     * account.
      */
-    async openPeriodsBeforeAConclusion(
-        tenantId: string,
-        now: Date,
-    ): Promise<OpenPeriodsWithDays | null> {
+    async accountBeforeAConclusion(tenantId: string, now: Date): Promise<AccountBeforeAConclusion> {
         const subscription = await this.underAnAccount(tenantId);
-        if (!subscription) return null;
+        if (!subscription) return { openPeriods: null, creditedNet: null };
         const account = await this.charges?.accountBeforeAPeriodOpenedAt(
             tenantId,
             this.waitedUntil(subscription, now),
         );
-        return openPeriodsWithDays(account?.openPeriods ?? null, installationZoneOf(this.settings));
+        return {
+            openPeriods: openPeriodsWithDays(
+                account?.openPeriods ?? null,
+                installationZoneOf(this.settings),
+            ),
+            creditedNet: account?.creditedNet ?? null,
+        };
     }
 
     /**
@@ -1335,6 +1360,16 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             ...codedError(code),
             preview: previewWithDays(preview, installationZoneOf(this.settings)),
         });
+    }
+
+    /**
+     * What `takeOut` would refuse the return with because the change scheduled before
+     * the end is due and cannot be made, read ahead of it and nothing made.
+     */
+    private async dueChangeRefusal(tenantId: string, now: Date): Promise<HttpException | null> {
+        if (!this.dueChanges) return null;
+        const subscription = await this.subscriptions.findForTenant(tenantId);
+        return subscription && this.dueChanges.refusalOfDueChange(tenantId, subscription, now);
     }
 
     /** What stands in the way of `returned`'s plan, as a plan change to it would be told. */

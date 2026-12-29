@@ -116,7 +116,16 @@ export function refusalMessage(
         );
     // A code nobody worded resolves to itself, which is not a sentence.
     if (!reason || reason === body.code) return i18n.requestFailed;
-    const planKey = scheduledPlanOf(body.scheduledChange);
+    return aboutTheScheduledChange(reason, body, i18n);
+}
+
+/** `reason`, with the plan of the scheduled change it is about before it, where it is about one. */
+function aboutTheScheduledChange(
+    reason: string,
+    refusal: { readonly scheduledChange?: unknown },
+    i18n: IssueSentenceI18n,
+): string {
+    const planKey = scheduledPlanOf(refusal.scheduledChange);
     if (planKey === null) return reason;
     const plan = i18n.issueNames?.plan?.(planKey) ?? planKey;
     return messageText(i18n.scheduledChangeNotMade, { plan, reason });
@@ -191,14 +200,15 @@ export function refusalBlockersOf(err: unknown): PlanChangePreviewIssueShape[] {
  * One blocker or warning in the reader's language, from its code and values,
  * the platform's English where the catalogue does not know it, each day it
  * names written by the application's `formatDate` and each value the reader
- * knows by a name by that name.
+ * knows by a name by that name; around it, as a refusal says it, the change
+ * scheduled before where the reason is about that one.
  */
 export function issueSentence(
     issue: PlanChangePreviewIssueShape,
     i18n: IssueSentenceI18n,
     formatDate: (iso: string) => string,
 ): string {
-    return (
+    const reason =
         tenantsOwnSentence(issue.code, issue.params, i18n) ??
         resolveErrorMessage(
             {
@@ -211,8 +221,8 @@ export function issueSentence(
                 ),
             },
             i18n.issueMessages,
-        )
-    );
+        );
+    return aboutTheScheduledChange(reason, issue, i18n);
 }
 
 /**

@@ -1687,16 +1687,17 @@ _Tested by:_
 
 ### SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
 
-🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
-From that date on nothing is charged until the change is made (`SC-PRIC-155`), and once the tenant
-is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
-server log once a day, and keeps with the end from when a run first found the hold and by what
-(`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run charges what the
-tenant still owes, the periods included that the application's renewal never opened; where that
-fails it does not begin, and the next run tries again. An account that cannot be read, so that
-nobody can tell what is owed, holds the deletion as well. The operator's page names either hold, and
-the operator may delete the tenant all the same (`SC-ADM-075`). The day and the reminders stay as
-announced: a run finds the hold gone and deletes, with nobody deciding anything in between.
+🔵 _(Superseded on 2026-12-29 by `SC-PRIV-034`.)_ 💰 A subscriber chose a plan from 1 December, the
+change cannot be made, and the subscription ends. From that date on nothing is charged until the
+change is made (`SC-PRIC-155`), and once the tenant is deleted nothing can be charged any more. So
+the deletion waits from its day on, says so in the server log once a day, and keeps with the end
+from when a run first found the hold and by what (`SC-PRIV-029`). Before it begins the deletion of a
+tenant nothing holds, the run charges what the tenant still owes, the periods included that the
+application's renewal never opened; where that fails it does not begin, and the next run tries
+again. An account that cannot be read, so that nobody can tell what is owed, holds the deletion as
+well. The operator's page names either hold, and the operator may delete the tenant all the same
+(`SC-ADM-075`). The day and the reminders stay as announced: a run finds the hold gone and deletes,
+with nobody deciding anything in between.
 
 Where it stops: a change that the end of the subscription settles, or that belongs to a trial, is
 not waited for, since it is never made; an installation without a run that makes scheduled changes
@@ -1714,10 +1715,48 @@ tenant until the operator deletes it.
 
 _Source:_ #339 (decided 2026-12-26)
 
+### SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+
+🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
+From that date on nothing is charged until the change is made (`SC-PRIC-155`), and once the tenant
+is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
+server log once a day, and keeps with the end from when a run first found the hold and by what
+(`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run charges what the
+tenant still owes, the periods included that the application's renewal never opened; where that
+fails it does not begin, and the next run tries again. An account that cannot be read, so that
+nobody can tell what is owed, holds the deletion as well. The operator's page names either hold, and
+the operator may delete the tenant all the same (`SC-ADM-075`). The day and the reminders stay as
+announced: a run finds the hold gone and deletes, with nobody deciding anything in between.
+
+Where it stops: a change that the end of the subscription settles, or that belongs to a trial, is
+not waited for, since it is never made; an installation without a run that makes scheduled changes
+holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
+retirement's move that is due and not made does not hold: it is not made any more, and the periods
+from its date on are charged as `SC-PRIC-156` says before the deletion begins; only where the
+contract has run out since while the subscription ran on are they lost, the add-ons' as well
+(`SC-PRIC-154`); an installation without a journal charges nothing; a period no renewal opens any
+more (`SC-PRIC-153`) is not charged by this run either; what a contract still misses at the end of
+the subscription is not written any more, so an add-on in no contract is not charged, and a
+withdrawn feature whose reduction is missing is charged in full; a charge that can be worked out and
+not be written keeps the deletion from beginning without being named on the page, only in the server
+log; and where the operator deletes the tenant, what is not charged by then is lost. The wait has no
+end of its own: a change that can never be made, or an account that can never be read, holds the
+tenant until the operator deletes it.
+
+_Source:_ #339 (decided 2026-12-26 and 2026-12-28)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a retirement’s move on its date, against PostgreSQL
+        - a deletion while the move is due: each month since costs the lower price, of the plan and
+          the add-on
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a retirement’s move on its date, against PostgreSQL
+        - a deletion while the move is due: each month since costs the lower price, of the plan and
+          the add-on
 - `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
     - looking at a deletion before it is begun
         - of a tenant whose change of plan is due and not made says what deleting it loses
@@ -1788,6 +1827,9 @@ _Tested by:_
     - while the platform holds the deletion
         - for a change of plan that is due and not made: the days all the same, since a run makes it
           and the tenant is deleted then
+- `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
+    - the tenant is deleted while the move that was due has not been made
+        - what is named is what is charged, ${what}: ${owed}
 - `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
     - what is not charged yet of a tenant the operator deletes by hand
         - while a change of plan is due and not made: what is open up to its date, beside the hold

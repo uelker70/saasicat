@@ -137,7 +137,7 @@ export function dueChangeOf(
 /**
  * The moment of the change due on `sub` that nothing goes past at `now`, or
  * null: its account charges nothing from that date on (`SC-PRIC-155`), and its
- * tenant is not deleted (`SC-PRIV-033`), until the change is made. Null as well
+ * tenant is not deleted (`SC-PRIV-034`), until the change is made. Null as well
  * where no run of the installation makes scheduled changes (`isMadeByARun`):
  * waiting for one would never end.
  */

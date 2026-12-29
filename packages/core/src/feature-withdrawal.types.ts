@@ -12,6 +12,7 @@
 
 import { withDays } from './days-beside-moments.js';
 import type { FeatureWithdrawalMark } from './feature-ui-registry.types.js';
+import type { OpenPeriodsWithDays } from './open-periods.js';
 import type { BillingCycle } from './promo-code.types.js';
 import type { AnnouncedDeletion } from './subscription-end.types.js';
 import type { DaysAround } from './zoned-day.js';
@@ -448,6 +449,12 @@ export interface EndAtOncePreview {
     readonly creditNet: number;
     /** ISO 4217, where anything is credited. */
     readonly currency: string | null;
+    /**
+     * What the end still charges for the time before it, since nobody has yet:
+     * on invoices of its own, and not set off against `creditNet`. Of a booking,
+     * its own periods alone, which `addOns` names. Null where nothing is.
+     */
+    readonly openPeriods: OpenPeriodsWithDays | null;
     /**
      * What ending the subscription at once tells its tenant: the read-only
      * period, the last day it can still read on and the day its data is

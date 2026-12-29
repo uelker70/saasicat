@@ -59,6 +59,7 @@ import {
     type DueMoveFirst,
     type TriedInVain,
 } from './a-change-a-run-makes.js';
+import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { BookingLock, type UnderTheBookingLock } from './booking-lock.js';
@@ -190,6 +191,13 @@ interface Making {
     readonly named: () => Promise<DuePendingPlanChange[]>;
     /** Whether a change is made though a step due before it on an add-on is not. */
     readonly passesAddOnSteps: boolean;
+    /**
+     * Whether a change that takes the subscription off the version a retirement
+     * was to move it off is made though that move was tried and nobody can remove
+     * what stands in its way: where the tenant acts, for whom the change is the
+     * way out. A run leaves both due, since the move may still come.
+     */
+    readonly passesTheMove: boolean;
     /** Told that such a step moved a booking, which it did also where the change fails. */
     readonly onAddOnStepMade: () => void;
 }
@@ -320,7 +328,10 @@ export class PendingPlanMaterializationService {
         // before a change.
         @Optional()
         @Inject(RetirementMoveService)
-        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        private readonly dueMoves: Pick<
+            RetirementMoveService,
+            'makeDueMoveOf' | 'foreseeDueMoveOf'
+        > | null = null,
         // Makes what was due on the add-ons before a change. Absent where none
         // are sold or no notices are kept, and none has a step due then.
         @Optional()
@@ -382,6 +393,66 @@ export class PendingPlanMaterializationService {
         return tried;
     }
 
+    /**
+     * What a tenant who chose something else now would be refused with because the
+     * change scheduled on `read` is due and its contract, or that of the move it
+     * waits for, is refused (`makeDueChangeOf`); null where nothing would refuse
+     * them for it. Composed as the change is when it is made, and written nowhere,
+     * for a preview to name before the tenant confirms.
+     *
+     * A store that fails is no reason anybody could remove, and may answer again by
+     * the time they confirm: it is logged, and null here.
+     */
+    async refusalOfDueChange(
+        tenantId: string,
+        read: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<HttpException | null> {
+        if (!dueChangeOf(read, now, installationZoneOf(this.settings))) return null;
+        try {
+            const everyTenants = await readAcrossTenants(this.rlsBypass, () =>
+                this.query.findDuePendingPlanChanges(now),
+            );
+            const change = everyTenants.find((one) => one.tenantId === tenantId);
+            if (!change || takesEffectByTheChange(change, change.pendingEffectiveAt)) return null;
+            const refusal = await this.refusalByItsContract(change, now);
+            return refusal && namingTheChange(refusal, change);
+        } catch (error) {
+            if (!(error instanceof DueChangeNotMade || error instanceof SettledByItsCancellation)) {
+                this.logger.error(
+                    `Whether the scheduled change of tenant ${tenantId} can be made could not be ` +
+                        `foreseen: ${String(error)}`,
+                );
+            }
+            return null;
+        }
+    }
+
+    /** What the contract of `change`, or of the move due before it, would refuse it with at `now`. */
+    private async refusalByItsContract(
+        change: DuePendingPlanChange,
+        now: Date,
+    ): Promise<HttpException | null> {
+        const scheduledFor = scheduledMomentOf(change);
+        const read = await this.schedulingAsFound(change, scheduledFor);
+        if (!read) return null;
+        const move = await this.dueMoves?.foreseeDueMoveOf(read, now, momentBefore(scheduledFor));
+        if (typeof move === 'object') return move.refusal;
+        if (move === 'not-made' && scheduledChangeKeepsTheVersion(read)) return null;
+        const contractFrom = await this.contractBeginsAt(change.tenantId, scheduledFor, {
+            cancellation: read,
+            now,
+        });
+        const zone = installationZoneOf(this.settings);
+        const addOns = await this.addOnsAt(change, read, scheduledFor, zone);
+        const contract = await this.contractOf(change, read, {
+            boundAt: scheduledFor,
+            contractFrom,
+            addOns,
+        });
+        return contract instanceof DueChangeNotMade ? contract.refusal : null;
+    }
+
     /** Makes the retirement's move of `tenantId` that was due after its change, now made. */
     private async makeTheMoveAfter(
         tenantId: string,
@@ -419,6 +490,7 @@ export class PendingPlanMaterializationService {
             named: () =>
                 readAcrossTenants(this.rlsBypass, () => this.query.findDuePendingPlanChanges(now)),
             passesAddOnSteps: true,
+            passesTheMove: true,
             onAddOnStepMade: () => {
                 isMoved = true;
             },
@@ -459,6 +531,7 @@ export class PendingPlanMaterializationService {
             periodAt: clock,
             named: () => this.query.findDuePendingPlanChanges(now),
             passesAddOnSteps: false,
+            passesTheMove: false,
             onAddOnStepMade: () => {},
         };
         const due = await making.named();
@@ -562,6 +635,13 @@ export class PendingPlanMaterializationService {
         let first: DueMoveFirst;
         try {
             first = await this.makeDueMoveBefore(found, scheduledFor, making);
+            if (
+                first === 'not-made' &&
+                making.passesTheMove &&
+                (await this.leavesTheVersion(found, scheduledFor))
+            ) {
+                first = 'none-due';
+            }
         } catch (error) {
             return { outcome: await this.notMade(found, null, error), movedFirst: false };
         }
@@ -614,6 +694,15 @@ export class PendingPlanMaterializationService {
             dueBy: scheduledFor,
         });
         return beside === 'made' ? 'made' : 'none-due';
+    }
+
+    /** Whether `change`, where the subscription still schedules it, binds another version. */
+    private async leavesTheVersion(
+        change: DuePendingPlanChange,
+        scheduledFor: Date,
+    ): Promise<boolean> {
+        const read = await this.schedulingAsFound(change, scheduledFor);
+        return read !== null && !scheduledChangeKeepsTheVersion(read);
     }
 
     /** Makes the change of the tenant of `before`, as the query names it once a move was made. */
@@ -860,35 +949,8 @@ export class PendingPlanMaterializationService {
                 error: String(error),
             });
         }
-        const compose = async (): Promise<ContractOfAChange | DueChangeNotMade | null> => {
-            try {
-                return await composeTheContract(
-                    this.contractFreeze,
-                    change.tenantId,
-                    {
-                        plan: change.pendingPlan,
-                        planVersionId: change.pendingChangeVersionId ?? null,
-                        boundAt: scheduledFor,
-                        addOnsEnding: addOns.addOnsEnding,
-                        addOnsEndAt: scheduledFor,
-                        addOnMoved: null,
-                        terms: null,
-                        onlyAsSuccessor: false,
-                    },
-                    // The due change was declined (`apply`) when the cancellation
-                    // had landed by its date, so anything reaching here ran on
-                    // from there — with an ending the contract has to carry.
-                    {
-                        effectiveFrom: contractFrom,
-                        cycle,
-                        endsAt: cancellationLandsAt(cancellation),
-                    },
-                );
-            } catch (error) {
-                if (!(error instanceof RefusedByItsContract)) throw notConcluded(read, error);
-                return notConcluded(read, error.refusal);
-            }
-        };
+        const compose = () =>
+            this.contractOf(change, read, { boundAt: scheduledFor, contractFrom, addOns });
         // What the contract refuses is answered before anything is charged.
         const refused = await compose();
         if (refused instanceof DueChangeNotMade) return refused;
@@ -925,6 +987,53 @@ export class PendingPlanMaterializationService {
             ...(named && bindingOnly(named, read?.planVersion?.id ?? null)),
         };
         return { read, from: scheduledFor, write, addOns, contract };
+    }
+
+    /**
+     * The contract the due `change` of `read` ends in, composed and written
+     * nowhere; null where no contracts are frozen, and `DueChangeNotMade` where it
+     * is refused, which is thrown where it could not be composed.
+     */
+    private async contractOf(
+        change: DuePendingPlanChange,
+        read: SubscriptionUsageRecord | null,
+        {
+            boundAt,
+            contractFrom,
+            addOns,
+        }: {
+            readonly boundAt: Date;
+            readonly contractFrom: Date;
+            readonly addOns: AddOnsOfAPlanChange;
+        },
+    ): Promise<ContractOfAChange | DueChangeNotMade | null> {
+        try {
+            return await composeTheContract(
+                this.contractFreeze,
+                change.tenantId,
+                {
+                    plan: change.pendingPlan,
+                    planVersionId: change.pendingChangeVersionId ?? null,
+                    boundAt,
+                    addOnsEnding: addOns.addOnsEnding,
+                    addOnsEndAt: boundAt,
+                    addOnMoved: null,
+                    terms: null,
+                    onlyAsSuccessor: false,
+                },
+                // A change whose subscription had ended by its date is declined, so
+                // anything reaching here ran on from there — with an ending the
+                // contract has to carry.
+                {
+                    effectiveFrom: contractFrom,
+                    cycle: rhythmTheChangeLandsIn(change),
+                    endsAt: cancellationLandsAt(read ?? change),
+                },
+            );
+        } catch (error) {
+            if (!(error instanceof RefusedByItsContract)) throw notConcluded(read, error);
+            return notConcluded(read, error.refusal);
+        }
     }
 
     /**
@@ -969,6 +1078,9 @@ export class PendingPlanMaterializationService {
         const { read } = decided;
         let result;
         try {
+            if (read && !scheduledChangeKeepsTheVersion(read)) {
+                await this.charges?.recordWaitedOn(tenantId, decided.from, lock.tx);
+            }
             result = await this.subscriptionWrite.changePlanImmediate(
                 tenantId,
                 decided.write,

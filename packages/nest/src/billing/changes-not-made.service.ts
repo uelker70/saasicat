@@ -218,8 +218,7 @@ export class ChangesNotMadeService {
      * move of a later day comes after it (`RetirementMoveService`), so without an
      * attempt on record none is missing. No run makes a move any more once the
      * subscription was ended at once: its contract is over with it, and a move
-     * writes no first one (`SC-SUB-055`). That is told only where the plan stays
-     * uncharged for it, for nobody can do anything about it.
+     * writes no first one (`SC-SUB-055`). Nothing waits for it then either.
      */
     private async moveNotMade(
         asked: Asked,
@@ -235,18 +234,17 @@ export class ChangesNotMadeService {
         const reasons = reasonsToShow(recorded, this.whereNoneIsRecorded, since, now);
         if (!reasons) return null;
         const contracts = await asked.contracts();
-        const charging = this.account ? await this.chargingBeside(asked, since) : null;
         const subscriptionEnded = subscriptionHasEnded(sub, now);
         const isMadeNoMore =
             Boolean(this.contractFreeze) &&
             sub.status !== 'TRIAL' &&
             subscriptionEnded &&
             !contracts.inForce;
-        if (isMadeNoMore && charging !== 'never') return null;
+        if (isMadeNoMore) return null;
         return {
             kind: 'retirement-move',
             since: since.toISOString(),
-            charging,
+            charging: this.account ? await this.chargingBeside(asked, since) : null,
             subscriptionEnded,
             reasons,
         };

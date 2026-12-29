@@ -199,6 +199,7 @@ export {
     SubscriptionsWithoutContractModule,
     type SubscriptionsWithoutContractModuleOptions,
 } from './subscriptions-without-contract.module.js';
+export { AnnouncedMoveService } from './announced-move.service.js';
 export { RetirementMoveService } from './retirement-move.service.js';
 export { RetirementReminderService } from './retirement-reminder.service.js';
 export { RetirementSwitchService, type OpenRetirementSwitch } from './retirement-switch.service.js';

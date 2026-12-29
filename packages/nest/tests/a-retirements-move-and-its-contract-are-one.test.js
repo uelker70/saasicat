@@ -464,7 +464,8 @@ describe('a run that comes once the subscription has ended', () => {
 
         assert.equal(isBoundTo(tenant), 'pv-standard');
         assert.deepEqual(recorded(tenant), [['MOVE_FAILED', 'no-contract']]);
-        assert.deepEqual(await tenant.chargedBy([NOVEMBER, DECEMBER, JANUARY]), [49, 0, 0]);
+        // What they paid before, since the replacement would have cost 52.
+        assert.deepEqual(await tenant.chargedBy([NOVEMBER, DECEMBER, JANUARY]), [49, 49, 0]);
     });
 });
 

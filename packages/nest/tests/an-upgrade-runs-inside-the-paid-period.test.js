@@ -360,6 +360,7 @@ describe('an immediate upgrade brings the account up to date', () => {
                 .port,
             charges: {
                 recordChargesOfAddOnsBefore: async () => [],
+                recordWaitedOn: async () => [],
                 async recordDueCharges(tenantId) {
                     events.push(`charges for ${tenantId}`);
                     if (fails) throw new Error('the journal is down');

@@ -8,14 +8,23 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
-import type { FeatureWithdrawalMark, TenantFeatureWithdrawalAsRead } from '@saasicat/core';
+import type {
+    FeatureWithdrawalMark,
+    OpenPeriodsWithDays,
+    TenantFeatureWithdrawalAsRead,
+} from '@saasicat/core';
 import type { HttpClient } from '@saasicat/ui-vue';
 
 import MySubscriptionBundlesPage from '../../src/MySubscriptionBundlesPage.vue';
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import WithdrawnFeatureMark from '../../src/WithdrawnFeatureMark.vue';
-import { DEFAULT_I18N_DE, DEFAULT_I18N_EN } from '../../src/default-i18n.js';
+import {
+    DEFAULT_I18N_DE,
+    DEFAULT_I18N_EN,
+    type TenantPlanSectionI18n,
+} from '../../src/default-i18n.js';
 import { provideWithdrawnFeatures } from '../../src/withdrawn-features.js';
+import { openForDecember } from './support/plan-change-previews.js';
 import { answered, answeredMark, answeredWithdrawal } from './support/server-days.js';
 
 const i18n = DEFAULT_I18N_DE;
@@ -124,6 +133,8 @@ interface ServerOptions {
     previewStatus?: number;
     /** Whether the preview says its reader may end; left out, as a server that predates it. */
     mayEnd?: boolean;
+    /** What the end still charges for the time before; left out, as a server that predates it. */
+    openPeriods?: OpenPeriodsWithDays | null;
 }
 
 function aServer({
@@ -132,6 +143,7 @@ function aServer({
     listStatus = 200,
     previewStatus = 200,
     mayEnd,
+    openPeriods,
 }: ServerOptions = {}): Server {
     const asked: string[] = [];
     const reply = (body: unknown, status = 200) => ({
@@ -151,7 +163,7 @@ function aServer({
                     previewStatus,
                 );
             }
-            const answer = ENDS(booking ? 0 : 33.87);
+            const answer = { ...ENDS(booking ? 0 : 33.87), openPeriods };
             return reply(
                 method === 'POST'
                     ? {
@@ -181,7 +193,7 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-async function aSection(server: Server) {
+async function aSection(server: Server, words: TenantPlanSectionI18n = i18n) {
     const wrapper = mount(TenantPlanSection, {
         attachTo: document.body,
         props: {
@@ -189,7 +201,7 @@ async function aSection(server: Server) {
             formatCurrency: (value: number) => `€ ${value.toFixed(2)}`,
             formatDate: (value: string | Date) => String(value).slice(0, 10),
             showFeatureMatrix: true,
-            i18n,
+            i18n: words,
         },
     });
     mounted.push(wrapper as VueWrapper);
@@ -353,6 +365,58 @@ describe('ending at once while a feature is withdrawn', () => {
             'POST /billing/feature-withdrawals/fw-1/bookings/sb-1/end',
         );
         expect(document.body.textContent).toContain('Export plus ist beendet.');
+    });
+
+    // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+    describe('names what it still charges for the time before', () => {
+        const SAID = {
+            de: 'Für die Zeit vom 2026-12-01 bis 2026-12-31 haben wir Ihnen € 64.00 netto noch nicht berechnet. Das holen wir mit dem Ende nach und stellen es gesondert in Rechnung.',
+            en: 'We have not yet charged you € 64.00 net for 2026-12-01 to 2026-12-31. We do so as it ends and invoice it separately.',
+        };
+        for (const [language, words] of [
+            ['de', DEFAULT_I18N_DE],
+            ['en', DEFAULT_I18N_EN],
+        ] as const) {
+            test(`above the credit, once: ${language}`, async () => {
+                const wrapper = await aSection(
+                    aServer({ openPeriods: openForDecember(64) }),
+                    words,
+                );
+
+                await buttonNamed(wrapper, words.featureWithdrawnEndSubscription)!.trigger('click');
+                await flushPromises();
+
+                const [before, after] = dialogText().split(SAID[language]);
+                expect(dialogText().split(SAID[language])).toHaveLength(2);
+                expect(before).not.toContain('€ 33.87');
+                expect(after).toContain('€ 33.87');
+            });
+        }
+
+        test('of an add-on as of the subscription', async () => {
+            const wrapper = await aSection(aServer({ openPeriods: openForDecember(64, ['DMS']) }));
+
+            await buttonNamed(wrapper, 'Export plus sofort beenden')!.trigger('click');
+            await flushPromises();
+
+            expect(dialogText()).toContain(SAID.de);
+        });
+
+        const NOTHING: Array<[string, ServerOptions]> = [
+            ['nothing is', { openPeriods: null }],
+            ['the server does not state it', {}],
+        ];
+        for (const [what, stated] of NOTHING) {
+            test(`and nothing of it where ${what}`, async () => {
+                const wrapper = await aSection(aServer(stated));
+
+                await buttonNamed(wrapper, i18n.featureWithdrawnEndSubscription)!.trigger('click');
+                await flushPromises();
+
+                expect(dialogText()).toContain('€ 33.87');
+                expect(dialogText()).not.toContain('noch nicht berechnet');
+            });
+        }
     });
 
     // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen

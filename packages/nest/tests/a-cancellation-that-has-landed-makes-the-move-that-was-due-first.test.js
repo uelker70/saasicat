@@ -99,7 +99,7 @@ async function aTenantNotMoved(
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
-// @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
 describe('a cancellation while a retirement’s move is due and not made', () => {
     for (const { when, moment, lands = MONTH_ENDS, makesTheMove, charged = [49, 52, null] } of [
         {
@@ -147,7 +147,7 @@ describe('a cancellation while a retirement’s move is due and not made', () =>
 });
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
-// @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
 describe('December costs 52 where a cancellation has landed as it is declared', () => {
     test('and no renewal had opened December', async (t) => {
         const tenant = await aTenantNotMoved(t, { isRenewed: false });
@@ -291,10 +291,10 @@ describe('a cancellation that has landed as it is declared', () => {
             december: 52,
         },
         {
-            when: 'as the month ends: no run can make it, and December stays uncharged',
+            when: 'as the month ends: no run can make it, and December costs what it did before',
             moment: MONTH_ENDS,
             moved: { moved: 0, failed: 1 },
-            december: null,
+            december: 49,
         },
     ]) {
         test(`is not held up by a move that cannot be made, ${when}`, async (t) => {

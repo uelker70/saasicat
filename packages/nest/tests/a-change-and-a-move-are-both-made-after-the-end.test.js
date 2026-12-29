@@ -120,7 +120,7 @@ function assertOneAfterTheOther(contracts) {
 
 // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
 // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
-// @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
 describe('both runs come only after the subscription ended', () => {
     for (const { what, kind, booked = [], charged } of [
         { what: 'the change, then the move', kind: CHANGE_THEN_MOVE, charged: [490, 49, 52, 0] },

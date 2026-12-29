@@ -24,7 +24,7 @@ import {
 const LANGUAGES = ['de', 'en'];
 const REASONS = [...RECORDED_CHANGE_FAILURES, 'not-recorded', 'log-not-read', 'no-run'];
 const KINDS = ['scheduled-change', 'retirement-move'];
-const CHARGING = ['nothing', 'old-price', 'never', 'no-contract', 'never-charged', null];
+const CHARGING = ['nothing', 'old-price', 'no-contract', 'never-charged', null];
 const SINCE = '2026-07-01T00:00:00.000Z';
 const TRIED = '2026-07-03T06:00:00.000Z';
 
@@ -268,25 +268,23 @@ describe('a contract that was refused', () => {
         }
     });
 
-    test('a move whose new version takes no bookings: the tenant can choose again while it runs, and nothing helps once no run makes it', () => {
+    test('a move whose new version takes no bookings: the tenant can choose again while it runs, and the data or a deletion is left once it ended', () => {
         const TEXT = {
             de: 'Die neue Planversion lässt sich nicht buchen.',
             en: 'The new plan version cannot be booked.',
         };
         for (const language of LANGUAGES) {
-            for (const [charging, subscriptionEnded, helps] of [
-                ['nothing', false, [CHOOSING_AGAIN[language]]],
-                ['nothing', true, [ONCE_ENDED[language]]],
-                ['never', true, []],
+            for (const [subscriptionEnded, helps] of [
+                [false, CHOOSING_AGAIN[language]],
+                [true, ONCE_ENDED[language]],
             ]) {
                 const wording = worded(language, {
                     kind: 'retirement-move',
-                    charging,
                     subscriptionEnded,
                     reasons: [recorded('replacement-not-bookable')],
                 });
                 assert.deepEqual(textsOf(wording), [TEXT[language]]);
-                assert.deepEqual(wording.whatHelps, helps);
+                assert.deepEqual(wording.whatHelps, [helps]);
             }
         }
     });
@@ -362,21 +360,10 @@ describe('nothing is said twice, and nothing that is not known', () => {
         assert.match(en, /If an attempt failed, .* If none is there, no run has tried/);
     });
 
-    test('a move no run makes any more names no attempt that is missing, and keeps the others', () => {
-        const never = (...reasons) => worded('en', { charging: 'never', reasons });
-
-        assert.deepEqual(never(unrecorded('not-recorded')).reasons, []);
-        assert.deepEqual(never(unrecorded('log-not-read')).reasons, []);
-        assert.deepEqual(textsOf(never(recorded('no-party'), recorded('no-contract'))), [
-            'The tenant has no subscriber. Add one.',
-        ]);
-        assert.equal(never(recorded('no-party')).nextRun, null, 'and no run tries again');
-    });
-
     test('a move that failed after the subscription ended names its reason and is charged once made: a run still makes it', () => {
-        for (const [language, once, never] of [
-            ['de', /Sobald der Wechsel ausgeführt ist/, /nicht mehr ausgeführt/],
-            ['en', /Once the change is made/i, /will not be made any more/],
+        for (const [language, once] of [
+            ['de', /Sobald der Wechsel ausgeführt ist/],
+            ['en', /Once the change is made/i],
         ]) {
             const wording = worded(language, {
                 kind: 'retirement-move',
@@ -388,7 +375,6 @@ describe('nothing is said twice, and nothing that is not known', () => {
             assert.match(wording.charging, once);
             assert.equal(wording.reasons.length, 1);
             assert.notEqual(wording.nextRun, null);
-            assert.doesNotMatch(allOf(wording), never);
         }
     });
 

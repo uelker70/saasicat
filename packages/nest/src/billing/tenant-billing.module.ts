@@ -120,6 +120,7 @@ import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.
 import { EndAtOnceService } from './end-at-once.service.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { AnnouncedMoveService } from './announced-move.service.js';
 import { BookingLock } from './booking-lock.js';
 import { ContractAheadService } from './contract-ahead.service.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
@@ -1005,6 +1006,9 @@ export class TenantBillingModule {
             // What a version switch or an add-on booking made now does to the
             // add-ons beside it; the add-on route reads and ends them through it.
             AddOnsBesideAChangeService,
+            // What a retirement's move that nobody makes any more had
+            // announced; the account and a change that takes its place ask it.
+            AnnouncedMoveService,
             VersionOfferService,
             VersionSwitchService,
             // The lock on the subscription every add-on booking and every

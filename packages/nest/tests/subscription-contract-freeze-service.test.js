@@ -976,7 +976,7 @@ describe('a contract a retirement writes', () => {
     const SWITCHED_AT = new Date('2026-03-20T10:00:00.000Z');
     const DATE = new Date('2026-07-01T00:00:00.000Z');
 
-    // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+    // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
     test('marks its plan line with the retirement, and adds nothing to the move', async () => {
         const { calls, service } = makeService();
 

@@ -5596,6 +5596,8 @@ _Tested by:_
         - that of the plan is closed while Scan keeps its price by its own
         - that of a replacement of the same plan stays open: 61 until the date, 66 from it
         - that of the plan is open again once Scan has ended
+- `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
+    - an early switch leaves no move to come: another plan before the date costs what it would have
 - `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
     - what switching early holds of the add-ons’ prices, asked before it is confirmed
         - says ${what}

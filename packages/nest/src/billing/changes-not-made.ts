@@ -178,9 +178,9 @@ export function chargingBesideAScheduledChange(
  * account. Null in a trial, which is charged nothing, and while the periods paid
  * before that day all run on past it, to the end of the subscription where it
  * has ended: nothing is missing then. After that end a run still makes the move
- * and the account then charges what waited, except where it was ended at once:
- * with no contract left to succeed, no run does (`never`), and the plan stays
- * uncharged.
+ * and the account then charges what waited. Null as well where it was ended at
+ * once: with no contract left to succeed no run does, and the account charged that
+ * time with the end.
  */
 export function chargingBesideAMove(
     { sub, bookings }: SubscriptionWithItsBookings,
@@ -190,14 +190,13 @@ export function chargingBesideAMove(
 ): ChangeNotMadeCharging | null {
     if (sub.status === 'TRIAL') return null;
     const until = lastMomentRunning(sub, now);
-    const isPaid = isPaidAcross(sub, since, until);
     if (contracts.inForce) {
         const waits =
-            !isPaid || bookings.some((booking) => hasAPeriodThatWaits(booking, since, until));
+            !isPaidAcross(sub, since, until) ||
+            bookings.some((booking) => hasAPeriodThatWaits(booking, since, until));
         return waits ? 'nothing' : null;
     }
-    if (!subscriptionHasEnded(sub, now)) return 'no-contract';
-    return contracts.ever && !isPaid ? 'never' : null;
+    return subscriptionHasEnded(sub, now) ? null : 'no-contract';
 }
 
 /** A subscription and what is booked beside its plan, ended bookings included. */

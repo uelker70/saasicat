@@ -83,25 +83,25 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 55      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 155     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 156     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 40      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 78      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 79      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 41      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 16      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 22      |
-| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 33      |
+| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 34      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 18      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 953 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 181 superseded, 🔴 8 withdrawn.
+Of 956 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 184 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -245,6 +245,7 @@ Of 953 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-105](#sc-pric-105--no-plan-period-is-charged-while-the-contract-names-a-version-not-bound),
 [SC-PRIC-044](#sc-pric-044--the-german-tax-adapter-covers-germany-businesses-abroad-and-small-businesses),
 [SC-PRIC-047](#sc-pric-047--every-invoice-reaches-the-subscriber-by-email-with-its-file-attached),
+[SC-PRIC-062](#sc-pric-062--a-period-from-a-retirements-date-is-charged-at-the-replacements-price),
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
 [SC-PRIC-073](#sc-pric-073--a-line-that-loses-a-withdrawn-feature-is-charged-less-for-the-time-without-it),
 [SC-PRIC-146](#sc-pric-146--the-period-a-scheduled-plan-change-opens-is-charged-as-the-run-makes-the-change),
@@ -264,6 +265,7 @@ Of 953 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
 [SC-MKT-033](#sc-mkt-033--an-offers-contract-names-the-add-ons-beside-it-those-it-includes-end-as-weighed),
 [SC-ADM-061](#sc-adm-061--the-operator-deletes-a-tenant-held-past-its-day-with-the-safeguards-of-an-early-deletion),
+[SC-ADM-077](#sc-adm-077--before-a-deletion-by-hand-the-operator-reads-how-much-is-not-charged-yet),
 [SC-ADM-022](#sc-adm-022--an-operator-lists-every-invoice-with-totals-per-period-and-tax-rate-and-exports-it),
 [SC-ADM-023](#sc-adm-023--an-operator-can-list-open-items-and-every-contract-including-former-subscribers),
 [SC-ADM-024](#sc-adm-024--a-suspended-tenants-users-cannot-act-and-a-read-only-tenant-cannot-write),
@@ -296,6 +298,7 @@ Of 953 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIV-017](#sc-priv-017--a-tenant-is-deleted-only-after-its-full-export-was-offered-in-the-read-only-period),
 [SC-PRIV-019](#sc-priv-019--once-its-subscription-has-ended-a-tenants-administrator-takes-its-full-export),
 [SC-PRIV-023](#sc-priv-023--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
+[SC-PRIV-033](#sc-priv-033--a-tenant-is-not-deleted-while-a-change-of-its-plan-is-due-and-not-made),
 [SC-AUD-012](#sc-aud-012--a-contract-carries-both-parties-as-they-were-when-it-was-concluded),
 [SC-AUD-015](#sc-aud-015--an-archived-invoice-is-checked-against-the-checksum-recorded-when-it-was-rendered),
 [SC-OPS-013](#sc-ops-013--while-the-lock-holds-no-tenant-request-reaches-the-application),

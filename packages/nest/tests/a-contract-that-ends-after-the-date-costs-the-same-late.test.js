@@ -343,15 +343,15 @@ describe('a move that is due once the contract has ended', () => {
         assert.deepEqual(chargedFor(tenant), [54, 0, 0, 0]);
     });
 
-    test('ended at once with the subscription, before any run came: Warehouse is charged as it ran', async (t) => {
+    test('ended at once with the subscription, before any run came: December costs the lower price, 49 of 99 and 3 of 5', async (t) => {
         const tenant = await aTenantWithAGap(t, {
             lost: [],
             steps: [['2026-12-10T00:00', isEndedAtOnce]],
             runs: [IN_THE_GAP],
         });
 
-        assert.deepEqual(chargedFor(tenant, { of: OF_THE_PLAN }), [49, 0, 0, 0]);
-        assert.deepEqual(chargedFor(tenant, { of: OF_THE_ADD_ONS }), [5, 5, 0, 0]);
+        assert.deepEqual(chargedFor(tenant, { of: OF_THE_PLAN }), [49, 49, 0, 0]);
+        assert.deepEqual(chargedFor(tenant, { of: OF_THE_ADD_ONS }), [5, 3, 0, 0]);
     });
 
     for (const [lost, waits] of [

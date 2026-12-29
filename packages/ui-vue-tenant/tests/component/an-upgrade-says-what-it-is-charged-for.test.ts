@@ -9,7 +9,7 @@ import type { BillingCycleStr, CatalogPlan, PlanChangePreviewShape } from '@saas
 import { addOnCredits } from '../../src/plan/add-on-credits';
 import { dayAsInstant } from '../../src/day-as-instant.js';
 import type { MessagePart } from '../../src/message-parts';
-import { addOnsSaidIn } from './support/add-ons-of-a-switch.js';
+import { SAID, addOnsSaidIn, endedAtRetirement } from './support/add-ons-of-a-switch.js';
 import {
     DEFERRED_UPGRADE,
     IMMEDIATE_UPGRADE,
@@ -262,6 +262,38 @@ describe('a change says which add-ons it ends and what it credits for them', () 
         const summary = await toConfirmation();
         expect(summary.textContent).toContain(A_ENDS);
         expect(summary.querySelector('.sp-addon-credits__total')?.textContent).toContain('€ 17.50');
+    });
+
+    // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+    test('an add-on that ended on the date of a retirement nobody made: since when, once', async () => {
+        const { panel, toConfirmation } = await atThePreview(
+            {
+                ...IMMEDIATE_UPGRADE,
+                addOnsEnding: [endedAtRetirement(7.74)],
+                creditCurrency: 'EUR',
+                dueNet: 10.45,
+                warnings: [
+                    {
+                        code: 'ADD_ON_ENDED_AT_RETIREMENT',
+                        message: 'DMS ended on 16 December.',
+                        params: {
+                            bundleName: 'DMS',
+                            coveredBy: 'Standard Plus',
+                            date: '2026-12-16',
+                            creditNet: '7.74',
+                            currency: 'EUR',
+                        },
+                        dayParams: ['date'],
+                    },
+                ],
+            },
+            { locale: 'de' },
+        );
+
+        const sentence = SAID.dmsEndedAtRetirement.replace('€ 7.74', '7,74 €');
+        expect(addOnsSaidIn(panel).lines).toEqual([sentence]);
+        expect(timesSaid(panel.textContent ?? '', 'DMS sollte ab dem')).toBe(1);
+        expect((await toConfirmation()).textContent).toContain(sentence);
     });
 
     test('two add-ons (Example B): one sentence each, one amount left to pay', async () => {

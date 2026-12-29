@@ -37,7 +37,7 @@ import {
 import {
     assertABookingWaitsForTheMove,
     assertACancellationBesideTheRunIsChargedOnce,
-    assertADeletionChargesTheAddOnsFirst,
+    assertADeletionChargesWhatWaited,
     assertAFailedMoveLeavesThePlan,
     assertAMoveAfterTheEndIsCharged,
     assertASecondRunMovesNothing,
@@ -45,6 +45,7 @@ import {
     assertTheAccountBesideTheRunChargesOnce,
     assertTheMoveFollowsABooking,
 } from '../../../nest/tests/helpers/a-retirements-move-beside-another.js';
+import { IN_PLACE_OF_A_MOVE } from '../../../nest/tests/helpers/a-plan-change-in-place-of-a-move.js';
 import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
 import {
     WAYS as WAYS_OF_AN_ADD_ON_STEP,
@@ -204,7 +205,7 @@ describe('a retirement’s move on its date, against PostgreSQL', () => {
     test('the move first: an add-on booked waits, is asked again, and joins the contract of the replacement', (t) =>
         assertABookingWaitsForTheMove(t, installation));
 
-    // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+    // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
     test('a run after the subscription ended: the last month is charged at the replacement, once', (t) =>
         assertAMoveAfterTheEndIsCharged(t, installation));
 
@@ -216,15 +217,24 @@ describe('a retirement’s move on its date, against PostgreSQL', () => {
     test('the account charged at the moment of the run: each month once, and at that price', (t) =>
         assertTheAccountBesideTheRunChargesOnce(t, installation));
 
-    // @requirement SC-PRIC-154 — From a retirement's date an add-on costs what it costs beside the replacement
-    test('a deletion while the move is due: the add-on is charged as it ran, and the plan to the date', (t) =>
-        assertADeletionChargesTheAddOnsFirst(t, installation));
+    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+    test('a deletion while the move is due: each month since costs the lower price, of the plan and the add-on', (t) =>
+        assertADeletionChargesWhatWaited(t, installation));
 
     for (const order of ['the tenant first', 'the run first']) {
         // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
-        // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+        // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
         test(`a cancellation on the last day beside the run, ${order}: one move, the last month charged once`, (t) =>
             assertACancellationBesideTheRunIsChargedOnce(t, installation, order));
+    }
+});
+
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+describe('a plan taken in place of a retirement’s move that was due, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    for (const [what, assertion] of IN_PLACE_OF_A_MOVE) {
+        test(what, (t) => assertion(t, installation));
     }
 });
 

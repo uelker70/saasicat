@@ -160,6 +160,10 @@ function theRoute(subscription, { freeze, check } = {}) {
                 calls.charged.push(tenantId);
                 return [];
             },
+            // Nothing waits: these plans are not retired.
+            async recordWaitedOn() {
+                return [];
+            },
             // No add-on runs beside these plans.
             async recordChargesOfAddOnsBefore() {
                 return [];
@@ -350,6 +354,7 @@ function aSwitch({ freeze } = {}) {
         {
             recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
             recordChargesOfAddOnsBefore: async () => [],
+            recordWaitedOn: async () => [],
         },
         null,
         null,

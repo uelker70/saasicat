@@ -1,4 +1,5 @@
 import {
+    type HttpException,
     Inject,
     Injectable,
     Logger,
@@ -77,6 +78,7 @@ import {
     type PeriodOfARow,
 } from './period-running-now.js';
 import { planPricePaid } from './plan-price-paid.js';
+import { blockersBehindADueChange } from './refusal-of-a-due-change.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from './proration.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import {
@@ -85,11 +87,13 @@ import {
     type QuotaAgainstTarget,
 } from './quota-over-target.js';
 import { versionOnSale } from './version-on-sale.js';
+import { AnnouncedMoveService } from './announced-move.service.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { planLineNotYetWritten, type PlanLineNotYetWritten } from './charges/unwritten-records.js';
 import {
     addOnsOfAPlanChange,
     addOnsOfAScheduledChange,
+    runningPastAMoveLeftBehind,
     noAddOnsOf,
     type AddOnEndingWithChange,
     type AddOnOverlapping,
@@ -162,6 +166,12 @@ export interface PlanChangePreviewIssue {
     params?: Record<string, string | number | readonly string[]>;
     /** The names in `params` whose values are days (`writeDayParams`). */
     dayParams?: readonly string[];
+    /**
+     * Set where the reason is about the change the tenant scheduled before, which
+     * is due and cannot be made, and not about the one they are shown: the plan
+     * that change leads to (`PlatformErrorBody.scheduledChange`).
+     */
+    scheduledChange?: { readonly planKey: string };
 }
 
 /**
@@ -247,8 +257,9 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
      * What the change charges first for the time before it, since nobody has
      * yet and no later run finds those periods again (`SC-PRIC-148`): on
      * invoices of its own and in none of the three amounts above. For a change
-     * that opens a period of its own that is whatever the subscription owes;
-     * in the same rhythm, the periods of the add-ons it ends that no renewal
+     * that opens a period of its own, or that takes the place of a retirement's
+     * move that was due, that is whatever the subscription owes. Any other in
+     * the same rhythm charges the periods of the add-ons it ends that no renewal
      * has opened, which `addOns` names. One a renewal has opened and nobody
      * has charged is not among them: the next run charges it, like the plan's.
      * Null where the change charges nothing first or no journal keeps the
@@ -279,6 +290,13 @@ export interface PlanChangeAsked {
      * the preview would schedule the change for.
      */
     appliedAt?: Date;
+    /**
+     * What the change scheduled before is refused with, where it is due and its
+     * contract cannot be concluded (`refusalOfDueChange`): it refuses this one too,
+     * so it stands before whatever else does. Asked by whoever shows the preview;
+     * whoever makes the change has tried that one first.
+     */
+    dueChangeRefusal?: HttpException | null;
 }
 
 @Injectable()
@@ -349,6 +367,11 @@ export class PlanChangePreviewService {
             SubscriberService,
             'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
         > | null = null,
+        // Where plan versions are retired: a change made now that takes the
+        // place of a move that was due ends what that was to end, from its date.
+        @Optional()
+        @Inject(AnnouncedMoveService)
+        private readonly announcedMoves: Pick<AnnouncedMoveService, 'leftBehindOn'> | null = null,
     ) {}
 
     async preview(
@@ -507,6 +530,29 @@ export class PlanChangePreviewService {
                 ? await runningAt(addOnStores, { subscription, at: changeLandsAt })
                 : [];
 
+        // An activation sets the plan at once, whatever day the same change
+        // would be scheduled for.
+        const madeNow = isImmediate || isActivation;
+        const leftBehind = madeNow
+            ? ((await this.announcedMoves?.leftBehindOn(tenantId, now)) ?? null)
+            : null;
+        // An activation takes a scheduled change off, so nobody makes it any
+        // more: the add-ons left to a change to another version (`SC-SUB-061`)
+        // are weighed here, also where the version bound stays.
+        const takesAChangeOff =
+            isActivation && Boolean(sub.pendingPlan) && !scheduledChangeKeepsTheVersion(sub);
+        const keepsWhatRuns = keepsVersion && !takesAChangeOff;
+        // What the replacement of a move left behind includes has ended on its
+        // date, whether or not the target brings its features.
+        const runningThen =
+            leftBehind && addOnStores && subscription
+                ? await runningPastAMoveLeftBehind(
+                      addOnStores,
+                      { subscription, leftBehind, keepsVersion: keepsWhatRuns, at: changeLandsAt },
+                      running,
+                  )
+                : running;
+
         // Usage is held against what the tenant then has, not against the plan
         // alone: an add-on that runs on goes on raising its quotas and
         // granting its features (`SC-CHG-035`). One the change ends is counted
@@ -524,7 +570,7 @@ export class PlanChangePreviewService {
                           quotas: quotedDef.quotas,
                           features: quotedDef.features,
                       },
-                addOns: grantedBy(running),
+                addOns: grantedBy(runningThen),
             },
             now,
             catalog,
@@ -554,10 +600,12 @@ export class PlanChangePreviewService {
                   currentPriceNet:
                       (await planPricePaid(
                           this.contracts,
-                          tenantId,
-                          sub.plan,
-                          sub.billingCycle,
-                          now,
+                          { tenantId, plan: sub.plan, cycle: sub.billingCycle, now },
+                          {
+                              move: leftBehind?.missed ?? null,
+                              periodStart: periodRunningNow(billed, now)?.start ?? now,
+                              targetVersionId,
+                          },
                       )) ??
                       priceForCycle(currentSnap, sub.billingCycle) ??
                       0,
@@ -568,7 +616,7 @@ export class PlanChangePreviewService {
               })
             : null;
 
-        const blockers: PlanChangePreviewIssue[] = [];
+        const blockers = blockersBehindADueChange(options.dueChangeRefusal ?? null, []);
         const warnings: PlanChangePreviewIssue[] = [];
 
         // Said here as well as at the write, because a blocker is what the
@@ -706,10 +754,6 @@ export class PlanChangePreviewService {
             );
         }
 
-        // An activation sets the plan at once, whatever day the same change
-        // would be scheduled for.
-        const madeNow = isImmediate || isActivation;
-
         // The tax the change is charged at, and the adapter's refusal of the
         // subscriber as the contract the change ends in would meet it — named
         // here, before the tenant confirms. A change made now in a trial ends
@@ -730,7 +774,7 @@ export class PlanChangePreviewService {
         );
         const endsInAContract = !(madeNow && sub.status === 'TRIAL');
         const refusal = tax && endsInAContract ? this.subscribers!.refusalOfQuoted(tax) : null;
-        if (refusal) blockers.push(refusal);
+        if (refusal && !blockers.some(({ code }) => code === refusal.code)) blockers.push(refusal);
 
         // The add-ons the target holds whole end with a change made now, and
         // their rest is set off against what it costs; one that waits for the
@@ -741,22 +785,19 @@ export class PlanChangePreviewService {
         // A subscription that ends by the time a scheduled change would take
         // effect takes its add-ons with it, and the change is declined then.
         const endsFirst = !madeNow && landsAt !== null && landsAt <= changeLandsAt;
-        // An activation takes a scheduled change off, so nobody makes it any
-        // more: the add-ons left to a change to another version (`SC-SUB-061`)
-        // are weighed here, also where the version bound stays.
-        const takesAChangeOff =
-            isActivation && Boolean(sub.pendingPlan) && !scheduledChangeKeepsTheVersion(sub);
         const addOns =
             blockers.length === 0 && !endsFirst && addOnStores && subscription
                 ? await (madeNow ? addOnsOfAPlanChange : addOnsOfAScheduledChange)(addOnStores, {
                       tenantId,
                       subscription,
                       target: { name: targetSnap.name, features: target.features },
-                      keepsVersion: keepsVersion && !takesAChangeOff,
+                      keepsVersion: keepsWhatRuns,
                       at: changeLandsAt,
+                      leftBehind,
                       // A change that opens a window charges all that came
                       // before it, as an activation does; one in the same
-                      // rhythm what the add-ons it ends owe.
+                      // rhythm what the add-ons it ends owe, and all of it
+                      // where it takes the place of a move that was due.
                       chargesFirst:
                           isActivation || proration?.basis === 'newPeriod'
                               ? 'everything'

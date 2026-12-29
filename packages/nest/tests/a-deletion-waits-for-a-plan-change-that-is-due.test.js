@@ -1,7 +1,7 @@
 // A tenant whose change of plan is due and could not be made is charged nothing
 // from the date of the change on (`SC-PRIC-155`), and once it is deleted nothing
 // can be charged any more. So its deletion waits until the change is made, and
-// what waited with it is charged before the deletion begins (`SC-PRIV-033`).
+// what waited with it is charged before the deletion begins (`SC-PRIV-034`).
 //
 // Which changes are waited for, and which never will be made and hold nothing,
 // is asked here at each boundary; that the hold behaves on the tenant's day, past
@@ -57,7 +57,7 @@ async function anEndedTenant(options) {
     return run;
 }
 
-// @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
 describe('a change of plan that is scheduled when the deletion day comes', () => {
     const A_MOMENT = 1;
     /** Exactly a year before the end, so its first year is over as the subscription ends. */
@@ -184,7 +184,7 @@ describe('a change of plan that is scheduled when the deletion day comes', () =>
     });
 });
 
-// @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
 describe('what a tenant still owes when its deletion begins', () => {
     test('is charged first, once, and stays charged after the deletion', async () => {
         const { run, account } = await anAccountThatWaits();
@@ -344,7 +344,7 @@ async function anAccountNobodyCanRead() {
     };
 }
 
-// @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
 describe('an account that cannot be read when the deletion day comes', () => {
     const WEEKS_LATER = new Date(DAY.getTime() + 30 * 24 * 60 * 60_000);
     const HELD_BY = [{ reason: 'account-unreadable' }];

@@ -339,7 +339,7 @@ describe('while the move fails at every run', () => {
         assert.deepEqual(told, [54, 54, 54 + 3 * 102]);
     });
 
-    test('the add-ons are charged before their tenant is erased, which nothing is left to wait for', async (t) => {
+    test('an add-on is charged at the lower of its two prices before its tenant is erased, which leaves no move to wait for', async (t) => {
         const tenant = await aTenantMoved(t, {
             steps: [[ON_TIME, movesInVain]],
             until: '2027-01-20T00:00',
@@ -357,8 +357,8 @@ describe('while the move fails at every run', () => {
                 .map(({ periodStart, amountNet }) => [periodStart, amountNet]),
             [
                 [NOVEMBER, 5],
-                [DECEMBER, 5],
-                [JANUARY, 5],
+                [DECEMBER, 3],
+                [JANUARY, 3],
             ],
         );
         assert.equal(named.changeDueSince, null);
@@ -369,10 +369,10 @@ describe('while the move fails at every run', () => {
         );
     });
 
-    test('where nothing makes a retirement’s moves, the add-ons wait for none', async (t) => {
+    test('where nothing makes a retirement’s moves, the account waits for none: 49 of 99, and 3 of 5', async (t) => {
         const tenant = await aTenantMoved(t, { versionsAreRetired: false });
 
-        assert.deepEqual(chargedFor(tenant, 3), [54, 5, 5]);
+        assert.deepEqual(chargedFor(tenant, 3), [54, 52, 52]);
     });
 });
 

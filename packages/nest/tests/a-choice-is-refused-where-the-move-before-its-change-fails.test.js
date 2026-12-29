@@ -252,7 +252,12 @@ describe('a return while the change before the end waits for a move that fails',
     /** On a year from December 2025, the month from 1 December, and ended to 1 January. */
     const THEY_LEFT = [isTold(), TO_THE_MONTH, endsOn('2026-11-20T09:00', '2027-01-01')];
     const WAYS = {
-        'a return': { asks: comesBack, months: [490, 0, 52, 0, 990, 0] },
+        // The page named December as it costs without the move, which this makes.
+        'a return': {
+            asks: comesBack,
+            asksAgain: true,
+            months: [490, 0, 52, 0, 990, 0],
+        },
         'a return whose page names no amount': {
             asks: (moment) => comesBack(moment, { compares: false }),
             months: [490, 0, 52, 0, 990, 0],
@@ -260,7 +265,7 @@ describe('a return while the change before the end waits for a move that fails',
         'an offer': { asks: concludes, months: [490, 0, 52, 0, 0, 0] },
     };
 
-    for (const [way, { asks, months }] of Object.entries(WAYS)) {
+    for (const [way, { asks, asksAgain = false, months }] of Object.entries(WAYS)) {
         for (const [why, cause] of Object.entries(REASONS)) {
             test(`${way} is refused where ${why}, and December is charged once it is removed`, async (t) => {
                 const { clicked, ...tenant } = await throughTheWinter(
@@ -272,14 +277,18 @@ describe('a return while the change before the end waits for a move that fails',
                         asks('2027-02-05T10:00'),
                         isHealed(cause, '2027-02-05T10:10'),
                         asks('2027-02-05T10:20'),
+                        ...(asksAgain ? [asks('2027-02-05T10:30')] : []),
                     ],
-                    3,
+                    asksAgain ? 4 : 3,
                 );
-                const [refused, , made] = clicked;
+                const [refused, , ...then] = clicked;
 
                 assert.deepEqual([refused.answer, refused.untouched], [cause.answer, true]);
                 if (way === 'an offer') assert.equal(refused.status, 'open');
-                assert.equal(made.answer, 'made');
+                assert.deepEqual(
+                    then.map(({ answer }) => answer),
+                    [...(asksAgain ? ['409 TENANT_RETURN_PLAN_CHANGE_MADE'] : []), 'made'],
+                );
                 assert.deepEqual(byMonth(tenant, WINTER), months);
             });
         }

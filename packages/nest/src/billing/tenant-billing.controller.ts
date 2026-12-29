@@ -42,6 +42,7 @@ import {
 import { toEffectiveLimitsSnapshot } from '../entitlement/aggregation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import { TenantAdminGuard } from './tenant-admin.guard.js';
@@ -602,9 +603,18 @@ export class TenantBillingController {
     @WritesNothing()
     async previewPlanChange(@Req() req: RequestLike, @Body() dto: PreviewPlanChangeDto) {
         const tenantId = this.requireTenantId(req);
+        const now = new Date();
+        const sub = await this.subscriptionUsage.findForTenant(tenantId);
+        // Read ahead of the change, which makes the one scheduled before it first.
+        const runs = sub !== null && !cancellationHasLanded(sub, now);
+        const dueChangeRefusal = runs
+            ? await this.dueChanges?.refusalOfDueChange(tenantId, sub, now)
+            : null;
         return this.previewHandedOut(
             req,
-            await this.planPreview.preview(tenantId, dto.plan, dto.billingCycle),
+            await this.planPreview.preview(tenantId, dto.plan, dto.billingCycle, now, {
+                dueChangeRefusal,
+            }),
         );
     }
 
@@ -714,6 +724,9 @@ export class TenantBillingController {
                     );
                     if (!claimed) throw new ConflictException(SUBSCRIPTION_CHANGED);
                     return { result: null, scheduled };
+                }
+                if (!now.change.keepsBoundVersion) {
+                    await this.charges?.recordWaitedOn(tenantId, at, tx);
                 }
                 const result = await answeringRefusals(
                     () => this.subscriptionWrite.changePlanImmediate(tenantId, now.change, tx),
@@ -863,6 +876,9 @@ export class TenantBillingController {
                 return decision;
             },
             async (decision, tx, running) => {
+                if (decision.followsAContract) {
+                    await this.charges?.recordWaitedOn(tenantId, decision.at, tx);
+                }
                 const activated = await this.writeActivation(
                     tenantId,
                     dto,

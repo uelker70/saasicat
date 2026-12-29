@@ -123,7 +123,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     const alsoSold = [...(options.alsoSold ?? [])];
     const tenant = await aTenantAboutToChange(t, { ...options, alsoSold });
     const { account, transactions, platform } = tenant;
-    const { catalogs, entitlements, bookings, bundles, notices, plans } = platform;
+    const { catalogs, entitlements, bookings, bundles, notices, plans, announcedMoves } = platform;
     account.subscription.tenantId = 't1';
     const charges = options.keepsAnAccount === false ? null : account.service;
     const { subscribers = null, catalogEntries = null } = options;
@@ -325,6 +325,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         addOnEnds,
         entitlements,
         plans,
+        null,
+        announcedMoves,
     );
     const planPreview = new PlanChangePreviewService(
         catalogs,
@@ -341,6 +343,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         null,
         charges,
         subscribers,
+        announcedMoves,
     );
     const audited = [];
     const { scheduledChangesAreMade = true, names = (found) => found, rlsBypass = null } = options;
@@ -547,6 +550,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         weighs,
         account.contracts,
         subscribers,
+        entitlements,
+        announcedMoves,
     );
     const switches = new VersionSwitchService(
         offers,
@@ -826,6 +831,9 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 REQUEST,
                 account.bookings.find((one) => one.bundleVersionId === id && one.canceledAt).id,
             ),
+        /** What the page asks for before a change, through its route. */
+        previewOfTheRoute: (plan, billingCycle = 'MONTHLY') =>
+            routes.previewPlanChange(REQUEST, { plan, billingCycle }),
         preview: (plan, billingCycle = 'MONTHLY') =>
             planPreview.preview('t1', plan, billingCycle, new Date()),
         /** Schedules the change to `plan` at the version `names`, as the route records one. */

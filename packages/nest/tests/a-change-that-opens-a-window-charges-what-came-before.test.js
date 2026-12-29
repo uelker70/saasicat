@@ -212,7 +212,7 @@ describe('a return charges what the subscription that ended still owes', () => {
     /** The journal of `tenant`: what each call asks for, and the window it finds. */
     function askedOf(t, tenant, answers = async () => []) {
         const asked = [];
-        for (const what of ['recordDueCharges', 'recordChargesBefore']) {
+        for (const what of ['recordDueCharges', 'recordChargesBefore', 'recordWaitedOn']) {
             t.mock.method(tenant.charges, what, async (tenantId, moment) => {
                 const { currentPeriodStart } = tenant.subscription.row;
                 asked.push([what, tenantId, moment ?? 'now', currentPeriodStart]);
@@ -232,6 +232,7 @@ describe('a return charges what the subscription that ended still owes', () => {
 
         assert.deepEqual(asked, [
             ['recordChargesBefore', TENANT, RETURN_AT, ended],
+            ['recordWaitedOn', TENANT, RETURN_AT, ended],
             ['recordDueCharges', TENANT, 'now', RETURN_AT],
         ]);
     });

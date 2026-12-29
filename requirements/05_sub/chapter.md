@@ -1390,11 +1390,12 @@ notice period and the terms the subscriber agreed to. Each move is written to th
 platform's job. A move that cannot be made — no party for the contract, a replacement that no longer
 takes bookings, a contract that cannot be written, an account that cannot be charged up to the date
 — is recorded there once and tried again by every run, and the account waits for it, the add-ons
-included (`SC-PRIC-062`, `SC-PRIC-154`). A run that comes only after the subscription has ended
+included (`SC-PRIC-156`, `SC-PRIC-154`). A run that comes only after the subscription has ended
 still makes the move, and the period from the date is charged at the replacement's price, and the
 add-ons at what they cost beside it; its contract begins before the end and ends with the
 subscription, and none begins after it. Where it stops: a subscription ended at once has no contract
-left to succeed, and is not moved. A tenant who ends it so themselves has a due move made first
+left to succeed, and is not moved; its time from the date is charged as `SC-PRIC-156` says. A tenant
+who ends it so themselves has a due move made first
 (`SC-CHG-051`).
 
 _Source:_ #357, #339
@@ -1414,8 +1415,8 @@ _Tested by:_
         - a run after the subscription ended: the last month is charged at the replacement, once
         - two renewals before the run: an add-on costs what it costs beside the replacement
         - the account charged at the moment of the run: each month once, and at that price
-        - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
-          date
+        - a deletion while the move is due: each month since costs the lower price, of the plan and
+          the add-on
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
           once
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
@@ -1429,8 +1430,8 @@ _Tested by:_
         - a run after the subscription ended: the last month is charged at the replacement, once
         - two renewals before the run: an add-on costs what it costs beside the replacement
         - the account charged at the moment of the run: each month once, and at that price
-        - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
-          date
+        - a deletion while the move is due: each month since costs the lower price, of the plan and
+          the add-on
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
           once
 - `packages/nest/tests/a-cancellation-that-has-landed-makes-the-move-that-was-due-first.test.js`
@@ -1826,7 +1827,8 @@ _Tested by:_
         - charges each month once where the next contract does come, months later
         - a contract from 20 December to 11 February in between, and the move made ${when}
         - nor is it charged before the tenant is erased then, and the preview names nothing
-        - ended at once with the subscription, before any run came: Warehouse is charged as it ran
+        - ended at once with the subscription, before any run came: December costs the lower price,
+          49 of 99 and 3 of 5
         - the server log says that the account waits where the contract ended on ${lost.slice(0,
           10)}: ${waits}
 - `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`

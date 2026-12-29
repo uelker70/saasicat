@@ -13,7 +13,7 @@ A tenant is not deleted while a change of its plan is due and not made
 on its date, and the subscription ended. From that date on nothing is charged
 until the change is made, and the deletion took what was owed with it. The run
 now holds such a tenant from its deletion day on, says so in the server log once
-a day and keeps `plan-change-due` with the end (`SC-PRIV-033`). A run that makes
+a day and keeps `plan-change-due` with the end (`SC-PRIV-034`). A run that makes
 the change takes the hold away, and the next one deletes the tenant. The day the
 tenant was told and its reminders stay as they are. An installation without
 `pendingPlanQueryPort` has nobody who makes such a change, and waits for none;
@@ -36,7 +36,7 @@ before that end, so a renewal that came late charged none of them. Pass
 `tenants delete-now`, together with what deleting the tenant loses, and can
 delete it all the same (`SC-ADM-075`, which supersedes `SC-ADM-061`). A deletion by
 hand charges nothing first, so its preview names what is not charged yet, per
-currency and net, and that it is lost (`uncharged`, `SC-ADM-077`): what a run of the
+currency and net, and that it is lost (`uncharged`, `SC-ADM-079`): what a run of the
 charging before the deletion would still charge, and apart from it what your renewal
 has to open first. An amount that changed since the preview refuses the
 confirmation.

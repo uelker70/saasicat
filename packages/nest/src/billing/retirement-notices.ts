@@ -20,7 +20,8 @@ import {
 
 import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
-import type { RetiredBundleVersion, RetiredPlanVersion } from './charges/charge-derivation.js';
+import type { RetiredPlanVersion } from './charges/a-move-that-comes-no-more.js';
+import type { RetiredBundleVersion } from './charges/charge-derivation.js';
 import { RETIREMENT_REPEAT_MONTHS, leavesTheVersionBy } from './retirement-reach.js';
 
 const KIND = 'version-retired';

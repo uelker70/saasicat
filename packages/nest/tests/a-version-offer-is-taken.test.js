@@ -82,6 +82,7 @@ function aSwitch({
     const charges = {
         recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
         recordChargesOfAddOnsBefore: async () => [],
+        recordWaitedOn: async () => [],
     };
     const { planId: plan, quotas, features } = BOUND;
     const entitlements = {

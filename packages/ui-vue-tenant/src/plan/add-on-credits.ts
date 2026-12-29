@@ -15,6 +15,14 @@ export interface AddOnCreditsI18n {
     /** `{bundleName}`, `{coveredBy}`: ends, and nothing was charged that could be credited. */
     addOnEndsNothingToCredit: string;
     /**
+     * `{bundleName}`, `{coveredBy}`, `{date}`, `{amount}` credited: ended on a day
+     * before the change, the date a retired version was to be replaced by one
+     * that includes it.
+     */
+    addOnEndedAtRetirement: string;
+    /** As `addOnEndedAtRetirement`, where nothing paid is left to credit. */
+    addOnEndedAtRetirementNothingToCredit: string;
+    /**
      * `{bundleName}`, `{coveredBy}`, `{date}`: ends on the day a change
      * scheduled for later takes effect. Nothing is credited, since nothing is
      * paid for it from that day.
@@ -63,6 +71,8 @@ export interface AddOnCredits {
 export const HINTS_THE_ADD_ON_LINES_SAY: ReadonlySet<string> = new Set([
     BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE,
     BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    BILLING_ERROR_CODES.ADD_ON_ENDED_AT_RETIREMENT,
+    BILLING_ERROR_CODES.ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT,
     BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_BOOKING,
     BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT,
     BILLING_ERROR_CODES.ADD_ON_OVERLAPS_UNTIL,
@@ -122,7 +132,10 @@ export function addOnCredits(
     };
 }
 
-/** The sentence of one add-on that ends: on the day named, with its credit, or with nothing to credit. */
+/**
+ * The sentence of one add-on that ends: on the day named, as of a day before the
+ * change, or with it; with its credit, or with nothing to credit.
+ */
 function endingParts(
     addOn: AddOnEndingShape,
     i18n: AddOnCreditsI18n,
@@ -136,6 +149,16 @@ function endingParts(
             { ...named, date: writeDay(formats.formatDate, endsOn) },
             ['date'],
         );
+    }
+    if (addOn.endedOn) {
+        const ended = { ...named, date: writeDay(formats.formatDate, addOn.endedOn) };
+        return addOn.creditNet > 0
+            ? messageParts(
+                  i18n.addOnEndedAtRetirement,
+                  { ...ended, amount: formats.formatCurrency(addOn.creditNet) },
+                  ['date', 'amount'],
+              )
+            : messageParts(i18n.addOnEndedAtRetirementNothingToCredit, ended, ['date']);
     }
     if (addOn.creditNet > 0) {
         return messageParts(

@@ -53,6 +53,8 @@ export interface AddOnEndingWithChange {
     /** What includes every feature of it now: the plan, then each add-on that stays. */
     readonly coveredBy: string;
     readonly endsAt: Date;
+    /** As `AddOnEndingView.endedOn`. */
+    readonly endedOn?: string;
     /** The unused rest of what was charged for it, net; 0 where nothing was. */
     readonly creditNet: number;
 }
@@ -111,9 +113,21 @@ export interface AddOnsOfAPlanChangePorts {
  * those no renewal has opened included: whatever the subscription owes, as a
  * change that opens a window of its own does (`recordChargesBefore`), or what
  * the add-ons it ends owe alone, as one in the rhythm that runs does
- * (`recordChargesOfAddOnsBefore`).
+ * (`recordChargesOfAddOnsBefore`) — and with them all that waited for a
+ * retirement's move where it takes the place of one (`recordWaitedOn`).
  */
 export type WhatAChangeChargesFirst = 'everything' | 'whatEnds';
+
+/**
+ * The move of a retirement that was due and that no run made, as a change that
+ * takes its place finds it: what of the add-ons it was to end from its date.
+ */
+export interface MoveLeftBehind {
+    /** The date the subscriber was told. */
+    readonly at: Date;
+    /** The replacement, by the name the subscriber knows, with the features of its version. */
+    readonly target: { readonly name: string; readonly features: readonly string[] };
+}
 
 /** The change, as the preview decided it. */
 export interface PlanChangeBesideAddOns {
@@ -133,6 +147,12 @@ export interface PlanChangeBesideAddOns {
      * add-ons booked from then on (`ScheduledChangeWeighed.until`).
      */
     readonly until?: Date | null;
+    /**
+     * The move of a retirement the change takes the place of. The add-ons its
+     * replacement includes end on its date, before the change weighs the
+     * others: the subscriber was told so, and pays for none of them since.
+     */
+    readonly leftBehind?: MoveLeftBehind | null;
     /**
      * The rest of a period no renewal has opened is credited where whoever makes
      * the change charges that period first. Left out, it is not, since nobody
@@ -199,10 +219,11 @@ export async function addOnsOfAPlanChange(
     ports: AddOnsOfAPlanChangePorts,
     change: PlanChangeBesideAddOns,
 ): Promise<AddOnsOfAPlanChange> {
-    const running = change.running ?? (await runningAt(ports, change));
+    const ranAtIt = change.running ?? (await runningAt(ports, change));
+    const { sinceItsDate, running } = await endedByTheMoveLeftBehind(ports, change, ranAtIt);
     const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
     return creditedEndings(ports, change, {
-        endings: addOnsAChangeEnds(ports.standingNames, weighed),
+        endings: [...sinceItsDate, ...addOnsAChangeEnds(ports.standingNames, weighed)],
         holderName: change.target.name,
         addOnsKeptForTheirQuota: keptForTheirQuota(
             ports.standingNames,
@@ -211,6 +232,52 @@ export async function addOnsOfAPlanChange(
         ),
         endingHint: changeEndingHint,
     });
+}
+
+/** What tells which add-ons a move left behind was to end. */
+type BesideAMoveLeftBehind = Pick<
+    PlanChangeBesideAddOns,
+    'subscription' | 'leftBehind' | 'keepsVersion' | 'at'
+>;
+
+/** Those of `running` that the move `change` leaves behind was not to end. */
+export async function runningPastAMoveLeftBehind(
+    ports: AddOnsOfAPlanChangePorts,
+    change: BesideAMoveLeftBehind,
+    running: readonly Running[],
+): Promise<readonly Running[]> {
+    return (await endedByTheMoveLeftBehind(ports, change, running)).running;
+}
+
+/**
+ * The add-ons among `running` that the move left behind was to end, each at the
+ * moment it would have (`addOnsAScheduledChangeEnds`), and those that run on for
+ * the change to weigh. One that has ended since is among neither. A change that
+ * keeps the version leaves that move due.
+ */
+async function endedByTheMoveLeftBehind(
+    ports: AddOnsOfAPlanChangePorts,
+    { subscription, leftBehind, keepsVersion, at: until }: BesideAMoveLeftBehind,
+    running: readonly Running[],
+): Promise<{ readonly sinceItsDate: DecidedEnding[]; readonly running: readonly Running[] }> {
+    if (!leftBehind || keepsVersion) return { sinceItsDate: [], running };
+    const { at, target } = leftBehind;
+    const endings = await addOnsAScheduledChangeEnds(ports, {
+        subscription,
+        target,
+        keepsVersion: false,
+        at,
+        until,
+        running: await runningAt(ports, { subscription, at }),
+    });
+    const endsAt = new Map(endings.map((ending) => [ending.addOn.subscriptionBundleId, ending]));
+    return {
+        sinceItsDate: running.flatMap((addOn) => {
+            const ending = endsAt.get(addOn.subscriptionBundleId);
+            return ending ? [{ ...ending, addOn, holderName: target.name }] : [];
+        }),
+        running: running.filter(({ subscriptionBundleId: id }) => !endsAt.has(id)),
+    };
 }
 
 /** The add-ons a change leaves running for their quota alone, named against `targetName`. */
@@ -248,13 +315,17 @@ export async function addOnsOfAScheduledChange(
     change: PlanChangeBesideAddOns,
 ): Promise<AddOnsOfAPlanChange> {
     const date = dayInZone(change.at, change.zone);
-    const running = change.running ?? (await runningAt(ports, change));
+    const runThen = change.running ?? (await runningAt(ports, change));
+    const { sinceItsDate, running } = await endedByTheMoveLeftBehind(ports, change, runThen);
     const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
     return creditedEndings(
         { ...ports, charges: null },
         { ...change, chargeNet: 0 },
         {
-            endings: await addOnsAScheduledChangeEnds(ports, { ...change, running }),
+            endings: [
+                ...sinceItsDate,
+                ...(await addOnsAScheduledChangeEnds(ports, { ...change, running })),
+            ],
             holderName: change.target.name,
             addOnsKeptForTheirQuota: keptForTheirQuota(
                 ports.standingNames,
@@ -435,11 +506,16 @@ function isChosen(addOn: Running | ChosenRunning): addOn is ChosenRunning {
     return 'position' in addOn;
 }
 
+/** An add-on decided to end: at the moment of the change, unless it says when. */
+interface DecidedEnding
+    extends AddOnEnding<Running, Named>, Partial<Pick<AddOnEndingAt, 'endsAt'>> {
+    /** What the plan in `coveredBy` is called, where it is not the one the change binds. */
+    readonly holderName?: string;
+}
+
 /** The ends a change or a booking decided, and how they are named and said. */
 interface DecidedEndings {
-    /** Each at the moment of the change, unless it says when. */
-    readonly endings: readonly (AddOnEnding<Running, Named> &
-        Partial<Pick<AddOnEndingAt, 'endsAt'>>)[];
+    readonly endings: readonly DecidedEnding[];
     /** What the plan in `coveredBy` is called. */
     readonly holderName: string;
     readonly addOnsKeptForTheirQuota: AddOnKeptForItsQuotaView[];
@@ -454,6 +530,13 @@ type EndingHint = (
 
 const NOTHING_CREDITED: CreditOfAnEnd = { creditNet: 0, currency: null };
 
+/** What of a change says what it charges first. */
+type ChargedFirst = Pick<
+    PlanChangeBesideAddOns,
+    'tenantId' | 'at' | 'chargesFirst' | 'leftBehind'
+> &
+    Partial<Pick<PlanChangeBesideAddOns, 'keepsVersion'>>;
+
 /**
  * Each add-on decided to end, as it ends at the moment: one cancelled for
  * later that the store cannot end sooner runs on paid twice, every other ends
@@ -462,13 +545,7 @@ const NOTHING_CREDITED: CreditOfAnEnd = { creditNet: 0, currency: null };
  */
 async function creditedEndings(
     ports: AddOnsOfAPlanChangePorts,
-    change: {
-        readonly tenantId: string;
-        readonly at: Date;
-        readonly chargesFirst?: WhatAChangeChargesFirst;
-        readonly chargeNet: number;
-        readonly zone: string;
-    },
+    change: ChargedFirst & { readonly chargeNet: number; readonly zone: string },
     decided: DecidedEndings,
 ): Promise<AddOnsOfAPlanChange> {
     const addOnsEnding: AddOnEndingWithChange[] = [];
@@ -478,11 +555,11 @@ async function creditedEndings(
     /** The day an add-on runs on to that the store cannot end sooner; null for every other. */
     const runsOnTo = ({ booking }: Running): Date | null =>
         canBringForward(ports.bookings, booking) ? null : declaredEndOf(booking);
-    const ending = decided.endings.map(({ addOn }) => addOn).filter((addOn) => !runsOnTo(addOn));
+    const ending = decided.endings.filter(({ addOn }) => !runsOnTo(addOn));
     const account = await accountOfEndings(ports, change, ending);
-    for (const { addOn, coverage, endsAt = change.at } of decided.endings) {
+    for (const { addOn, coverage, endsAt = change.at, holderName } of decided.endings) {
         const bundleName = addOn.label;
-        const coveredBy = holdersNamed(decided.holderName, coverage);
+        const coveredBy = holdersNamed(holderName ?? decided.holderName, coverage);
         const runsUntil = runsOnTo(addOn);
         if (runsUntil) {
             const { until: lastDay } = daysAround(runsUntil, change.zone);
@@ -502,14 +579,17 @@ async function creditedEndings(
         }
         const credit = account.credits.get(addOn.subscriptionBundleId) ?? NOTHING_CREDITED;
         currency ??= credit.currency;
+        const endedOn = endsAt < change.at ? dayInZone(endsAt, change.zone) : null;
         addOnsEnding.push({
             subscriptionBundleId: addOn.subscriptionBundleId,
             bundleName,
             coveredBy,
             endsAt,
+            ...(endedOn !== null && { endedOn }),
             creditNet: credit.creditNet,
         });
-        warnings.push(decided.endingHint(bundleName, coveredBy, credit));
+        const hintOf = endedOn === null ? decided.endingHint : endedOnADateHint(endedOn);
+        warnings.push(hintOf(bundleName, coveredBy, credit));
     }
     warnings.push(...decided.addOnsKeptForTheirQuota.map(keptForItsQuotaHint));
     const balance = sumToCents(
@@ -529,28 +609,45 @@ async function creditedEndings(
 }
 
 /**
- * What the end of each of `ending` credits, and what the change charges first
- * for them: from one read of the account where it charges them alone.
+ * What the end of each of `endings` credits, and what the change charges first
+ * for them: from one read of the account where it charges them alone. One that
+ * ends before the change is credited from its own end on.
  */
 async function accountOfEndings(
     { charges }: AddOnsOfAPlanChangePorts,
-    change: {
-        readonly tenantId: string;
-        readonly at: Date;
-        readonly chargesFirst?: WhatAChangeChargesFirst;
-    },
-    ending: readonly Running[],
+    { tenantId, at, chargesFirst, leftBehind = null, keepsVersion }: ChargedFirst,
+    endings: readonly DecidedEnding[],
 ): Promise<AccountBeforeAddOnsEnd> {
-    const { tenantId, at, chargesFirst } = change;
     const credits = new Map<string, CreditOfAnEnd>();
-    if (!charges || ending.length === 0) return { credits, openPeriods: null };
-    if (chargesFirst === 'whatEnds') {
+    if (!charges) return { credits, openPeriods: null };
+    const ending: Running[] = [];
+    const endedBefore: string[] = [];
+    for (const { addOn, endsAt = at } of endings) {
+        if (endsAt >= at) {
+            ending.push(addOn);
+            continue;
+        }
+        const { subscriptionBundleId: id } = addOn;
+        endedBefore.push(id);
+        const credit = await charges.creditOfEnding(tenantId, [id], endsAt, {
+            chargesBefore: true,
+        });
+        credits.set(id, credit);
+    }
+    const takesAMovesPlace = leftBehind !== null && !keepsVersion;
+    if (chargesFirst === 'whatEnds' && (ending.length > 0 || takesAMovesPlace)) {
         const named = ending.map(({ subscriptionBundleId, label: bundleName }) => ({
             subscriptionBundleId,
             bundleName,
         }));
-        const account = await charges.accountBeforeAddOnsEndAt(tenantId, named, at);
-        return account ?? { credits, openPeriods: null };
+        const account = await charges.accountBeforeAddOnsEndAt(tenantId, named, at, {
+            takesAMovesPlace,
+            sinceAMove: endedBefore,
+        });
+        return {
+            credits: new Map([...credits, ...(account?.credits ?? [])]),
+            openPeriods: account?.openPeriods ?? null,
+        };
     }
     const chargesBefore = chargesFirst === 'everything';
     for (const { subscriptionBundleId: id } of ending) {
@@ -585,6 +682,28 @@ const changeEndingHint: EndingHint = (bundleName, coveredBy, credit) =>
             params: { bundleName, coveredBy, creditNet, currency },
         }),
     });
+
+/**
+ * The hint for an add-on that ended on `date`, before the change: the replacement
+ * of the version left was to include it from then on.
+ */
+const endedOnADateHint =
+    (date: string): EndingHint =>
+    (bundleName, coveredBy, credit) => {
+        const hint = endingHint(credit, {
+            nothing: {
+                code: BILLING_ERROR_CODES.ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT,
+                message: `${bundleName} was to be included in ${coveredBy} from ${date}, as your current version is retired. Your add-on therefore ends as of that day. If your new choice does not include it, you can book it again afterwards.`,
+                params: { bundleName, coveredBy, date },
+            },
+            credited: (creditNet, currency) => ({
+                code: BILLING_ERROR_CODES.ADD_ON_ENDED_AT_RETIREMENT,
+                message: `${bundleName} was to be included in ${coveredBy} from ${date}, as your current version is retired. Your add-on therefore ends as of that day, and we credit you ${creditNet} ${currency} for the time after that. If your new choice does not include it, you can book it again afterwards.`,
+                params: { bundleName, coveredBy, date, creditNet, currency },
+            }),
+        });
+        return { ...hint, dayParams: ['date'] };
+    };
 
 /** The hint for an add-on a booking ends: with what it credits, or that nothing is left to credit. */
 const bookingEndingHint: EndingHint = (bundleName, coveredBy, credit) =>

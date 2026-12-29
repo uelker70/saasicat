@@ -64,11 +64,10 @@ type Reasons = ReadonlySet<AdminChangeNotMadeReason['reason']>;
 /**
  * Reasons that add nothing to what is said of the charging. Without a contract,
  * a log nobody could read may still hold why the run wrote none, so that one is
- * told; once no run makes the move any more, nobody has to look it up.
+ * told.
  */
 const SAID_BY_THE_CHARGING: Readonly<Partial<Record<Charging, Reasons>>> = {
     'no-contract': new Set(['no-contract', 'not-recorded']),
-    never: new Set(['no-contract', 'not-recorded', 'log-not-read']),
 };
 
 /** Reasons no further attempt changes, or that leave open whether one comes. */
@@ -102,20 +101,15 @@ export function changeNotMadeWording(
                     formatMessage(words.recordedOn, { day: write.day(reason.recordedAt) }),
             })),
         ),
-        // Nothing helps once no run makes the change any more.
-        whatHelps:
-            charging === 'never'
-                ? []
-                : [
-                      ...new Set(
-                          told.flatMap(
-                              ({ reason, refusal }) =>
-                                  whatHelps(reason, refusal, { kind, subscriptionEnded }, words) ??
-                                  [],
-                          ),
-                      ),
-                  ],
-        nextRun: willBeTried && charging !== 'never' ? words.nextRun : null,
+        whatHelps: [
+            ...new Set(
+                told.flatMap(
+                    ({ reason, refusal }) =>
+                        whatHelps(reason, refusal, { kind, subscriptionEnded }, words) ?? [],
+                ),
+            ),
+        ],
+        nextRun: willBeTried ? words.nextRun : null,
     };
 }
 

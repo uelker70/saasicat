@@ -119,6 +119,14 @@ export function isRetirementLine(line: Pick<ContractLineItemRecord, 'metadata'>)
     return isRecord(line.metadata) && typeof line.metadata.retirementId === 'string';
 }
 
+/** Whether the retirement `retirementId` wrote the line: a plan line, or an add-on's. */
+export function isWrittenBy(
+    line: Pick<ContractLineItemRecord, 'metadata'>,
+    retirementId: string,
+): boolean {
+    return isRecord(line.metadata) && line.metadata.retirementId === retirementId;
+}
+
 /** The add-on price a retirement's switch holds, per period of its line's rhythm. */
 export interface AddOnHold {
     /** The retirement whose switch holds it, the add-on's own or that of the plan beside it. */

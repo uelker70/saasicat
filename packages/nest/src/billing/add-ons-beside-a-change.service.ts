@@ -39,6 +39,7 @@ import {
 } from './add-ons-a-plan-change-ends.js';
 import { grantedBy, runningAt } from './add-ons-running-at.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
+import { AnnouncedMoveService } from './announced-move.service.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import type { UnderTheBookingLock } from './booking-lock.js';
 import { canBringForward, declaredEndOf, endBookingAt } from './end-a-booking.js';
@@ -196,6 +197,11 @@ export class AddOnsBesideAChangeService {
         @Optional()
         @Inject(ADD_ONS_AHEAD_TOKEN)
         private readonly addOnsAhead: AddOnsAhead | null = null,
+        // Where plan versions are retired: a change that takes the place of a
+        // move that was due ends what that was to end, from its date.
+        @Optional()
+        @Inject(AnnouncedMoveService)
+        private readonly announcedMoves: Pick<AnnouncedMoveService, 'leftBehindOn'> | null = null,
     ) {}
 
     /**
@@ -219,7 +225,9 @@ export class AddOnsBesideAChangeService {
     /**
      * Which add-ons the switch `change` ends, which run on paid twice, what
      * each credits and what the switch then costs. A switch binds another
-     * version always, so it is never a change of rhythm alone.
+     * version always, so it is never a change of rhythm alone. One made in
+     * place of a retirement's move that was due ends what that was to end as
+     * well, from its date (`PlanChangeBesideAddOns.leftBehind`).
      */
     async ofVersionChange(change: VersionChangeBesideAddOns): Promise<AddOnsOfAPlanChange> {
         const { id } = change.subscription;
@@ -232,6 +240,7 @@ export class AddOnsBesideAChangeService {
                 features: change.target.features,
             },
             keepsVersion: false,
+            leftBehind: await this.announcedMoves?.leftBehindOn(change.tenantId, change.at),
         });
     }
 
@@ -259,7 +268,8 @@ export class AddOnsBesideAChangeService {
     /**
      * Which add-ons the change `due.subscription` scheduled ends now that the
      * run makes it, at `due.at` (`addOnsOfAScheduledChange`): read from the
-     * bookings running then, against the version the change binds. A change
+     * bookings running then, against the version the change binds, and those a
+     * retirement's move due before was to end and nobody makes. A change
      * that keeps the plan and names no version keeps the version bound, and
      * ends nothing. Where no add-on runs then, no version is read, so one that
      * cannot be read stops no change that has nothing to end; where one runs
@@ -285,6 +295,7 @@ export class AddOnsBesideAChangeService {
             target: { name: await planNamed(this.catalogs, pendingPlan), features },
             keepsVersion: false,
             at: due.at,
+            leftBehind: await this.announcedMoves?.leftBehindOn(due.tenantId, due.at),
             chargeNet: 0,
             zone: due.zone,
         });

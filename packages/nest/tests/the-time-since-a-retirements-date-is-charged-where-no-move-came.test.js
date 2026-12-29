@@ -1,0 +1,706 @@
+// A plan version is retired, its replacement announced for a date, and the move
+// to it is not made by then. Once the tenant takes another plan, ends the
+// subscription or comes back to another one, no move comes any more. The time
+// since the date then costs, line by line, the lower of what they paid and what
+// was announced, for each period in which they were under a contract; an add-on
+// the replacement includes ends on the date.
+//
+// STANDARD costs 49 a month and 490 a year, BUSINESS 99 and 990, ECO 29. Of
+// STANDARD's replacements `pv-standard-2` costs 47, `pv-standard-3` 52, and
+// `pv-standard-5` 52 with DMS included, as BUSINESS includes it. Unless a case
+// says otherwise, version 3 is also the newer one offered.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Logger } from '@nestjs/common';
+
+import {
+    DECEMBER,
+    ENDS_IN_FEBRUARY,
+    FEBRUARY,
+    JANUARY,
+    aWinter,
+    at,
+    byMonth,
+    endsOf,
+    schedulesFor,
+    switchesTheAddOn,
+} from './helpers/a-winter-without-the-move.js';
+import { WAREHOUSE } from './helpers/a-change-composed-ahead.js';
+import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
+import { discountLine, utc } from './helpers/charge-journal.js';
+import { ADD_ONS, LATER_VERSIONS, addOn } from './helpers/covered-add-ons.js';
+import { sevenOffForThreeMonths } from './helpers/nights-around-a-change.js';
+import {
+    endsAtOnce,
+    returnsTo,
+    takes,
+    takesTheOffer,
+} from './helpers/what-a-click-shows-and-books.js';
+
+Logger.overrideLogger(false);
+
+const DMS = ADD_ONS.dms;
+const { dmsByTheYear: DMS_BY_THE_YEAR } = LATER_VERSIONS;
+const DMS_AT_10 = addOn('dms-10', 'DMS', ['DMS'], 10, { bundleId: DMS.bundleId, version: 3 });
+/** Sold for 10, and in `pv-standard-3` but not in BUSINESS. */
+const PACK = addOn('bv-pack', 'Pack', ['NEW'], 10);
+const WAREHOUSE_AT_8 = addOn('warehouse-8', 'Warehouse', WAREHOUSE.features, 8, {
+    bundleId: WAREHOUSE.bundleId,
+    version: 2,
+    pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '4.00', yearlyNet: '40.00' }],
+});
+const MID_DECEMBER = utc('2026-12-16');
+/** The renewal job stands still through the winter. */
+const NO_WINTER_NIGHT = utc('2027-03-01');
+/** Its price was paid for all of December, 16 of whose 31 days follow the date. */
+const DMS_MOVED_IN = { replacement: 'pv-standard-5', from: MID_DECEMBER, addOns: [DMS] };
+const PACK_MOVED_IN = {
+    replacement: 'pv-standard-3',
+    from: MID_DECEMBER,
+    addOns: [PACK],
+    tenant: { alsoSold: [PACK] },
+};
+const NEWER_AT_55 = { ECO: 'pv-eco', STANDARD: 'pv-standard-6', BUSINESS: 'pv-business' };
+const NOT_BOOKABLE = 'finds a replacement nobody can book';
+
+/** A booking that stands though its contract failed, which the account writes later. */
+const booksWithoutAContract = (tenant, { id }) =>
+    void tenant.account.book({
+        bundleVersionId: id,
+        startedAt: new Date(),
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: JANUARY,
+        createdAt: new Date(),
+    });
+const activates = (plan) => (tenant) => tenant.activates(plan);
+
+/** What each click read before it is what it booked, and `reads` where named: now, and for before. */
+function assertBookedAsShown({ clicks = [] }, reads) {
+    assert.deepEqual(
+        clicks.map(({ shown }) => shown),
+        clicks.map(({ booked }) => booked),
+    );
+    if (reads) assert.deepEqual(clicks.at(-1).reads, reads);
+}
+
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+describe('a tenant takes another plan while the move that was due has not been made', () => {
+    for (const { what, costs, reads, ends = {}, ...winter } of [
+        {
+            what: 'to BUSINESS by the month: December costs 49, not 52, and the change counts from 49',
+            replacement: 'pv-standard-3',
+            steps: [['2026-12-10T09:00', takes('BUSINESS')]],
+            costs: [49, 84.48, 99, 99],
+            reads: [35.48, 49],
+        },
+        {
+            what: 'to BUSINESS by the year, whose window opens on that day',
+            replacement: 'pv-standard-3',
+            steps: [['2026-12-10T09:00', takes('BUSINESS', 'YEARLY')]],
+            costs: [49, 1004.23, 0, 0],
+            reads: [955.23, 49],
+        },
+        {
+            what: 'in the second period since the date',
+            replacement: 'pv-standard-3',
+            steps: [['2027-01-10T09:00', takes('BUSINESS')]],
+            costs: [49, 49, 84.48, 99],
+            reads: [35.48, 98],
+        },
+        {
+            what: 'where the replacement costs less: 47 from the date, as was announced',
+            replacement: 'pv-standard-2',
+            steps: [['2027-01-10T09:00', takes('BUSINESS')]],
+            costs: [49, 47, 83.9, 99],
+            reads: [36.9, 94],
+        },
+        {
+            what: 'on the night of the date, before the renewal opened December',
+            replacement: 'pv-standard-3',
+            steps: [['2026-12-01T02:00', takes('BUSINESS')]],
+            costs: [49, 99, 99, 99],
+            reads: [50, 49],
+        },
+        {
+            what: 'where the renewal job has opened nothing since',
+            replacement: 'pv-standard-3',
+            addOns: [DMS],
+            renewsFrom: JANUARY,
+            steps: [['2026-12-10T09:00', takes('BUSINESS')]],
+            costs: [64, 88.83, 99, 99],
+            ends: { 'bv-dms': '2026-12-10' },
+        },
+        {
+            what: 'with a date in the middle of a period, which keeps its price; the change counts from the price announced',
+            replacement: 'pv-standard-3',
+            from: utc('2026-12-16'),
+            addOns: [WAREHOUSE],
+            steps: [['2026-12-20T09:00', takes('BUSINESS')]],
+            costs: [54, 72.19, 102, 102],
+        },
+        {
+            what: 'with a date in the middle of a period, in the next one',
+            replacement: 'pv-standard-3',
+            from: utc('2026-12-16'),
+            addOns: [WAREHOUSE],
+            steps: [['2027-01-10T09:00', takes('BUSINESS')]],
+            costs: [54, 54, 89.48, 102],
+        },
+        {
+            what: 'with an add-on only the new plan includes: it ends with the change',
+            replacement: 'pv-standard-3',
+            addOns: [DMS],
+            steps: [['2026-12-10T09:00', takes('BUSINESS')]],
+            costs: [64, 88.83, 99, 99],
+            ends: { 'bv-dms': '2026-12-10' },
+        },
+        {
+            what: 'with an add-on the replacement includes: it ends on the date',
+            replacement: 'pv-standard-5',
+            addOns: [DMS],
+            steps: [['2026-12-10T09:00', takes('BUSINESS', 'YEARLY')]],
+            costs: [64, 1004.23, 0, 0],
+            ends: { 'bv-dms': '2026-12-01' },
+        },
+        {
+            what: 'with an add-on the replacement includes and the new plan does not: it ends on the date all the same',
+            replacement: 'pv-standard-3',
+            addOns: [PACK],
+            tenant: { alsoSold: [PACK] },
+            steps: [['2026-12-10T09:00', takes('BUSINESS')]],
+            costs: [59, 84.48, 99, 99],
+            ends: { 'bv-pack': '2026-12-01' },
+        },
+        {
+            what: 'with an add-on that costs 3 beside the replacement in place of 5',
+            replacement: 'pv-business',
+            addOns: [WAREHOUSE],
+            steps: [['2026-12-10T09:00', takes('BUSINESS', 'YEARLY')]],
+            costs: [54, 1007.23, 3.87, 3],
+        },
+        ...[
+            ['booked since the date', (tenant) => tenant.book(WAREHOUSE)],
+            [
+                'booked since the date, whose contract could not be written',
+                (tenant) => booksWithoutAContract(tenant, WAREHOUSE),
+            ],
+        ].map(([booked, books]) => ({
+            what: `with an add-on ${booked}: at 5 until the change`,
+            replacement: 'pv-standard-3',
+            steps: [
+                ['2026-12-05T09:00', books],
+                ['2026-12-10T09:00', takes('BUSINESS', 'YEARLY')],
+            ],
+            costs: [49, 1008.58, 3.87, 3],
+        })),
+        {
+            what: 'with an add-on booked since the date, whose contract names the same plan at the same price: no change of it',
+            replacement: 'pv-standard-2',
+            steps: [
+                ['2026-12-05T09:00', (tenant) => tenant.book(WAREHOUSE)],
+                ['2026-12-10T09:00', takes('BUSINESS')],
+            ],
+            costs: [49, 88.25, 102, 102],
+        },
+        {
+            what: 'with an add-on that moves to a cheaper version on the same date',
+            replacement: 'pv-standard-3',
+            addOns: [DMS],
+            tenant: { alsoSold: [DMS_AT_10] },
+            told: [switchesTheAddOn(DMS, DMS_AT_10, DECEMBER)],
+            steps: [['2026-12-10T09:00', takes('BUSINESS')]],
+            costs: [64, 87.38, 99, 99],
+            ends: { 'dms-10': '2026-12-10' },
+        },
+        {
+            what: 'with an add-on whose own price is held to a later date: 8 less 3 beside the old plan, 4 less 3 beside the new',
+            replacement: 'pv-standard-3',
+            addOns: [WAREHOUSE],
+            tenant: { alsoSold: [WAREHOUSE_AT_8] },
+            told: [
+                (tenant) => tenant.tellsOfTheAddOns(WAREHOUSE, WAREHOUSE_AT_8, FEBRUARY),
+                (tenant) => tenant.movesEarly(WAREHOUSE, WAREHOUSE_AT_8),
+            ],
+            steps: [['2026-12-10T09:00', takes('BUSINESS')]],
+            costs: [54, 89.48, 100, 103],
+        },
+        {
+            what: 'with a code that takes 7 off for three months: each month is counted once',
+            replacement: 'pv-standard-3',
+            tenant: { lines: [sevenOffForThreeMonths()] },
+            steps: [['2026-12-10T09:00', takes('BUSINESS')]],
+            costs: [42, 77.48, 92, 99],
+        },
+        {
+            what: 'with two months free: the second is December, and nothing of it is owed',
+            replacement: 'pv-standard-3',
+            tenant: {
+                lines: [
+                    discountLine(49, {
+                        promoCode: {
+                            code: 'FREE',
+                            valueType: 'ABSOLUTE',
+                            value: 49,
+                            resolvedAmountNet: 49,
+                            durationType: 'MONTHS',
+                            durationValue: 2,
+                        },
+                    }),
+                ],
+            },
+            steps: [['2027-01-10T09:00', takes('BUSINESS')]],
+            costs: [0, 0, 84.48, 99],
+        },
+        {
+            what: 'by the activation of a plan',
+            replacement: 'pv-standard-3',
+            steps: [['2026-12-10T09:00', activates('BUSINESS')]],
+            costs: [49, 113.23, 99, 99],
+        },
+        {
+            what: 'by the activation of a plan, with an add-on the replacement includes and one the plan does',
+            replacement: 'pv-standard-3',
+            addOns: [PACK, DMS],
+            tenant: { alsoSold: [PACK] },
+            steps: [['2026-12-10T09:00', activates('BUSINESS')]],
+            costs: [74, 117.58, 99, 99],
+            ends: { 'bv-pack': '2026-12-01', 'bv-dms': '2026-12-10' },
+        },
+        {
+            what: 'by taking the newer version of the plan at 52, where the replacement costs 47',
+            replacement: 'pv-standard-2',
+            steps: [['2026-12-10T09:00', takesTheOffer]],
+            costs: [49, 50.55, 52, 52],
+            reads: [3.55, 47],
+        },
+        {
+            ...DMS_MOVED_IN,
+            what: 'inside a period paid for an add-on the replacement includes: it is credited from the date',
+            steps: [['2026-12-20T09:00', takes('BUSINESS')]],
+            costs: [64, 74.45, 99, 99],
+            ends: { 'bv-dms': '2026-12-16' },
+            reads: [10.45, 0],
+        },
+        {
+            ...DMS_MOVED_IN,
+            what: 'by the newer version, which lacks the add-on the replacement includes: credited from the date',
+            steps: [['2026-12-20T09:00', takesTheOffer]],
+            costs: [64, 56.26, 52, 52],
+            ends: { 'bv-dms': '2026-12-16' },
+            reads: [-7.74, 0],
+        },
+        {
+            ...DMS_MOVED_IN,
+            what: 'by the newer version in the period after, with an add-on the replacement includes',
+            steps: [['2027-01-10T09:00', takesTheOffer]],
+            costs: [64, 56.26, 51.13, 52],
+            ends: { 'bv-dms': '2026-12-16' },
+            reads: [-5.61, 49],
+        },
+        {
+            ...PACK_MOVED_IN,
+            what: 'by the newer version, with an add-on both it and the replacement include',
+            tenant: { alsoSold: [PACK], onSale: NEWER_AT_55 },
+            steps: [['2026-12-20T09:00', takesTheOffer]],
+            costs: [59, 55, 55, 55],
+            ends: { 'bv-pack': '2026-12-16' },
+            reads: [-4, 0],
+        },
+        {
+            ...PACK_MOVED_IN,
+            what: 'by the newer version, with an add-on it alone includes: that one ends with the switch',
+            replacement: 'pv-standard-5',
+            steps: [['2026-12-20T09:00', takesTheOffer]],
+            costs: [59, 55.13, 52, 52],
+            ends: { 'bv-pack': '2026-12-20' },
+            reads: [-3.87, 0],
+        },
+        ...[
+            ['to BUSINESS by the month', takes('BUSINESS'), [64, 74.45, 0, 0], [10.45, 64]],
+            [
+                'to BUSINESS by the year',
+                takes('BUSINESS', 'YEARLY'),
+                [64, 1027.29, 0, 0],
+                [963.29, 64],
+            ],
+            ['by the newer version', takesTheOffer, [64, 56.26, 0, 0], [-7.74, 64]],
+        ].map(([how, take, costs, reads]) => ({
+            ...DMS_MOVED_IN,
+            what: `${how}, where no renewal opened the period the date falls in: the add-on is named for it as well`,
+            renewsFrom: NO_WINTER_NIGHT,
+            steps: [['2026-12-20T09:00', take]],
+            costs,
+            ends: { 'bv-dms': '2026-12-16' },
+            reads,
+        })),
+        ...[
+            ['by the month', takes('BUSINESS'), [64, 56.26, 84.48, 99], [35.48, 41.26]],
+            ['by the year', takes('BUSINESS', 'YEARLY'), [64, 56.26, 1004.23, 0], [955.23, 41.26]],
+        ].map(([how, take, costs, reads]) => ({
+            ...DMS_MOVED_IN,
+            what: `to BUSINESS ${how}, with an add-on cancelled to a day after the date: credited from the date all the same`,
+            steps: [
+                ['2026-12-05T09:00', (tenant) => tenant.endsAddOn(DMS)],
+                ['2027-01-10T09:00', take],
+            ],
+            costs,
+            ends: { 'bv-dms': '2027-01-01' },
+            reads,
+        })),
+    ]) {
+        test(what, async (t) => {
+            const tenant = await aWinter(t, winter);
+
+            assert.deepEqual(byMonth(tenant), costs);
+            assert.deepEqual(endsOf(tenant), ends);
+            assertBookedAsShown(tenant, reads);
+        });
+    }
+
+    test('names every period that waited, for the whole subscription', async (t) => {
+        const tenant = await aWinter(t, {
+            replacement: 'pv-standard-3',
+            addOns: [DMS],
+            steps: [['2027-01-10T09:00', takes('BUSINESS')]],
+        });
+
+        const [{ reads, since, addOns }] = tenant.clicks;
+        assert.equal(reads[1], 128);
+        assert.deepEqual(since, ['2026-12-01', '2027-02-01']);
+        assert.equal(addOns, null);
+        assertBookedAsShown(tenant);
+    });
+
+    test('by the year, the newer version credits what is left of the year of an add-on from the date', async (t) => {
+        const tenant = await aWinter(t, {
+            replacement: 'pv-standard-5',
+            tenant: { cycle: 'YEARLY', alsoSold: [DMS_BY_THE_YEAR] },
+            steps: [
+                ['2026-11-16T09:00', (one) => one.booksPastWhatIsDue(DMS_BY_THE_YEAR, 'YEARLY')],
+                ['2026-12-10T09:00', takesTheOffer],
+            ],
+        });
+
+        // 335 of the 350 days charged with 143.84 follow the date.
+        assert.deepEqual(byMonth(tenant), [633.84, -137.68, 0, 0]);
+        assert.deepEqual(endsOf(tenant), { [DMS_BY_THE_YEAR.id]: '2026-12-01' });
+        assertBookedAsShown(tenant, [-137.68, 0]);
+    });
+
+    test('says of an add-on the replacement alone includes that it ended on the date, and that its feature goes', async (t) => {
+        const reads = async (tenant) => {
+            const { addOnsEnding, featuresLost, warnings } =
+                await tenant.previewOfTheRoute('BUSINESS');
+            const { addOnsEnding: ofTheOffer } = await tenant.offer();
+            tenant.read = { addOnsEnding, featuresLost, warnings, ofTheOffer };
+        };
+
+        const { read } = await aWinter(t, {
+            ...PACK_MOVED_IN,
+            addOns: [PACK, DMS],
+            steps: [['2026-12-20T09:00', reads]],
+        });
+
+        const days = (endings) => endings.map((one) => [one.bundleName, one.endedOn ?? null]);
+        assert.deepEqual(days(read.addOnsEnding), [
+            ['Pack', '2026-12-16'],
+            ['DMS', null],
+        ]);
+        assert.deepEqual(days(read.ofTheOffer), [['Pack', '2026-12-16']]);
+        assert.deepEqual(read.featuresLost, ['NEW']);
+        assert.deepEqual(
+            read.warnings.map(({ code, params }) => [code, params.date ?? null]),
+            [
+                ['FEATURE_LOST', null],
+                ['ADD_ON_ENDED_AT_RETIREMENT', '2026-12-16'],
+                ['ADD_ON_ENDS_WITH_CHANGE', null],
+            ],
+        );
+    });
+
+    test('says without an amount that an add-on ended on the date, where nothing was paid past it', async (t) => {
+        const reads = async (tenant) => {
+            tenant.read = (await tenant.previewOfTheRoute('BUSINESS')).warnings;
+        };
+
+        const { read } = await aWinter(t, {
+            replacement: 'pv-standard-5',
+            addOns: [DMS],
+            steps: [['2026-12-10T09:00', reads]],
+        });
+
+        assert.deepEqual(
+            read.map(({ code }) => code),
+            ['ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT'],
+        );
+    });
+
+    test('costs the same where nobody can remove what keeps the move from being made', async (t) => {
+        const tenant = await aWinter(t, {
+            replacement: 'pv-standard-5',
+            move: NOT_BOOKABLE,
+            addOns: [DMS],
+            steps: [['2026-12-10T09:00', takes('BUSINESS')]],
+        });
+
+        assert.deepEqual(byMonth(tenant), [64, 84.48, 99, 99]);
+        assert.deepEqual(endsOf(tenant), { 'bv-dms': '2026-12-01' });
+    });
+});
+
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+describe('a change of the tenant’s own is due behind a move nobody can make any more', () => {
+    for (const { what, costs, ends = {}, ...winter } of [
+        {
+            what: 'to ECO by the month, then BUSINESS',
+            told: [schedulesFor(JANUARY, 'ECO', 'pv-eco')],
+            steps: [['2027-01-10T09:00', takes('BUSINESS')]],
+            costs: [49, 49, 78.68, 99],
+        },
+        {
+            what: 'to ECO by the year, then BUSINESS by the year, beside DMS',
+            addOns: [DMS],
+            told: [schedulesFor(JANUARY, 'ECO', 'pv-eco', 'YEARLY')],
+            steps: [['2027-01-10T09:00', takes('BUSINESS', 'YEARLY')]],
+            costs: [64, 64, 977.09, 0],
+            ends: { 'bv-dms': '2027-01-10' },
+        },
+    ]) {
+        test(`is made as the tenant acts, and the time before it charged: ${what}`, async (t) => {
+            const tenant = await aWinter(t, {
+                replacement: 'pv-standard-3',
+                move: NOT_BOOKABLE,
+                ...winter,
+            });
+
+            assert.deepEqual(byMonth(tenant), costs);
+            assert.deepEqual(endsOf(tenant), ends);
+            assertBookedAsShown(tenant);
+        });
+    }
+
+    for (const [what, told] of [
+        ['to ECO', schedulesFor(JANUARY, 'ECO', 'pv-eco')],
+        ['to the year of the same plan', schedulesFor(JANUARY, 'STANDARD', null, 'YEARLY')],
+    ]) {
+        test(`waits with the move while the tenant does nothing: ${what}`, async (t) => {
+            const tenant = await aWinter(t, {
+                replacement: 'pv-standard-3',
+                move: NOT_BOOKABLE,
+                told: [told],
+            });
+
+            assert.deepEqual(byMonth(tenant), [49, 0, 0, 0]);
+            assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard');
+        });
+    }
+});
+
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+describe('the subscription ends while the move that was due has not been made', () => {
+    for (const [what, replacement, costs, reads] of [
+        [
+            'with DMS running on: 49 and 15 less their rest',
+            'pv-standard-3',
+            [64, 18.58, 0, 0],
+            [-45.42, 64],
+        ],
+        [
+            'with DMS in the replacement: 49 less its rest',
+            'pv-standard-5',
+            [64, 14.23, 0, 0],
+            [-34.77, 49],
+        ],
+    ]) {
+        test(`at once, ${what}`, async (t) => {
+            const tenant = await aWinter(t, {
+                replacement,
+                addOns: [DMS],
+                steps: [['2026-12-10T09:00', endsAtOnce()]],
+            });
+
+            assert.deepEqual(byMonth(tenant), costs);
+            assertBookedAsShown(tenant, reads);
+        });
+    }
+
+    for (const [when, costs, reads] of [
+        ['2026-12-20T09:00', [64, 37.29, 0, 0], [-26.71, 0]],
+        ['2027-01-10T09:00', [64, 56.26, 14.23, 0], [-34.77, 41.26]],
+    ]) {
+        test(`at once on ${when.slice(0, 10)}, with DMS paid for past the date: its credit is named with the rest`, async (t) => {
+            const tenant = await aWinter(t, { ...DMS_MOVED_IN, steps: [[when, endsAtOnce()]] });
+
+            assert.deepEqual(byMonth(tenant), costs);
+            assertBookedAsShown(tenant, reads);
+        });
+    }
+
+    test('an add-on ended at once charges nothing that waits for the move, and names nothing', async (t) => {
+        const tenant = await aWinter(t, {
+            replacement: 'pv-standard-3',
+            addOns: [DMS],
+            steps: [['2026-12-10T09:00', endsAtOnce({ endsAddOn: true })]],
+        });
+
+        assert.deepEqual(byMonth(tenant), [64, 0, 0, 0]);
+        assertBookedAsShown(tenant, [0, 0]);
+    });
+
+    for (const { what, back, costs, reads, ...winter } of [
+        {
+            what: 'on ECO',
+            replacement: 'pv-standard-3',
+            back: ['ECO', 'MONTHLY'],
+            costs: [49, 49, 49, 29],
+        },
+        {
+            what: 'on ECO, where the replacement included DMS',
+            replacement: 'pv-standard-5',
+            addOns: [DMS],
+            back: ['ECO', 'MONTHLY'],
+            costs: [64, 49, 49, 29],
+        },
+        {
+            what: 'on BUSINESS by the year, where DMS ran to the end',
+            replacement: 'pv-standard-3',
+            addOns: [DMS],
+            back: ['BUSINESS', 'YEARLY'],
+            costs: [64, 64, 64, 990],
+        },
+        {
+            ...DMS_MOVED_IN,
+            what: 'on ECO, where DMS was paid for past the date: its credit is taken off January',
+            back: ['ECO', 'MONTHLY'],
+            costs: [64, 56.26, 49, 29],
+            reads: [29, 41.26],
+        },
+        {
+            ...DMS_MOVED_IN,
+            what: 'on ECO, where DMS was paid for past the date and nothing is left to charge: its credit is named',
+            from: utc('2027-01-16'),
+            back: ['ECO', 'MONTHLY'],
+            costs: [64, 64, 56.26, 29],
+            reads: [21.26, 0],
+        },
+        {
+            ...DMS_MOVED_IN,
+            what: 'on ECO, where no renewal opened December or January: DMS is named up to the date',
+            renewsFrom: NO_WINTER_NIGHT,
+            back: ['ECO', 'MONTHLY'],
+            costs: [64, 56.26, 49, 29],
+            reads: [29, 105.26],
+        },
+    ]) {
+        test(`and the tenant comes back ${what}`, async (t) => {
+            const tenant = await aWinter(t, {
+                ...winter,
+                steps: [...ENDS_IN_FEBRUARY, ['2027-02-05T10:00', returnsTo(...back)]],
+            });
+
+            assert.deepEqual(byMonth(tenant), costs);
+            assertBookedAsShown(tenant, reads);
+        });
+    }
+});
+
+// @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
+describe('the tenant is deleted while the move that was due has not been made', () => {
+    const cents = (rows) =>
+        rows.reduce((sum, { amountNet }) => sum + Math.round(Number(amountNet) * 100), 0);
+
+    for (const { what, replacement, addOns, owed } of [
+        { what: 'on the plan alone', replacement: 'pv-standard-3', addOns: [], owed: 98 },
+        { what: 'with Warehouse', replacement: 'pv-standard-3', addOns: [WAREHOUSE], owed: 108 },
+        { what: 'with DMS beside', replacement: 'pv-standard-3', addOns: [DMS], owed: 128 },
+        {
+            what: 'with DMS in the replacement',
+            replacement: 'pv-standard-5',
+            addOns: [DMS],
+            owed: 98,
+        },
+    ]) {
+        test(`what is named is what is charged, ${what}: ${owed}`, async (t) => {
+            const tenant = await aWinter(t, { replacement, addOns, steps: ENDS_IN_FEBRUARY });
+            const { service, ledger } = tenant.account;
+            const before = cents(ledger.rows);
+            tenant.at(at('2027-03-05T10:00'));
+
+            const named = await service.workOutDueCharges('t1', new Date());
+            await service.recordChargesBeforeErasing('t1', new Date());
+
+            assert.equal(named.changeDueSince, null);
+            assert.equal(cents([...named.charges, ...named.awaitingRenewal]), owed * 100);
+            assert.equal(cents(ledger.rows) - before, owed * 100);
+        });
+    }
+});
+
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+describe('a move that is made after all', () => {
+    test('costs the replacement from the date, where the click before it was refused', async (t) => {
+        const tenant = await aWinter(t, {
+            replacement: 'pv-standard-3',
+            heals: '2027-01-19',
+            addOns: [DMS],
+            steps: [
+                [
+                    '2026-12-10T09:00',
+                    async (one) => {
+                        const before = await one.stands();
+                        one.failAt('commit', new Error('nothing was committed'));
+
+                        await assert.rejects(one.change('BUSINESS', 'YEARLY'));
+
+                        assert.deepEqual(await one.stands(), before);
+                    },
+                ],
+            ],
+        });
+
+        assert.deepEqual(byMonth(tenant), [64, 67, 67, 67]);
+        assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-3');
+    });
+
+    test('costs the replacement from the date, where an add-on was ended at once in between', async (t) => {
+        const tenant = await aWinter(t, {
+            replacement: 'pv-standard-3',
+            heals: '2027-01-19',
+            addOns: [DMS],
+            steps: [
+                [
+                    '2026-12-10T09:00',
+                    (one) =>
+                        endsAtOnceUnder(one, {
+                            featureKey: 'DMS',
+                            endsAddOn: true,
+                            from: utc('2026-12-05'),
+                        }).endsIt(),
+                ],
+            ],
+        });
+
+        assert.deepEqual(byMonth(tenant), [64, 56.35, 52, 52]);
+    });
+
+    test('waits, uncharged, while the tenant does nothing', async (t) => {
+        const tenant = await aWinter(t, { replacement: 'pv-standard-3', addOns: [DMS] });
+
+        assert.deepEqual(byMonth(tenant), [64, 0, 0, 0]);
+    });
+});
+
+// @requirement SC-BUN-116 — An early switch of the plan holds the price of an add-on that costs more beside it
+test('an early switch leaves no move to come: another plan before the date costs what it would have', async (t) => {
+    const tenant = await aWinter(t, {
+        replacement: 'pv-standard-5',
+        addOns: [DMS],
+        steps: [
+            ['2026-11-20T09:00', (one) => one.switchesEarly('pv-standard-5')],
+            ['2026-11-25T09:00', takes('BUSINESS')],
+        ],
+    });
+
+    assert.deepEqual(byMonth(tenant), [67.9, 99, 99, 99]);
+});

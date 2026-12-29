@@ -9,9 +9,11 @@
 // before a tenant changes the plan or takes a version offered, the subscription
 // is moved first, on its own (`makeDueMoveOf`). What the subscription pays for
 // the time between the date and the move is all the same what it was told, the
-// plan (`SC-PRIC-062`) and the add-ons beside it (`SC-PRIC-154`): the account
+// plan (`SC-PRIC-156`) and the add-ons beside it (`SC-PRIC-154`): the account
 // charges nothing from the date on until the move is made, whose contract
-// begins on the date, or says that it prices from there.
+// begins on the date, or says that it prices from there. Where the subscription
+// leaves the version before, no move comes any more, and that time costs the lower
+// of both prices (`charges/a-move-that-comes-no-more.ts`).
 //
 // A change the subscriber scheduled for a day before the date comes before the
 // move as well, one of the rhythm alone included, which leaves the subscription
@@ -550,6 +552,48 @@ export class RetirementMoveService {
                     String(error),
             );
             return false;
+        }
+    }
+
+    /**
+     * What `makeDueMoveOf` would answer of the moves due on `read` by `dueBy`,
+     * ahead of a change scheduled for later: each decided as it is there and
+     * written nowhere, not even as a failure. `made` where the move would be. What
+     * only the write finds out, a replacement that takes no bookings any more or a
+     * store that fails, is not foreseen. Throws where a store it reads fails.
+     */
+    async foreseeDueMoveOf(
+        read: SubscriptionUsageRecord,
+        now: Date,
+        dueBy: Date,
+    ): Promise<DueMoveFirst> {
+        const moving = this.movingAt(now, () => now);
+        let foreseen: DueMoveFirst = 'none-due';
+        for (const notice of await this.dueMovesOn(read, dueBy)) {
+            const { failure, refusal } = await this.whyNotToBeMade(notice, moving);
+            if (failure === undefined) return 'made';
+            if (failure === null || failure.reason === 'no-contract') continue;
+            const inVain = triedInVain({ failure, refusal });
+            if (typeof foreseen !== 'object') foreseen = inVain ?? 'not-made';
+        }
+        return foreseen;
+    }
+
+    /**
+     * Why the move of `notice` would not be made, as decided and before anything is
+     * written: `failure` is undefined where it would be, and null where a later run
+     * decides it afresh.
+     */
+    private async whyNotToBeMade(
+        notice: VersionRetiredNotice,
+        moving: Moving,
+    ): Promise<{ failure?: MoveFailure | null; refusal: HttpException | null }> {
+        try {
+            const decided = await this.decide(notice, moving);
+            return decided instanceof MoveNotMade ? decided : { refusal: null };
+        } catch (error) {
+            if (!(error instanceof MoveNotMade)) throw error;
+            return error;
         }
     }
 

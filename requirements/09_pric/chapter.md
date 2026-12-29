@@ -105,8 +105,8 @@ kinds of end credit the unused rest of what was charged: a subscription or a boo
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
 another add-on comes to hold every feature of it (`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`,
 `SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it, or credited on
-one of its own where a change made late ends it as of an add-on booked since. SaaSiCat itself
-never initiates a refund.
+one of its own where a change made late ends it as of an add-on booked since, or where it ends as of
+a retirement's date (`SC-PRIC-156`). SaaSiCat itself never initiates a refund.
 
 _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 
@@ -1324,16 +1324,16 @@ Where it stops: a period the renewal job skipped stays uncharged
   since that period ended (`SC-CANC-045`). A plan change, a newer version of the plan and the early
   switch to a retirement's replacement charge an add-on they end up to that moment;
 - where the add-on ends on the date a retired version is replaced: the plan's replacement includes
-  it, or the plan or another add-on includes its own;
+  it, or the plan or another add-on includes its own. A plan change, a newer version of the plan or
+  a return that finds the plan's move not made charges it up to that date first;
 - where the add-on ends on the date it was to go on to a newer version, which the plan or another
   add-on includes;
 - where, in an installation that makes no scheduled changes, a plan change was due before the end
   that the end does not settle (`SC-CANC-043`);
 - of an add-on that ended before it had a period of its own, unless a plan change, a newer version
   of the plan or the early switch to its replacement ended it;
-- from the date a retirement moves the plan or the add-on to its replacement, where that move fell
-  due in the gap and is not made before the new window opens: a move can fail, and an activation
-  makes none (`SC-CHG-051`);
+- from the date a retirement moves the add-on to its replacement, where that move fell due in the
+  gap and is not made before the new window opens: a move can fail (`SC-CHG-051`);
 - from the date of a scheduled plan change that was due before the end, where a checkout offer is
   concluded on a transaction the application opened itself, which the server log says
   (`SC-CHG-051`), and from the date of one that is due and not made, where an offer is concluded for
@@ -1876,15 +1876,16 @@ _Source:_ #339
 
 🟢 💰 A plan change made at once into a longer rhythm, an activation, a scheduled change that comes
 due and a return after an end each open a billing window of their own. What the subscription owes
-for the periods before it is charged first, at the price it had: a window that moved on before
-anything charged it is not charged afterwards (`SC-PRIC-058`). So a month the renewal job opened and
-has not charged yet is not lost, and a change into a year costs what its preview showed — the yearly
-price less the unused rest of that month, beside the month itself. Where that charge cannot be
-written, a plan change, an activation and a return are refused with nothing written, and a scheduled
-change stays due. A first activation, before which no contract of the tenant began, owes nothing and
-does not wait for it, so nobody is kept from starting. Where the journal had to write a contract the
-account lacked, a plan change or an activation is refused once as changed, to be made again. A
-scheduled change is preceded by the charges up to its date, and by none after it (`SC-PRIC-155`).
+for the periods before it is charged first, at the price it had, or from a retirement's date as
+`SC-PRIC-156` says: a window that moved on before anything charged it is not charged afterwards
+(`SC-PRIC-058`). So a month the renewal job opened and has not charged yet is not lost, and a change
+into a year costs what its preview showed — the yearly price less the unused rest of that month,
+beside the month itself. Where that charge cannot be written, a plan change, an activation and a
+return are refused with nothing written, and a scheduled change stays due. A first activation,
+before which no contract of the tenant began, owes nothing and does not wait for it, so nobody is
+kept from starting. Where the journal had to write a contract the account lacked, a plan change or
+an activation is refused once as changed, to be made again. A scheduled change is preceded by the
+charges up to its date, and by none after it (`SC-PRIC-155`).
 
 Where it stops: a window the application moves itself is charged by the application, before it moves
 it, and an account that holds no charge yet begins with the window its subscription is in.
@@ -2825,7 +2826,6 @@ replacement or the credit rather than the cancelled invoice; archiving each invo
 `SC-PRIC-033`.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #334
-
 (decided 2026-10-20)
 
 ### SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
@@ -2938,7 +2938,6 @@ payment event that commits after the cancellation settles the replacement or the
 the cancelled invoice; archiving each invoice then follows `SC-PRIC-033`.
 
 _Source:_ #572 (decided 2026-12-15) · #276 · #334 ·
-
 `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 ### SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
@@ -5842,7 +5841,6 @@ restricted as that reason makes it. Suspending the tenant stays the operator's d
 (`SC-REG-022`), and this is what keeps that from being service against an invoice nobody pays.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #333
-
 (decided 2026-10-14)
 
 ### SC-PRIC-098 — An invoice unpaid on its due date makes the tenant read-only until it is paid
@@ -6833,14 +6831,48 @@ _Tested by:_
 
 ### SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
 
-🟢 💰 A plan line of the version being retired prices no period that starts on or after the date the
-subscriber was told. Such a period waits, uncharged, for the contract the move writes, and is then
-charged at the replacement's price — also where the move is written after the period has ended, or
-an application wrote a contract on the retired version in between. A contract a retirement writes,
-by its move or by the switch it offers, adds no prorated difference: it is not an upgrade the
-subscriber chose.
+🔵 _(Superseded on 2026-12-29 by `SC-PRIC-156`.)_ 💰 A plan line of the version being retired prices
+no period that starts on or after the date the subscriber was told. Such a period waits, uncharged,
+for the contract the move writes, and is then charged at the replacement's price — also where the
+move is written after the period has ended, or an application wrote a contract on the retired
+version in between. A contract a retirement writes, by its move or by the switch it offers, adds no
+prorated difference: it is not an upgrade the subscriber chose.
 
 _Source:_ #357
+
+### SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+
+🟢 💰 A plan line of the version being retired waits, uncharged, for every period that starts on or
+after the date the subscriber was told, as long as a run can still make the move. Made, however
+late, the move prices those periods at the replacement's price, also where they are over by then.
+Where no move can come any more — because the subscriber changed the plan, took a newer version,
+came back or concluded an offer after the end, because the subscription ended with no contract left
+to succeed, or because the tenant is deleted — each such period is charged under the contract that
+was in force, at the lower of its price and the one announced for the same rhythm. An add-on the
+replacement includes ends on that date, or on the day it was booked where that is later: nothing is
+charged for it from then, and what was paid beyond is credited on an invoice of its own, also where
+the plan chosen does not include it and where it was cancelled to a later day. The preview says that
+day, and that the add-on can be booked again.
+
+At 49 a month, replaced by 52 from 1 December and changed to a plan at 99 on the 10th, December
+costs 49.00 and 35.48 for the rest of the month; replaced by 47 it costs 47.00 and 36.90. What the
+subscriber is shown before they confirm names those periods beside the price, also in the same
+rhythm (`SC-CHG-053`). They are written with what was asked for: refused, it charges none of them,
+and a later move charges them at the replacement's price. A change that leaves the retired version
+inside a period that began before the date counts its difference from the price announced, as after
+a move on time. A contract a retirement writes, by its move or by the switch it offers, adds no
+prorated difference: it is not an upgrade the subscriber chose.
+
+Where it stops:
+
+- a period of the plan that began before the date keeps its price to its end;
+- a period in which the tenant was under no contract is not charged (`SC-SUB-055`), nor is what
+  waited for a move where the contract ran out while the subscription runs on and no contract
+  follows (`SC-PRIC-154`);
+- where the application does not say which version a subscription is on, the period waits;
+- a move made between what the subscriber was shown and what they confirm charges its own price.
+
+_Source:_ #357, #339 (decided 2026-12-28)
 
 <!-- BEGIN proof -->
 
@@ -6851,11 +6883,15 @@ _Tested by:_
         - a run after the subscription ended: the last month is charged at the replacement, once
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
           once
+    - a plan taken in place of a retirement’s move that was due, against PostgreSQL
+        - what
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a run after the subscription ended: the last month is charged at the replacement, once
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
           once
+    - a plan taken in place of a retirement’s move that was due, against PostgreSQL
+        - what
 - `packages/nest/tests/a-cancellation-that-has-landed-makes-the-move-that-was-due-first.test.js`
     - a cancellation while a retirement’s move is due and not made
         - ${when}, and December costs 52
@@ -6873,7 +6909,8 @@ _Tested by:_
         - ${what}: both are made, each month at its price, and once
 - `packages/nest/tests/a-due-move-is-made-before-what-ends-the-subscription.test.js`
     - a move that is due and not made, ${where}
-        - is made before the tenant comes back, and January charged, ${what}
+        - is made before the tenant comes back, who is asked again once, and January charged,
+          ${what}
         - is made before an offer is concluded after the end
         - is made before the subscription ends at once, and the tenant asked again once
 - `packages/nest/tests/a-retired-version-is-charged-to-its-date.test.js`
@@ -6881,13 +6918,39 @@ _Tested by:_
         - waits while the subscription is on the version retired, and is charged from the move
         - is charged from a move written after it ended, and so is every period in between
         - is not charged from a contract an application wrote on the version retired in between
-        - is not priced by a change the subscriber made later, on another plan
-        - leaves the add-ons the contract names to be charged as before
+        - costs what they paid before where they left for another plan before any move, and the
+          change counts from there
+        - waits with the add-ons the contract names, which are charged with the plan once it is
+          moved
         - a period that starts before the date is the version retired’s, at its price
         - a contract a retirement writes adds no difference inside a period the version left priced
+    - April, begun on the date, once the subscriber left the version on the 20th without a move
+        - what
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a retirement writes
         - marks its plan line with the retirement, and adds nothing to the move
+- `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
+    - a tenant takes another plan while the move that was due has not been made
+        - what
+        - names every period that waited, for the whole subscription
+        - by the year, the newer version credits what is left of the year of an add-on from the date
+        - says of an add-on the replacement alone includes that it ended on the date, and that its
+          feature goes
+        - says without an amount that an add-on ended on the date, where nothing was paid past it
+        - costs the same where nobody can remove what keeps the move from being made
+    - the subscription ends while the move that was due has not been made
+        - at once, ${what}
+        - at once on ${when.slice(0, 10)}, with DMS paid for past the date: its credit is named with
+          the rest
+        - an add-on ended at once charges nothing that waits for the move, and names nothing
+        - and the tenant comes back ${what}
+    - a move that is made after all
+        - costs the replacement from the date, where the click before it was refused
+        - costs the replacement from the date, where an add-on was ended at once in between
+        - waits, uncharged, while the tenant does nothing
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - a change says which add-ons it ends and what it credits for them
+        - an add-on that ended on the date of a retirement nobody made: since when, once
 
 <!-- END proof -->
 
@@ -6914,15 +6977,15 @@ Where it stops:
   contract. Until then all of it stays uncharged, also the time under a contract that began and
   ended in between; and where no contract follows, it stays so, also as the tenant is deleted;
 - where the tenant then chooses or activates a plan themselves, be it the replacement, no move is
-  made any more: the time before is charged as it stood, the add-ons beside the version retired and
-  the plan not at all;
+  made any more, and the time before is charged as `SC-PRIC-156` says;
 - an add-on booked between the date and a late move costs for its first period what the tenant was
   shown;
 - an add-on the tenant moves to a newer version themselves between the date and a late move is
   charged at its price beside the version retired for each period from that date until it moved;
 - a move that fails at every run leaves the tenant uncharged, add-ons included, until somebody
-  removes the cause;
-- a change made at once brings the account up to that moment and waits for nothing.
+  removes the cause or the tenant leaves the version;
+- where no move comes any more (`SC-PRIC-156`), an add-on that ran on is charged at the lower of its
+  prices beside the two versions.
 
 _Source:_ #339
 
@@ -6934,14 +6997,10 @@ _Tested by:_
     - a retirement’s move on its date, against PostgreSQL
         - two renewals before the run: an add-on costs what it costs beside the replacement
         - the account charged at the moment of the run: each month once, and at that price
-        - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
-          date
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - two renewals before the run: an add-on costs what it costs beside the replacement
         - the account charged at the moment of the run: each month once, and at that price
-        - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
-          date
 - `packages/nest/tests/a-contract-that-ends-after-the-date-costs-the-same-late.test.js`
     - a step made late, whose tenant lost their contract after its date
         - ${due}, whose contract ${gap}: made ${made}
@@ -6955,7 +7014,8 @@ _Tested by:_
         - charges each month once where the next contract does come, months later
         - a contract from 20 December to 11 February in between, and the move made ${when}
         - nor is it charged before the tenant is erased then, and the preview names nothing
-        - ended at once with the subscription, before any run came: Warehouse is charged as it ran
+        - ended at once with the subscription, before any run came: December costs the lower price,
+          49 of 99 and 3 of 5
         - the server log says that the account waits where the contract ended on ${lost.slice(0,
           10)}: ${waits}
 - `packages/nest/tests/a-switch-a-move-and-a-change-of-one-day-cost-the-same-in-any-order.test.js`
@@ -6975,8 +7035,9 @@ _Tested by:_
         - from the year into the month on the same day, ${what}: both made ${when}
     - while the move fails at every run
         - nothing is charged from the date, and each period once it is made
-        - the add-ons are charged before their tenant is erased, which nothing is left to wait for
-        - where nothing makes a retirement’s moves, the add-ons wait for none
+        - an add-on is charged at the lower of its two prices before its tenant is erased, which
+          leaves no move to wait for
+        - where nothing makes a retirement’s moves, the account waits for none: 49 of 99, and 3 of 5
     - a trial that ends on the date
         - is charged the same, ${agreed}, converted ${order}
         - the conversion answers nothing charged while the move is still to come

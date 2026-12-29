@@ -2,7 +2,7 @@
 // tenant does takes its place: a change of plan, a return after the end, the
 // end of the whole subscription at once, or a cancellation that has landed as it
 // is declared. Afterwards a run may find no contract to make it under, and the
-// account would charge nothing for the days it waited.
+// days it waited would cost something else than the tenant was told.
 //
 // And before something they do ends an add-on while the subscription runs on:
 // its end at once, or the booking of another that includes it. From the date of

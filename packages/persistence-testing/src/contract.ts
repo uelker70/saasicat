@@ -24457,8 +24457,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
 
             // A deletion waits for a change of plan that is due, and one left
-            // out of this read reads as none (`SC-PRIV-033`).
-            // @requirement SC-PRIV-033
+            // out of this read reads as none (`SC-PRIV-034`).
+            // @requirement SC-PRIV-034
             test('carry the change each has scheduled and its cancellation', async (t) => {
                 const { subscriptionUsage: usage, tenantSubscriptionWrite: writer } =
                     harness.adapter;

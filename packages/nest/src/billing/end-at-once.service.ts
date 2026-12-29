@@ -57,6 +57,7 @@ import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { codedError } from '../errors/coded-error.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
+import { openPeriodsWithDays } from './charges/open-periods.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import {
@@ -208,8 +209,8 @@ export class EndAtOnceService {
 
     /**
      * What ending the subscription — or the booking named — at once now would
-     * credit, and where the subscription ends, the day its tenant's data is
-     * deleted on.
+     * credit, what it would still charge for the time before, and where the
+     * subscription ends, the day its tenant's data is deleted on.
      */
     async preview(
         tenantId: string,
@@ -218,15 +219,19 @@ export class EndAtOnceService {
         now: Date,
     ): Promise<EndAtOncePreview> {
         const situation = await this.situationOf(tenantId, now);
-        const { booking } = this.assertMayEnd(situation, withdrawalId, subscriptionBundleId, now);
+        const { told, booking } = this.assertMayEnd(
+            situation,
+            withdrawalId,
+            subscriptionBundleId,
+            now,
+        );
         this.declaredEndToBringForward(situation!.subscription, booking);
         if (booking) await this.assertPartyWithout(tenantId, situation!.subscription, now);
         const deletion = await this.deletionOf(situation!.subscription, booking, now);
-        const credit = await this.creditOf(tenantId, subscriptionBundleId, now);
         return {
             endsAt: now.toISOString(),
             endsDays: daysAround(now, this.zone()),
-            ...credit,
+            ...(await this.accountOf(tenantId, told, booking, now)),
             deletion: deletion?.days ?? null,
         };
     }
@@ -272,7 +277,7 @@ export class EndAtOnceService {
             throw changedMeanwhile({ deletion: deletion?.days ?? null });
         }
         if (booking) await this.assertPartyWithout(tenantId, subscription, now);
-        const credit = await this.creditOf(tenantId, subscriptionBundleId, now);
+        const account = await this.accountOf(tenantId, told, booking, now);
         const { content: notice, subject } = await this.recordEnd(
             told,
             subscription,
@@ -306,7 +311,7 @@ export class EndAtOnceService {
             subscriptionBundleId: booking?.id ?? null,
             endsAt: at.toISOString(),
             endsDays: daysAround(at, this.zone()),
-            ...credit,
+            ...account,
             deletion: onRecord,
         };
     }
@@ -691,13 +696,23 @@ export class EndAtOnceService {
         }
     }
 
-    private async creditOf(
+    /** What ending the subscription, or `booking`, at `at` credits and still charges. */
+    private async accountOf(
         tenantId: string,
-        subscriptionBundleId: string | null,
+        { notice }: ToldWithdrawal,
+        booking: SubscriptionBundleRecord | null,
         at: Date,
-    ): Promise<{ creditNet: number; currency: string | null }> {
-        if (!this.charges) return { creditNet: 0, currency: null };
-        return this.charges.creditOfEnding(tenantId, [subscriptionBundleId], at);
+    ): Promise<Pick<EndAtOncePreview, 'creditNet' | 'currency' | 'openPeriods'>> {
+        if (!this.charges) return { creditNet: 0, currency: null, openPeriods: null };
+        const line = notice.lines.find(
+            (one) => booking !== null && one.subscriptionBundleId === booking.id,
+        );
+        const addOn = booking && {
+            subscriptionBundleId: booking.id,
+            bundleName: line?.label ?? booking.bundleVersionId,
+        };
+        const account = await this.charges.accountOfAnEndAtOnce(tenantId, addOn, at);
+        return { ...account, openPeriods: openPeriodsWithDays(account.openPeriods, this.zone()) };
     }
 }
 

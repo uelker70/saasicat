@@ -185,8 +185,8 @@ export interface AddOnsBesideAnOfferView extends AddOnsOfAChangeView, QuotedTaxV
      */
     readonly proration: ProrationWithDays | null;
     /**
-     * What the conclusion moves at the same moment on the contract that ended,
-     * net and signed, on that contract's own invoice and not part of `dueNet`
+     * What the conclusion moves on the contract that ended, net and signed, on
+     * that contract's own invoice and not part of `dueNet`
      * (`SubscriptionReturnTerms.earlierContractNet`); null where nothing.
      */
     readonly earlierContractNet: number | null;
@@ -307,9 +307,10 @@ export class CheckoutOfferService {
             | 'makeWhatWasDueBeforeTheEnd'
             | 'recordWhatWaited'
             | 'recordWhatWaitedOn'
+            | 'recordWhatAMoveHeld'
             | 'assertNotBesideAChargedPeriod'
             | 'planChargeOfAConclusion'
-            | 'openPeriodsBeforeAConclusion'
+            | 'accountBeforeAConclusion'
             | 'takeBackWithin'
             | 'auditReturnThroughOffer'
         > | null = null,
@@ -709,10 +710,13 @@ export class CheckoutOfferService {
             // book.
             await this.subscriptionRows?.findByTenantIdLocked(tenantId, tx);
             // On the caller's transaction what the one before still owes is
-            // charged here. It moves bookings, which are written only once the
-            // subscription is held, as everywhere else.
+            // charged here; on one of its own, what waited for a retirement's
+            // move, which this conclusion ends. It moves bookings, which are
+            // written only once the subscription is held, as everywhere else.
             if (callersTransaction !== undefined) {
                 await this.returns?.recordWhatWaitedOn(tenantId, now, tx);
+            } else if (keepsAnAccount) {
+                await this.returns?.recordWhatAMoveHeld(tenantId, now, tx);
             }
             // A contract written since the check above, by the conclusion of
             // another offer, would otherwise run beside this one.
@@ -951,6 +955,7 @@ export class CheckoutOfferService {
                     beside.lines,
                 ),
         );
+        const before = await this.returns?.accountBeforeAConclusion(tenantId, now);
         const linesNet = beside.lines.map((line) => line.priceNet);
         const dueNet = besideAPeriod
             ? sumToCents(besideAPeriod.planNet, ...addOnsNetOf(offer), ...linesNet)
@@ -972,8 +977,10 @@ export class CheckoutOfferService {
             creditToAccountNet: 0,
             addOnsRunningOn: beside.lines,
             proration: besideAPeriod?.proration ?? null,
-            earlierContractNet: besideAPeriod?.earlierContractNet ?? null,
-            openPeriods: (await this.returns?.openPeriodsBeforeAConclusion(tenantId, now)) ?? null,
+            earlierContractNet: besideAPeriod
+                ? besideAPeriod.earlierContractNet
+                : (before?.creditedNet ?? null),
+            openPeriods: before?.openPeriods ?? null,
             ...(besideAPeriod &&
                 (await this.taxOfTheFirstInvoice(
                     offer,

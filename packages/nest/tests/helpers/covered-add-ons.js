@@ -271,7 +271,8 @@ export function bookingStore(
  * writes stands once it returns, and is undone where it throws — the
  * subscription is as it was read, a booking added is gone, a booking changed
  * is as it was read, a contract written is gone and the one it took the place
- * of in force, a notice recorded is forgotten. `beside(write)` runs `write` as
+ * of in force, a notice recorded is forgotten, a charge written on it is gone
+ * from the journal. `beside(write)` runs `write` as
  * another request's transaction, committed while one of these is open: what it
  * writes to the subscription, a booking or a contract outlives that one's
  * rollback. `failToCommit(error)` fails the commit of the next one whose work
@@ -290,6 +291,7 @@ export function transactionsOver(account) {
         },
         async run(work) {
             runner.runs += 1;
+            const turn = runner.runs;
             const read = {
                 subscription: account.subscription ? { ...account.subscription } : null,
                 bookings: account.bookings.map((one) => [one, { ...one }]),
@@ -298,7 +300,7 @@ export function transactionsOver(account) {
             };
             open.push(read);
             try {
-                const written = await work({ over: 'the account' });
+                const written = await work({ over: 'the account', turn });
                 const error = failsToCommit;
                 failsToCommit = null;
                 if (error) throw error;
@@ -314,6 +316,7 @@ export function transactionsOver(account) {
                 contracts.clear();
                 for (const [id, was] of read.contracts) contracts.set(id, was);
                 account.told?.splice(read.told);
+                account.ledger?.takeBack?.(turn);
                 throw error;
             } finally {
                 open.splice(open.indexOf(read), 1);

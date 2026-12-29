@@ -4,7 +4,7 @@
 --
 -- The platform holds the deletion of a pilot and of a suspended tenant itself
 -- (`SC-PRIV-030`), and of a tenant whose change of plan is due and not made
--- (`SC-PRIV-033`), and the record of a deletion says from when it was held past
+-- (`SC-PRIV-034`), and the record of a deletion says from when it was held past
 -- its day and by what (`SC-PRIV-029`). Until the deletion begins there is no
 -- record to say it, so the run keeps it with the end that names the day. An
 -- operator may delete a tenant with their own hand, and the record says why and

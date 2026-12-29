@@ -190,6 +190,11 @@ export interface PlanChangePreviewIssueShape {
     params?: Record<string, string | number | readonly string[]>;
     /** The names in `params` whose values are days (`writeDayParams`). */
     dayParams?: readonly string[];
+    /**
+     * Set where the reason is about the change scheduled before, which is due and
+     * cannot be made: the plan that change leads to.
+     */
+    scheduledChange?: { readonly planKey: string };
 }
 
 /**
@@ -201,8 +206,14 @@ export interface AddOnEndingShape {
     bundleName: string;
     /** What includes it, named: the plan, then each add-on that stays, comma-separated. */
     coveredBy: string;
-    /** The moment of the change (ISO), which is when the add-on ends. */
+    /** When the add-on ends (ISO): the moment of the change, unless `endedOn` names a day before it. */
     endsAt: string;
+    /**
+     * The day it ended on before the change, in the installation's zone: the
+     * date of a retirement whose replacement was to include it. Absent where it
+     * ends with the change.
+     */
+    endedOn?: CalendarDay;
     /** The unused rest of what was charged for it, net; 0 where nothing was. */
     creditNet: number;
 }

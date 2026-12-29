@@ -122,6 +122,11 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     endAtOnceBodySubscription: string;
     /** `{addOn}` ends at `{date}`. */
     endAtOnceBodyAddOn: string;
+    /**
+     * What the end still charges for the time before it: `{from}`, `{lastDay}` and
+     * `{amount}`, net. Said above the credit, which it is not set off against.
+     */
+    endAtOnceOpenPeriods: string;
     /** `{amount}` is credited, net. */
     endAtOnceCredit: string;
     endAtOnceNoCredit: string;
@@ -377,6 +382,14 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     addOnEnds: string;
     /** An add-on a change ends where nothing paid is left to credit: `{bundleName}`, `{coveredBy}`. */
     addOnEndsNothingToCredit: string;
+    /**
+     * An add-on a change ends as of the date its plan version was to be
+     * replaced by one that includes it, where nobody made that move:
+     * `{bundleName}`, `{coveredBy}`, `{date}` and `{amount}`, the credit.
+     */
+    addOnEndedAtRetirement: string;
+    /** As `addOnEndedAtRetirement`, where nothing paid is left to credit. */
+    addOnEndedAtRetirementNothingToCredit: string;
     /**
      * An add-on a change scheduled for later ends on the day it takes effect,
      * crediting nothing: `{bundleName}`, `{coveredBy}`, `{date}`.
@@ -910,6 +923,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     endAtOnceBodySubscription:
         'Ihr Abonnement und alle Zusatzpakete enden sofort, am {date}. Ab dann können Sie nichts mehr davon nutzen.',
     endAtOnceBodyAddOn: '{addOn} endet sofort, am {date}. Ihr Abonnement läuft weiter.',
+    endAtOnceOpenPeriods:
+        'Für die Zeit vom {from} bis {lastDay} haben wir Ihnen {amount} netto noch nicht berechnet. Das holen wir mit dem Ende nach und stellen es gesondert in Rechnung.',
     endAtOnceCredit:
         'Für die bereits bezahlte Zeit danach werden Ihrem Konto {amount} netto gutgeschrieben.',
     endAtOnceNoCredit: 'Für die Zeit danach wurde nichts berechnet; es gibt nichts gutzuschreiben.',
@@ -1115,6 +1130,10 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     addOnEnds:
         '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen {amount} an.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_DE.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    addOnEndedAtRetirement:
+        '{bundleName} sollte ab dem {date} in {coveredBy} enthalten sein, weil Ihre bisherige Version eingestellt wird. Ihr Zusatzpaket endet deshalb rückwirkend zu diesem Tag, und für die Zeit danach rechnen wir Ihnen {amount} an. Enthält Ihre neue Auswahl es nicht, können Sie es danach neu buchen.',
+    addOnEndedAtRetirementNothingToCredit:
+        ERROR_MESSAGES_DE.ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
         '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket am {date}, wenn der Wechsel wirksam wird.',
     addOnEndsAtRetirement:
@@ -1441,6 +1460,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     endAtOnceBodySubscription:
         'Your subscription and every add-on end at once, on {date}. From then on, nothing it includes can be used.',
     endAtOnceBodyAddOn: '{addOn} ends at once, on {date}. Your subscription continues.',
+    endAtOnceOpenPeriods:
+        'We have not yet charged you {amount} net for {from} to {lastDay}. We do so as it ends and invoice it separately.',
     endAtOnceCredit:
         '{amount} net for the time already paid after that is credited to your account.',
     endAtOnceNoCredit:
@@ -1646,6 +1667,10 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     addOnEnds:
         '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {amount} for the time after that.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_EN.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    addOnEndedAtRetirement:
+        '{bundleName} was to be included in {coveredBy} from {date}, as your current version is retired. Your add-on therefore ends as of that day, and we credit you {amount} for the time after that. If your new choice does not include it, you can book it again afterwards.',
+    addOnEndedAtRetirementNothingToCredit:
+        ERROR_MESSAGES_EN.ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
         '{bundleName} is included in {coveredBy}, so your add-on ends on {date}, when the change takes effect.',
     addOnEndsAtRetirement:
@@ -1952,6 +1977,8 @@ export interface PlanChangeWizardI18n extends TaxNoteI18n, IssueSentenceI18n {
     subscriptionChanged: string;
     addOnEnds: string;
     addOnEndsNothingToCredit: string;
+    addOnEndedAtRetirement: string;
+    addOnEndedAtRetirementNothingToCredit: string;
     addOnEndsWhenChangeTakesEffect: string;
     addOnOverlaps: string;
     addOnDueAfterCredit: string;
@@ -1973,6 +2000,8 @@ export function addOnCreditsOnConfirmingI18n(i18n: TenantPlanSectionI18n): AddOn
     return {
         addOnEnds: i18n.addOnEndsOnConfirming,
         addOnEndsNothingToCredit: i18n.addOnEndsOnConfirmingNothingToCredit,
+        addOnEndedAtRetirement: i18n.addOnEndedAtRetirement,
+        addOnEndedAtRetirementNothingToCredit: i18n.addOnEndedAtRetirementNothingToCredit,
         addOnEndsWhenChangeTakesEffect: i18n.addOnEndsWhenChangeTakesEffect,
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,
@@ -2066,6 +2095,8 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         subscriptionChanged: i18n.wizardSubscriptionChanged,
         addOnEnds: i18n.addOnEnds,
         addOnEndsNothingToCredit: i18n.addOnEndsNothingToCredit,
+        addOnEndedAtRetirement: i18n.addOnEndedAtRetirement,
+        addOnEndedAtRetirementNothingToCredit: i18n.addOnEndedAtRetirementNothingToCredit,
         addOnEndsWhenChangeTakesEffect: i18n.addOnEndsWhenChangeTakesEffect,
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,

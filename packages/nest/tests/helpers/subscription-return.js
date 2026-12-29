@@ -479,6 +479,7 @@ export async function aTenantThatEnded({
     const charges = {
         recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
         recordChargesBefore: async (tenantId) => calls.charged.push(tenantId),
+        recordWaitedOn: async () => [],
         holdAccountOf: async () => {},
         recordDueChargesOn: async () => {},
         chargesOfOpening: async () => null,

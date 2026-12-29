@@ -324,6 +324,10 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} for the time after that.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} is included in {coveredBy}, so your add-on ends with this change.',
+    ADD_ON_ENDED_AT_RETIREMENT:
+        '{bundleName} was to be included in {coveredBy} from {date}, as your current version is retired. Your add-on therefore ends as of that day, and we credit you {creditNet} {currency} for the time after that. If your new choice does not include it, you can book it again afterwards.',
+    ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT:
+        '{bundleName} was to be included in {coveredBy} from {date}, as your current version is retired. Your add-on therefore ends as of that day. If your new choice does not include it, you can book it again afterwards.',
     ADD_ON_ENDS_WITH_BOOKING:
         '{coveredBy} includes every feature of {bundleName}. {bundleName} ends with this booking, and {creditNet} {currency} of what you paid for it is credited.',
     ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT:

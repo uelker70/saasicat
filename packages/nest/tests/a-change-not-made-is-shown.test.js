@@ -991,11 +991,11 @@ describe('the move of a retirement that is due and not made', () => {
             expected: ['nothing'],
         },
         {
-            what: 'once it was ended at once, so no run makes it any more',
+            what: 'once it was ended at once, so no run makes it and the end charged what waited',
             given: ended,
             now: AFTER_THE_END,
             contracts: [endedAtOnce(ENDED_AT)],
-            expected: ['never'],
+            expected: [],
         },
         {
             what: 'once it was ended at once, paid to that end',

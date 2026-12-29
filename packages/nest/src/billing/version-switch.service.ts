@@ -304,14 +304,16 @@ export class VersionSwitchService {
             quotedPlanVersionId: offer.offered.planVersionId,
             quotedVersionOnly: true,
         };
+        await this.charges?.recordWaitedOn(tenantId, now, lock.tx);
         const result = await answeringRefusals(
             () => this.subscriptionWrite.changePlanImmediate(tenantId, change, lock.tx),
             {},
             installationZoneOf(this.settings),
         );
         if (!result.claimed) throw new SwitchNotClaimed(offer);
-        // The add-ons the version offered includes end with it, and its
-        // contract credits them. A trial was charged nothing, so their ends
+        // The add-ons the version offered includes end with it, those the
+        // replacement of a move left behind does on the date of that move, and
+        // its contract credits them. A trial was charged nothing, so their ends
         // are not recorded.
         await this.addOnEnds?.endUnderTheLock(
             {
@@ -563,11 +565,12 @@ class SwitchNotClaimed extends ConflictException {
     }
 }
 
-/** The add-ons `offer` ends, without the instant it tells the page of each: they end with the switch. */
+/** The add-ons `offer` ends, each at the moment it told the page. */
 function endingWithTheSwitch({ addOnsEnding }: VersionOfferTerms): readonly CoveredAddOn[] {
-    return addOnsEnding.map(({ subscriptionBundleId, bundleName, coveredBy }) => ({
+    return addOnsEnding.map(({ subscriptionBundleId, bundleName, coveredBy, endsAt }) => ({
         subscriptionBundleId,
         bundleName,
         coveredBy,
+        endsAt: new Date(endsAt),
     }));
 }

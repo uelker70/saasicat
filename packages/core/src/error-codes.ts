@@ -723,6 +723,21 @@ export const BILLING_ERROR_CODES = {
      */
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT: 'ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT',
     /**
+     * A hint, not a refusal: the replacement of the plan version a change leaves
+     * was to include every feature of an add-on from the date the subscriber was
+     * told, and nobody made that move, so the add-on ends as of that day and the
+     * unused rest of what was charged for it is credited. The plan the change
+     * binds need not include it. Carries the add-on, what was to include it, the
+     * day, and the credit with its currency.
+     */
+    ADD_ON_ENDED_AT_RETIREMENT: 'ADD_ON_ENDED_AT_RETIREMENT',
+    /**
+     * A hint, as `ADD_ON_ENDED_AT_RETIREMENT`, where nothing charged for the
+     * add-on is left to credit. Carries the add-on, what was to include it and
+     * the day.
+     */
+    ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT: 'ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT',
+    /**
      * A hint, not a refusal: the add-on a booking made now books includes,
      * with the plan and the add-ons that stay, every feature of an add-on
      * running beside it that nothing held whole before, so that add-on ends
