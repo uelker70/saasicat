@@ -119,6 +119,7 @@
                         <q-input
                             outlined
                             dense
+                            :debounce="SAVE_AFTER_TYPING_MS"
                             :model-value="p.internalLabel"
                             @update:model-value="patch(p, { internalLabel: String($event ?? '') })"
                         />
@@ -147,10 +148,13 @@
                                 <q-input
                                     outlined
                                     dense
+                                    :debounce="SAVE_AFTER_TYPING_MS"
                                     type="number"
                                     class="mc-promo-input--sm"
                                     :model-value="numValue(p)"
-                                    @update:model-value="patch(p, { value: toNumber($event) })"
+                                    @update:model-value="
+                                        ifNumber($event, (value) => patch(p, { value }))
+                                    "
                                 />
                                 <span class="mc-promo-muted">
                                     {{
@@ -167,10 +171,13 @@
                                 <q-input
                                     outlined
                                     dense
+                                    :debounce="SAVE_AFTER_TYPING_MS"
                                     type="number"
                                     class="mc-promo-input--sm"
                                     :model-value="introMonths(p)"
-                                    @update:model-value="patchIntro(p, 'months', toNumber($event))"
+                                    @update:model-value="
+                                        ifNumber($event, (months) => patchIntro(p, { months }))
+                                    "
                                 />
                                 <span class="mc-promo-muted">
                                     {{ msg.promotionsTab.introMonthsUnit }}
@@ -178,10 +185,13 @@
                                 <q-input
                                     outlined
                                     dense
+                                    :debounce="SAVE_AFTER_TYPING_MS"
                                     type="number"
                                     class="mc-promo-input--sm"
                                     :model-value="introPrice(p)"
-                                    @update:model-value="patchIntro(p, 'price', toNumber($event))"
+                                    @update:model-value="
+                                        ifNumber($event, (price) => patchIntro(p, { price }))
+                                    "
                                 />
                                 <span class="mc-promo-muted">
                                     {{ amountUnit(msg.promotionsTab.introPriceUnit) }}
@@ -194,10 +204,13 @@
                                 <q-input
                                     outlined
                                     dense
+                                    :debounce="SAVE_AFTER_TYPING_MS"
                                     type="number"
                                     class="mc-promo-input--sm"
                                     :model-value="numValue(p)"
-                                    @update:model-value="patch(p, { value: toNumber($event) })"
+                                    @update:model-value="
+                                        ifNumber($event, (value) => patch(p, { value }))
+                                    "
                                 />
                                 <span class="mc-promo-muted">
                                     {{ msg.promotionsTab.freeMonthsUnit }}
@@ -212,17 +225,23 @@
                             <q-input
                                 outlined
                                 dense
+                                :debounce="SAVE_AFTER_TYPING_MS"
                                 type="date"
                                 :model-value="p.validFrom"
-                                @update:model-value="patch(p, { validFrom: String($event ?? '') })"
+                                @update:model-value="
+                                    ifFilled($event, (validFrom) => patch(p, { validFrom }))
+                                "
                             />
                             <span class="mc-promo-muted">→</span>
                             <q-input
                                 outlined
                                 dense
+                                :debounce="SAVE_AFTER_TYPING_MS"
                                 type="date"
                                 :model-value="p.validTo"
-                                @update:model-value="patch(p, { validTo: String($event ?? '') })"
+                                @update:model-value="
+                                    ifFilled($event, (validTo) => patch(p, { validTo }))
+                                "
                             />
                         </div>
 
@@ -249,10 +268,13 @@
                         <q-input
                             outlined
                             dense
+                            :debounce="SAVE_AFTER_TYPING_MS"
                             type="number"
                             class="mc-promo-input--sm"
                             :model-value="p.priority"
-                            @update:model-value="patch(p, { priority: toNumber($event) })"
+                            @update:model-value="
+                                ifNumber($event, (priority) => patch(p, { priority }))
+                            "
                         />
                     </div>
 
@@ -313,6 +335,7 @@
                             <q-input
                                 outlined
                                 dense
+                                :debounce="SAVE_AFTER_TYPING_MS"
                                 :aria-label="`${msg.promotionsTab.badgeLabel} · ${l.toUpperCase()}`"
                                 :placeholder="hintOfAnEmptyText(l)"
                                 :model-value="p.i18n?.[l]?.badge || ''"
@@ -324,6 +347,7 @@
                             <q-input
                                 outlined
                                 dense
+                                :debounce="SAVE_AFTER_TYPING_MS"
                                 :aria-label="`${msg.promotionsTab.fineprintLabel} · ${l.toUpperCase()}`"
                                 :placeholder="hintOfAnEmptyText(l)"
                                 :model-value="p.i18n?.[l]?.fineprint || ''"
@@ -608,9 +632,23 @@ const timelineHeight = computed(() => {
 });
 
 // ─── Mutations ───
-/** `q-input` hands over the value, and a number field hands over a string. */
-function toNumber(value: string | number | null): number {
-    return Number(value) || 0;
+/** A typed field saves once the typing pauses or the field is left, not with every key. */
+const SAVE_AFTER_TYPING_MS = 600;
+
+/**
+ * Hands `save` what a field holds that cannot be left empty. A number or a date
+ * being retyped is empty in between, a day half typed included, and saves
+ * nothing then.
+ */
+function ifFilled(typed: string | number | null, save: (text: string) => void): void {
+    const text = String(typed ?? '');
+    if (text !== '') save(text);
+}
+function ifNumber(typed: string | number | null, save: (value: number) => void): void {
+    ifFilled(typed, (text) => {
+        const value = Number(text);
+        if (Number.isFinite(value)) save(value);
+    });
 }
 function numValue(p: PromotionRow): number {
     return typeof p.value === 'number' ? p.value : 0;
@@ -629,10 +667,10 @@ async function patch(p: PromotionRow, data: UpdatePromotionData): Promise<void> 
         notify('negative', errorText(err));
     }
 }
-function patchIntro(p: PromotionRow, field: 'price' | 'months', value: number): void {
+function patchIntro(p: PromotionRow, changed: { price?: number; months?: number }): void {
     const base =
         typeof p.value === 'object' && p.value !== null ? p.value : { price: 0, months: 3 };
-    patch(p, { value: { ...base, [field]: value } });
+    patch(p, { value: { ...base, ...changed } });
 }
 function changeType(p: PromotionRow, type: PromotionType): void {
     let value: PromotionValue = 10;

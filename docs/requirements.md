@@ -29190,7 +29190,7 @@ _Tested by:_
         - takes a new value
         - keeps no other change while its value is damaged
         - is deleted
-- `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
+- `packages/ui-vue/tests/component/a-promotion-is-edited-in-place.test.ts`
     - a promotion whose stored value is damaged
         - says so in ${locale} and offers no field that would save a part of a value
         - gets a value of its type by choosing the type again
@@ -34691,10 +34691,6 @@ _Tested by:_
         - are written as ${locale} writes them, in its row and on its bar
         - stay the days a date field reads, once the row is open
         - order the list by day, not by how a day is written
-    - a promotion whose stored value is damaged
-        - says so in ${locale} and offers no field that would save a part of a value
-        - gets a value of its type by choosing the type again
-        - shows why another change to it was refused
 - `packages/ui-vue/tests/component/an-operator-reads-the-open-items.test.ts`
     - the open items’ days
         - are the days of ${timeZone ?? 'UTC, where the manifest names no zone'}: ${day}
@@ -41407,10 +41403,6 @@ _Tested by:_
         - are written as ${locale} writes them, in its row and on its bar
         - stay the days a date field reads, once the row is open
         - order the list by day, not by how a day is written
-    - a promotion whose stored value is damaged
-        - says so in ${locale} and offers no field that would save a part of a value
-        - gets a value of its type by choosing the type again
-        - shows why another change to it was refused
 - `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
     - the catalogue of features
         - in %s says what it lists

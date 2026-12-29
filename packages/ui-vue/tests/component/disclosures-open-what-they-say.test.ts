@@ -240,11 +240,10 @@ describe('the promotions tab is a reactive form, not a snapshot', () => {
 
         await wrapper.find('.sa-accordion__trigger').trigger('click');
         // The first field in the open editor is the internal label. It is a
-        // `q-input` now, so the native element sits inside it and the event
-        // that carries a value is `input` rather than `change`.
+        // `q-input`, so the native element sits inside it: `input` carries the
+        // value, and `change` says the operator is done with it.
         const label = wrapper.find('.sa-accordion__body .q-field input');
-        (label.element as HTMLInputElement).value = 'Autumn sale';
-        await label.trigger('input');
+        await label.setValue('Autumn sale');
 
         expect(calls).toEqual([['p-1', { internalLabel: 'Autumn sale' }]]);
     });

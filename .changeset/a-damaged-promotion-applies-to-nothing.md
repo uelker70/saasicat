@@ -15,8 +15,12 @@ stored as 0 showed a price of 0 that was then charged in full. The administratio
 promotion, says how to set the value anew, and shows why a change to a promotion was refused.
 
 **A promotion saved before `1.0.0-rc.21`, when values were not checked yet, can stop lowering a
-price**: an introductory price stored as text. The upgrade guide has a query that finds them. A
-percentage above 100 takes the whole price as before.
+price**: an introductory price stored as text or below 0, or a number of months that is not whole.
+The upgrade guide has a query that finds them. A percentage above 100 takes the whole price as
+before.
+
+The fields of a promotion save once the typing pauses or the field is left instead of with every
+key, and an emptied number or day saves nothing.
 
 `PromotionRow.value` is `null` for such a promotion, so an application that reads `value` itself has
 to say what it does then; the compiler names the places. `promotionValueOf` in `@saasicat/core`
