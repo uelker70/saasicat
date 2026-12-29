@@ -18,7 +18,7 @@ import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js
 
 const CENTS = 100;
 
-/** Between a reduction's key and the number of a further move (`moveRefOf`). */
+/** Between a key and the number of a further entry under it (`moveRefOf`). */
 const MOVE_NUMBER = '#';
 
 /** Between a discount's key and the booking its promotion comes off (`addOnPromotionRefOf`). */
@@ -260,7 +260,34 @@ export function moveRefOf(key: string, n: number): string {
     return n === 0 ? key : `${key}${MOVE_NUMBER}${n}`;
 }
 
-/** Whether `sourceRef` is one of the moves of the discount `key` (`moveRefOf`). */
+/**
+ * The first reference of `key` (`moveRefOf`) under which `entries` hold nothing
+ * of that origin and source from `start` yet. The unused rest credited at an
+ * end is numbered this way too: a change made after the end opens a period
+ * inside the one that was credited, and its rest begins at the same moment.
+ */
+export function freeMoveRefOf(
+    key: string,
+    { origin, source, start }: Pick<AccountEntry, 'origin' | 'source'> & { readonly start: Date },
+    entries: readonly AccountEntry[],
+): string {
+    const taken = new Set(
+        entries
+            .filter(
+                (entry) =>
+                    entry.source === source &&
+                    entry.origin === origin &&
+                    sameInstant(entry.periodStart, start) &&
+                    isMoveOf(entry.sourceRef, key),
+            )
+            .map((entry) => entry.sourceRef),
+    );
+    let n = 0;
+    while (taken.has(moveRefOf(key, n))) n += 1;
+    return moveRefOf(key, n);
+}
+
+/** Whether `sourceRef` is `key` or one of its further numbers (`moveRefOf`). */
 export function isMoveOf(sourceRef: string, key: string): boolean {
     return sourceRef === key || sourceRef.startsWith(`${key}${MOVE_NUMBER}`);
 }

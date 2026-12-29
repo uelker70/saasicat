@@ -5684,8 +5684,9 @@ Where the days without it turn out fewer, the journal takes the difference back 
 reduction holds, it takes back the rest in the same step (`SC-PRIC-143`, `SC-PRIC-136`). A
 reduction that moves more than once from the same day writes each further move under its key
 followed by `#` and a number (`<key>#1` and on), so a reader of the journal's `sourceRef` matches
-that prefix. Ending at once credits the unused rest of what was charged (`SC-PRIC-075`); the credit
-is written to the subscriber's account, and paying it out is yours — SaaSiCat starts no refund.
+that prefix. Ending at once credits the unused rest of what was charged (`SC-PRIC-075`), and a second
+credit from the same moment is numbered the same way; the credit is written to the subscriber's
+account, and paying it out is yours — SaaSiCat starts no refund.
 
 **What the tenant sees.** `TenantPlanSection` shows each withdrawal beside the plan: why, from when,
 what each line is reduced by, and — for the tenant's administrators — "End subscription now" and,

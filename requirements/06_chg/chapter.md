@@ -1937,9 +1937,9 @@ Where it stops:
   10th, it names nothing; once the change is made, 14.23 and 1.45 are charged. A change the end
   settles (`SC-CANC-043`) is not waited for: the end names and charges those days itself.
 - Where such a change is due inside a period already charged, as where the application's own minimum
-  term ends there, that run charges the whole first period of the new plan and credits nothing
-  behind the end. At 49, changed to 99 from 10 December and ended at once on the 20th, November and
-  December cost 162.23 in all, and 118.72 where the change was made on its date.
+  term ends there, the tenant pays another amount than where the change was made on its date. At 49,
+  changed to 99 from 10 December and ended at once on the 20th, November and December cost 105.87 in
+  all, and 118.72 where it was made on that day.
 - A cancellation of an add-on taken back makes nothing first. That add-on has run since the date of
   what is due, which therefore ends from there what the two include together, and charges none of
   it.
@@ -2196,6 +2196,8 @@ _Tested by:_
         - where ${why}, the subscription ends all the same, and nothing uncharged is credited
         - the run that makes it after the end charges the days between them, which the question
           before the end does not name
+        - where the change was due inside a month already charged, the period the run opens after
+          the end is credited from the end as well
         - a change into the year is settled by the end, which names December at the monthly price
           and charges it itself
         - where it is refused, the add-on ends all the same, and nothing uncharged is credited

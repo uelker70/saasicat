@@ -20,6 +20,7 @@ import { Logger, UnprocessableEntityException } from '@nestjs/common';
 
 import { WAREHOUSE } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
+import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
 import { utc } from './helpers/charge-journal.js';
 import { refusedWith } from './helpers/covered-add-ons.js';
 import { SOLD, chargedFor } from './helpers/nights-around-a-change.js';
@@ -636,6 +637,42 @@ describe('an end at once while a change is due', () => {
             plan: 99 + 14.23,
             'bv-warehouse': 3 + 1.45,
         });
+    });
+
+    // @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
+    test('where the change was due inside a month already charged, the period the run opens after the end is credited from the end as well', async (t) => {
+        const tenant = await aTenantChangingItsPlan(t, { addOns: [], heals: true });
+        tenant.at(DUE);
+        await tenant.account.renew(DUE);
+        const theEleventh = utc('2026-12-11');
+        tenant.schedule({ plan: 'BUSINESS', names: 'pv-business', at: theEleventh });
+        tenant.beforeTheLock(() => {
+            if (new Date() < utc('2027-01-05')) throw new Error('connection reset');
+        });
+        const theTwentieth = utc('2026-12-20');
+        tenant.at(theTwentieth);
+        await endsAtOnceUnder(tenant, { featureKey: 'EXPORT', from: DUE }).endsIt();
+        for (const day of ['2027-01-05', '2027-01-06']) {
+            tenant.at(utc(day));
+            await tenant.run(new Date());
+            await tenant.account.charge(new Date());
+        }
+
+        const { rows } = tenant.account.ledger;
+        const credits = rows.filter(({ origin }) => origin === 'credit');
+        assert.deepEqual(
+            credits.map(({ periodStart, periodEnd }) => [periodStart, periodEnd]),
+            [
+                [theTwentieth, utc('2027-01-01')],
+                [theTwentieth, utc('2027-01-11')],
+            ],
+        );
+        // 12 of 31 days of December at 49, and 22 of the 31 days of the period opened late.
+        const { amountNet } = rows.find(({ origin }) => origin === 'planChange');
+        assert.deepEqual(
+            credits.map((credit) => credit.amountNet),
+            [-18.97, -Number(((amountNet * 22) / 31).toFixed(2))],
+        );
     });
 
     // @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing

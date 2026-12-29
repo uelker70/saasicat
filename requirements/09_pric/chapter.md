@@ -8187,6 +8187,8 @@ _Tested by:_
 - `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
     - an end at once while a change is due
         - where ${why}, the subscription ends all the same, and nothing uncharged is credited
+        - where the change was due inside a month already charged, the period the run opens after
+          the end is credited from the end as well
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
     - ending at once while the feature is withdrawn
         - shows first what it then credits: ${name}

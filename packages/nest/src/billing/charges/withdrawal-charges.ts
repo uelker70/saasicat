@@ -56,9 +56,9 @@ import type { ChargeDerivationInput } from './charge-derivation.js';
 import {
     chargeOf,
     entryKeyOf,
+    freeMoveRefOf,
     isMoveOf,
     lineById,
-    moveRefOf,
     sameInstant,
     type AccountEntry,
     type ContractCharged,
@@ -448,7 +448,7 @@ function takenBackAsDaysEnd(move: Move): NewSubscriberCharge | null {
 
 /**
  * The entry that moves a reduction from `start`, under the next number its
- * moves of `origin` from there leave free (`moveRefOf`).
+ * moves of `origin` from there leave free (`freeMoveRefOf`).
  */
 function entryOf(
     move: Move,
@@ -458,23 +458,10 @@ function entryOf(
 ): NewSubscriberCharge {
     const { input, slice, difference, entries } = move;
     const key = slice.reduction.line.sourceKey;
-    const taken = new Set(
-        entries
-            .filter(
-                (entry) =>
-                    entry.source === 'discount' &&
-                    entry.origin === origin &&
-                    sameInstant(entry.periodStart, start) &&
-                    isMoveOf(entry.sourceRef, key),
-            )
-            .map((entry) => entry.sourceRef),
-    );
-    let n = 0;
-    while (taken.has(moveRefOf(key, n))) n += 1;
     return chargeOf(input, under.contract, under.line, {
         origin,
         source: 'discount',
-        sourceRef: moveRefOf(key, n),
+        sourceRef: freeMoveRefOf(key, { origin, source: 'discount', start }, entries),
         period: { start, end: slice.period.end },
         amountNet: difference / CENTS,
         bookedAt: start,

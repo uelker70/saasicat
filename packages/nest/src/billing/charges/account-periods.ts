@@ -370,7 +370,7 @@ export function restCreditsOf<Charge extends Entry>(
         (entry) =>
             entry.origin === 'credit' &&
             entry.source === source &&
-            entry.sourceRef === sourceRef &&
+            isMoveOf(entry.sourceRef, sourceRef) &&
             belongsTo(entry, period),
     );
 }
