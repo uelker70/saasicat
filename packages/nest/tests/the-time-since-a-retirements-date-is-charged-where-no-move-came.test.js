@@ -20,6 +20,7 @@ import {
     FEBRUARY,
     JANUARY,
     aWinter,
+    allRuns,
     at,
     byMonth,
     endsOf,
@@ -986,6 +987,116 @@ describe('the version the tenant left for is retired in turn, and that move is n
         // 124.94 for the 304 days of the add-on from 1 January, and 375.89 for
         // the 280 of the plan from the day it ended.
         assert.deepEqual(byMonth(tenant), [633.84, 0, -500.83, 0]);
+        assertBookedAsShown(tenant);
+    });
+});
+
+// STANDARD with DMS at 15, which the replacement of 16 December includes, and
+// ECO chosen for the 2nd: that change leaves the version before the move, also
+// where the run makes it weeks later.
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
+describe('a change of the tenant’s own is due before the move, and a run still makes it', () => {
+    const DECEMBER_2 = utc('2026-12-02');
+    const onItsDate = ['2026-12-02T00:15', allRuns];
+    const cancelledFor = (version, on) => (tenant) =>
+        void Object.assign(tenant.bookingOn(version), {
+            canceledAt: new Date(),
+            canceledEffectiveAt: on,
+        });
+    /** The store fails at every attempt to make the change before `heals`. */
+    const failsUntil = (heals) => (tenant) =>
+        tenant.beforeTheLock(() => {
+            if (new Date() < at(heals)) throw new Error('the store is down');
+        });
+    /** What the tenant paid in all for the booking of `version`. */
+    const paidFor = ({ account }, { id }) => {
+        const booking = account.bookings.find((one) => one.bundleVersionId === id);
+        return (
+            account.ledger.rows
+                .filter(({ sourceRef }) => sourceRef === booking.id)
+                .reduce((sum, { amountNet }) => sum + Math.round(Number(amountNet) * 100), 0) / 100
+        );
+    };
+    const inWinter = (t, { told = [], ...winter }) =>
+        aWinter(t, {
+            ...DMS_MOVED_IN,
+            tenant: { onSale: NEWER_AT_55, alsoSold: [WAREHOUSE] },
+            told: [schedulesFor(DECEMBER_2, 'ECO', 'pv-eco'), ...told],
+            ...winter,
+        });
+
+    for (const { what, costs, told = [], steps = [] } of [
+        {
+            what: 'DMS, cancelled for January, costs all of December',
+            costs: 30,
+            told: [cancelledFor(DMS, JANUARY)],
+        },
+        {
+            what: 'DMS, over on the 20th, costs its days to there',
+            costs: 24.19,
+            told: [cancelledFor(DMS, utc('2026-12-20'))],
+        },
+        {
+            what: 'DMS, ended by an add-on booked on the 20th, costs its days to there',
+            costs: 24.19,
+            steps: [['2026-12-20T09:00', books(PREMIUM)]],
+        },
+        {
+            what: 'DMS costs all of December, also with a contract written in between',
+            costs: 30,
+            told: [cancelledFor(DMS, JANUARY)],
+            steps: [['2026-12-20T09:00', (tenant) => tenant.book(WAREHOUSE)]],
+        },
+    ]) {
+        for (const [when, made] of [
+            ['on its date', { told, steps: [onItsDate, ...steps] }],
+            ['on 20 January', { told: [...told, failsUntil('2027-01-10T00:00')], steps }],
+        ]) {
+            test(`${what}: the change made ${when}`, async (t) => {
+                const tenant = await inWinter(t, made);
+
+                assert.equal(tenant.account.subscription.plan, 'ECO', 'premise: it was made');
+                assert.equal(paidFor(tenant, DMS), costs);
+            });
+        }
+    }
+
+    // @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+    test('the operator reads no credit from the date once the subscription is over, and none is booked', async (t) => {
+        const isOver = ({ account }) =>
+            void Object.assign(account.subscription, {
+                canceledAt: new Date(),
+                canceledEffectiveAt: JANUARY,
+            });
+        let named;
+        const tenant = await inWinter(t, {
+            told: [isOver, failsUntil('2027-01-10T00:00')],
+            steps: [
+                [
+                    '2027-01-05T09:00',
+                    async ({ account: { service } }) => {
+                        named = await service.workOutDueCharges('t1', new Date());
+                    },
+                ],
+            ],
+        });
+
+        assert.deepEqual(named.changeDueSince, DECEMBER_2, 'premise: the change is waited for');
+        assert.deepEqual(named.charges, []);
+        assert.equal(paidFor(tenant, DMS), 30);
+    });
+
+    test('the tenant takes BUSINESS in its place: DMS is credited from the date, once and as shown', async (t) => {
+        const tenant = await inWinter(t, {
+            // The application's query never names the change.
+            tenant: { onSale: NEWER_AT_55, names: () => [] },
+            told: [cancelledFor(DMS, JANUARY)],
+            steps: [['2027-01-10T09:00', takes('BUSINESS')]],
+        });
+
+        assert.equal(tenant.account.subscription.plan, 'BUSINESS', 'premise: they took it');
+        assert.equal(paidFor(tenant, DMS), 22.26);
         assertBookedAsShown(tenant);
     });
 });

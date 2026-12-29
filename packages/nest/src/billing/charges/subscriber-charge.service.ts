@@ -50,6 +50,7 @@ import { StandingMoved } from '../booking-lock.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../subscription-bundles.tokens.js';
 import {
     dueRetirementMovesOf,
+    isMovableBy,
     movesLeftBehindBy,
     retiredBundleVersionsOf,
     retiredVersionsOf,
@@ -80,7 +81,7 @@ import {
 } from './charge-derivation.js';
 import { PERIOD_ORIGINS, comesOff, entryKeyOf, lineById } from './charge-entries.js';
 import { chargesOfBookings } from './charges-of-bookings.js';
-import { isAgreedToIn, wasInForce } from './contracts-as-priced.js';
+import { contractsAsPriced, isAgreedToIn, wasInForce } from './contracts-as-priced.js';
 import { creditBeyondOpenPeriods, openPeriodsOf } from './open-periods.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './subscriber-charge.tokens.js';
 import {
@@ -802,7 +803,8 @@ export class SubscriberChargeService {
         return {
             charges: due ? [...ofTheirWindows, ...notRenewed] : ofTheirWindows,
             awaitingRenewal: due ? [] : notRenewed,
-            changeDueSince: contracts.length > 0 ? this.changeWaitedForSince(rows, now) : null,
+            changeDueSince:
+                contracts.length > 0 ? this.changeWaitedForSince(rows.subscription, now) : null,
         };
     }
 
@@ -845,7 +847,7 @@ export class SubscriberChargeService {
     }
 
     /** Since when the change the subscriber scheduled is due at `now` that a run is still to make, or null. */
-    private changeWaitedForSince({ subscription }: AccountRows, now: Date): Date | null {
+    private changeWaitedForSince(subscription: SubscriptionUsageRecord, now: Date): Date | null {
         return planStepWaitedForSince(subscription, [], now, {
             changesAreMade: this.scheduledChanges !== null,
             movesAreWaitedFor: false,
@@ -877,7 +879,10 @@ export class SubscriberChargeService {
      * A move may still come while the subscription is on the version retired and
      * the platform makes such moves (`dueRetirementMovesOf`), or, before a change
      * that leaves the version, where that change leaves it behind; what the
-     * account is read for says which (`ReadFor`). One is made under the contract
+     * account is read for says which (`ReadFor`). One that a change the
+     * subscriber scheduled comes before is in neither while a run is still to
+     * make that change (`forestalledByAChange`), unless whoever leaves the
+     * version now calls the change off. One is made under the contract
      * in force, or the one that was as the subscription ended. Where the
      * subscription was ended at once, and its contract with it, none comes.
      *
@@ -903,6 +908,7 @@ export class SubscriberChargeService {
             return { ...NO_MOVE_DUE, notMade: [] };
         }
         const due = this.mayStillCome(told, subscription, now, readFor);
+        const forestalled = readFor === 'leaving' ? [] : this.forestalledByAChange(rows, now);
         const at = lastMomentRunning(subscription, now);
         const isUnderAContract =
             due.length > 0 &&
@@ -913,7 +919,9 @@ export class SubscriberChargeService {
         const toCome = mayCome ? due : [];
         const notMade = reached.filter(
             (notice) =>
-                !toCome.includes(notice) && !isWrittenIntoAContract(notice.retirementId, contracts),
+                !toCome.includes(notice) &&
+                !forestalled.includes(notice) &&
+                !isWrittenIntoAContract(notice.retirementId, contracts),
         );
         const missed = new Map<string, AnnouncedPrices>();
         const addOnVersions = new Set([
@@ -952,6 +960,22 @@ export class SubscriberChargeService {
     }
 
     /**
+     * The moves whose date has come that a change the subscriber scheduled comes
+     * before, while a run is still to make that change at `now`. Made, however
+     * late, it has left the version on its own date: such a move neither comes
+     * nor was missed.
+     */
+    private forestalledByAChange(
+        { told, subscription }: StoredRows,
+        now: Date,
+    ): VersionRetiredNotice[] {
+        if (this.changeWaitedForSince(subscription, now) === null) return [];
+        return movesLeftBehindBy(told, subscription, now).filter(
+            (notice) => !isMovableBy(subscription, notice),
+        );
+    }
+
+    /**
      * `rows` as the account reads them at `now` beside the moves of retirements
      * that are due (`dueMovesOf`): a booking a move that comes no more was to
      * end has ended on its date. A change that left the version ended it there
@@ -977,10 +1001,12 @@ export class SubscriberChargeService {
         const { notMade, ...moves } = await this.dueMovesOf(rows, contracts, now, reads);
         const hasLanded = cancellationHasLanded(rows.subscription, now);
         const landsAt = new Map(rows.bookings.map((one) => [one.id, cancellationLandsAt(one)]));
+        // A change made late has left the version on its own date.
+        const priced = contractsAsPriced(contracts);
         const ends = new Map<string, Date>();
         for (const notice of notMade) {
             const { planVersionId } = notice.retired;
-            const until = lastOnThePlanVersion(contracts, planVersionId, now);
+            const until = lastOnThePlanVersion(priced, planVersionId, now);
             if (!until || until <= new Date(notice.effectiveAt)) continue;
             const isOnIt = rows.subscription.planVersion?.id === planVersionId;
             const hasLeft = until <= now && !(hasLanded && isOnIt);

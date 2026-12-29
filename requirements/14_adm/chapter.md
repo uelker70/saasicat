@@ -1535,6 +1535,10 @@ _Tested by:_
 - `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
     - looking at a deletion before it is begun
         - of a tenant of which nothing is open says nothing of it
+- `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
+    - a change of the tenant’s own is due before the move, and a run still makes it
+        - the operator reads no credit from the date once the subscription is over, and none is
+          booked
 - `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
     - what is not charged yet of a tenant the operator deletes by hand
         - ${what}: ${JSON.stringify(open)}, which is what a charge then writes

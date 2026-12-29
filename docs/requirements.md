@@ -24257,6 +24257,11 @@ _Tested by:_
     - the version the tenant left for is retired in turn, and that move is not made either
         - an add-on it includes ends on the second date and not on the first: ${what}
         - what is left of an add-on paid by the year is credited from the second date
+    - a change of the tenant’s own is due before the move, and a run still makes it
+        - ${what}: the change made ${when}
+        - the operator reads no credit from the date once the subscription is over, and none is
+          booked
+        - the tenant takes BUSINESS in its place: DMS is credited from the date, once and as shown
     - no run makes moves of retirements, and the tenant takes the year
         - December is charged before the year begins, ${what}
     - no run makes moves of retirements, and the tenant books an add-on that includes theirs: the
@@ -25783,6 +25788,12 @@ _Tested by:_
         - it says that it waits, for whom and since when, once in each run that finds it waiting
         - where ${what}, it says nothing of waiting
         - an add-on booked meanwhile is charged with the change, for the days from its booking
+- `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
+    - a change of the tenant’s own is due before the move, and a run still makes it
+        - ${what}: the change made ${when}
+        - the operator reads no credit from the date once the subscription is over, and none is
+          booked
+        - the tenant takes BUSINESS in its place: DMS is credited from the date, once and as shown
 - `examples/notesapp/tests/integration/a-deletion-waits-for-a-plan-change-that-is-due.integration.test.mjs`
     - a tenant of the notes app whose plan change waits is due for deletion, on PostgreSQL
         - once the add-on has a price, the month is charged and the next run deletes it
@@ -30880,6 +30891,10 @@ _Tested by:_
 - `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
     - looking at a deletion before it is begun
         - of a tenant of which nothing is open says nothing of it
+- `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
+    - a change of the tenant’s own is due before the move, and a run still makes it
+        - the operator reads no credit from the date once the subscription is over, and none is
+          booked
 - `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
     - what is not charged yet of a tenant the operator deletes by hand
         - ${what}: ${JSON.stringify(open)}, which is what a charge then writes
