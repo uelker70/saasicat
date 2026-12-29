@@ -88,14 +88,14 @@ const THE_LOCKS_TX = { holds: 'the lock on the subscription of t1' };
 
 /**
  * The lock on t1's subscription, which ends at `endsAt` — or runs on, where
- * null — noting in `lockedReads` the transaction of each read under it. The
+ * null —, as declared at `declaredAt`, the day before unless named, noting in `lockedReads` the transaction of each read under it. The
  * freeze ends the contract where the subscription ends as read there.
  */
-function lockOn(endsAt, lockedReads = []) {
+function lockOn(endsAt, lockedReads = [], declaredAt = endsAt && new Date(endsAt.getTime() - DAY)) {
     const subscription = {
         id: 's1',
         tenantId: 't1',
-        canceledAt: endsAt && new Date(endsAt.getTime() - DAY),
+        canceledAt: declaredAt,
         canceledEffectiveAt: endsAt,
     };
     const rows = {
@@ -112,7 +112,7 @@ function lockOn(endsAt, lockedReads = []) {
 }
 
 /** The freeze over `contracts`, for a subscription that ends at `endsAt`, or runs on. */
-function service(contracts, endsAt = null, lockedReads = []) {
+function service(contracts, endsAt = null, lockedReads = [], declaredAt) {
     return new SubscriptionContractFreezeService(
         givenPlanCatalogSource({
             schemaVersion: 1,
@@ -149,7 +149,7 @@ function service(contracts, endsAt = null, lockedReads = []) {
         null,
         null,
         null,
-        lockOn(endsAt, lockedReads),
+        lockOn(endsAt, lockedReads, declaredAt),
     );
 }
 
@@ -191,10 +191,45 @@ describe('a cancellation that lands at once', () => {
 
         const now = new Date();
 
-        await service(contracts, now).endOnCancellation('t1', now);
+        await service(contracts, now, [], now).endOnCancellation('t1', now);
 
         assert.equal(contracts.row.status, 'terminated');
         assert.equal(await contracts.findActiveByTenantId('t1', new Date()), null);
+    });
+});
+
+// The contract may be written long after the end: by a repeat, or some hours
+// after the period a cancellation lands on. A run still makes under it what was
+// due before that end, and finds it by its status and its days.
+// @requirement SC-CANC-018 — The agreed contract ends when the subscription does, not when the customer declares
+// @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
+describe('a contract ended after the end of its subscription', () => {
+    const ended = new Date(Date.now() - DAY);
+
+    for (const [what, declaredAt] of [
+        ['declared a day before that end', new Date(ended.getTime() - DAY)],
+        ['declared a millisecond before it', new Date(ended.getTime() - 1)],
+        ['declared a millisecond after it', new Date(ended.getTime() + 1)],
+        ['of which nothing says when it was declared', null],
+    ]) {
+        test(`${what}: in force until the end and not after, and not closed`, async () => {
+            const contracts = contractStore();
+
+            await service(contracts, ended, [], declaredAt).endOnCancellation('t1', ended);
+
+            const at = (ms) => contracts.findActiveByTenantId('t1', new Date(ended.getTime() + ms));
+            assert.equal(contracts.row.status, 'active');
+            assert.deepEqual(contracts.row.effectiveUntil, ended);
+            assert.deepEqual([(await at(-1))?.id, await at(0)], [contracts.row.id, null]);
+        });
+    }
+
+    test('declared at that very moment: closed', async () => {
+        const contracts = contractStore();
+
+        await service(contracts, ended, [], ended).endOnCancellation('t1', ended);
+
+        assert.equal(contracts.row.status, 'terminated');
     });
 });
 

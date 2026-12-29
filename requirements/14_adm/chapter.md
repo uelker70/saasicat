@@ -1316,7 +1316,7 @@ _Source:_ #339 (decided 2026-11-24 and 2026-11-25)
 
 🟢 🔒 A tenant whose deletion day has come and that only the platform holds — it is a pilot or
 suspended, or whether it is a pilot is not known (`SC-PRIV-030`), or a change of its plan is due and
-not made or its account cannot be read (`SC-PRIV-033`) — is deleted by the operator from its page or
+not made or its account cannot be read (`SC-PRIV-034`) — is deleted by the operator from its page or
 the command line, with the second factor, its name typed and the kind and text of a reason,
 confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`). That the deletion was due is a
 kind of reason of its own, taken from that day on and refused before it, where a deletion is for a
@@ -1456,13 +1456,14 @@ _Tested by:_
 
 ### SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
 
-🟢 💰 The operator deletes a tenant without its account being charged first (`SC-PRIV-033`), and
-once its subscription is erased nothing can be charged from it any more. So the preview, on the
-tenant's page and at the command line, names what its account comes to at that moment and nobody has
-charged yet: one net sum for each currency, taken from the charges the next charging of that account
-would write. It says that the deletion loses that amount, and that it is only charged where the
-account is charged before the deletion. What is owed to the tenant is said as a credit. Where nothing
-is open, and where the installation keeps no accounts, nothing is said.
+🔵 _(Superseded on 2026-12-29 by `SC-ADM-079`.)_ 💰 The operator deletes a tenant without its account
+being charged first (`SC-PRIV-033`), and once its subscription is erased nothing can be charged from
+it any more. So the preview, on the tenant's page and at the command line, names what its account
+comes to at that moment and nobody has charged yet: one net sum for each currency, taken from the
+charges the next charging of that account would write. It says that the deletion loses that amount,
+and that it is only charged where the account is charged before the deletion. What is owed to the
+tenant is said as a credit. Where nothing is open, and where the installation keeps no accounts,
+nothing is said.
 
 Where the application's renewal is behind, that charging passes over the periods it has not opened,
 though the deletion loses them too. What they come to is named as a second amount, taken from the
@@ -1480,14 +1481,52 @@ Where it stops: where a contract still misses something that the next charging w
 charging can come to more or less than the amounts named. It writes it only while the subscription
 runs or a change of its plan is due; after the end an add-on in no contract is lost without being
 named. In neither amount is a period no renewal opens any more, such as the time before an end that
-was made at once after the period on the row was over (`SC-PRIC-151`), since nothing would charge it
+was made at once after the period on the row was over (`SC-PRIC-153`), since nothing would charge it
 without the deletion either, nor one of the plan from the date of a retirement's move that was not
-made (`SC-PRIV-033`).
+made (`SC-PRIV-033`), nor one of an add-on from that date where the contract has run out since while
+the subscription ran on (`SC-PRIC-154`).
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
 
 _Source:_ #339 (decided 2026-12-27)
+
+### SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
+
+🟢 💰 The operator deletes a tenant without its account being charged first (`SC-PRIV-034`), and once
+its subscription is erased nothing can be charged from it any more. So the preview, on the tenant's
+page and at the command line, names what its account comes to at that moment and nobody has charged
+yet: one net sum for each currency, taken from the charges the next charging of that account would
+write. It says that the deletion loses that amount, and that it is only charged where the account is
+charged before the deletion. What is owed to the tenant is said as a credit. Where nothing is open,
+and where the installation keeps no accounts, nothing is said.
+
+Where the application's renewal is behind, that charging passes over the periods it has not opened,
+though the deletion loses them too. What they come to is named as a second amount, taken from the
+same charges once the renewal has caught up, with the words that a deletion by hand loses it and the
+automatic one charges it first (`SC-PRIV-034`).
+
+While a change of the plan is due and not made, nothing is charged from its date on: the amount is
+what is open for the time before it, and is named so. It holds the periods no renewal opened, since
+up to that date the charging does not wait for one. That more is lost is said beside it: by the
+hold, or, where it is not known whether the subscription is a pilot and so the hold is not named, in
+a sentence of its own. Where the account cannot be read, no amount is named; the hold says that
+nobody knows it.
+
+Where it stops: where a contract still misses something that the next charging writes first, that
+charging can come to more or less than the amounts named. It writes it only while the subscription
+runs or a change of its plan is due; after the end an add-on in no contract is lost without being
+named. In neither amount is a period no renewal opens any more, such as the time before an end that
+was made at once after the period on the row was over (`SC-PRIC-153`), since nothing would charge it
+without the deletion either, nor one from the date of a retirement's move that was not made, of the
+plan or an add-on, where the contract has run out since while the subscription ran on
+(`SC-PRIC-154`). Any other from that date is named, at the price the automatic deletion charges it
+(`SC-PRIC-156`).
+
+The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
+then, the confirmation is refused with the preview as it stands.
+
+_Source:_ #339 (decided 2026-12-27 and 2026-12-28)
 
 <!-- BEGIN proof -->
 
@@ -1496,6 +1535,10 @@ _Tested by:_
 - `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
     - looking at a deletion before it is begun
         - of a tenant of which nothing is open says nothing of it
+- `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
+    - a change of the tenant’s own is due before the move, and a run still makes it
+        - the operator reads no credit from the date once the subscription is over, and none is
+          booked
 - `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
     - what is not charged yet of a tenant the operator deletes by hand
         - ${what}: ${JSON.stringify(open)}, which is what a charge then writes
@@ -3954,13 +3997,13 @@ _Tested by:_
 
 ### SC-ADM-076 — The operator is shown a change of plan that is due and was not made
 
-🟢 💰 While a scheduled change of plan is due and not made, the account charges nothing from its date
-on (`SC-PRIC-147`), and while the move of a retirement is, it does not charge the plan
-(`SC-PRIC-062`). The tenant's page in the administration says so above everything else: which of the
-two was not made and since what day, what that means for what is charged, and why, with what the
-operator can do. A refusal is told in the words of the refusal (`SC-LANG-005`), and no code is
-shown. One for an add-on that does not fit the new plan names that add-on, and one for the party to
-the contract says what is missing there.
+🔵 _(Superseded on 2026-12-28 by `SC-ADM-078`.)_ 💰 While a scheduled change of plan is due and not
+made, the account charges nothing from its date on (`SC-PRIC-155`), and while the move of a
+retirement is, it does not charge the plan (`SC-PRIC-062`). The tenant's page in the administration
+says so above everything else: which of the two was not made and since what day, what that means for
+what is charged, and why, with what the operator can do. A refusal is told in the words of the
+refusal (`SC-LANG-005`), and no code is shown. One for an add-on that does not fit the new plan
+names that add-on, and one for the party to the contract says what is missing there.
 
 Whether it is due is judged at the moment of the question, by the rule the run decides by. A change
 that was made, settled by a cancellation or taken back is not shown. The reasons are those recorded
@@ -3985,8 +4028,49 @@ took the subscription off the retired version, the move is not shown any more, t
 stays uncharged. Where the installation hands over no way to read its audit log, the page says that
 it cannot read it, and that the reason is there if an attempt failed; of a tenant that never had a
 contract it then shows no scheduled change, even where an attempt failed. Where the platform writes
-no contracts, a change writes none either and there is no reason to leave one lying, so the change of
-every tenant is shown. The tenant is not told.
+no contracts, a change writes none either and there is no reason to leave one lying, so the change
+of every tenant is shown. The tenant is not told.
+
+It is offered only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
+row-level policy the way the administration does (`SC-SEC-022`).
+
+_Source:_ #339
+
+### SC-ADM-078 — The operator is shown a change of plan that is due and was not made
+
+🟢 💰 While a scheduled change of plan or the move of a retirement is due and not made, the account
+charges nothing from its date on, the add-ons included (`SC-PRIC-155`, `SC-PRIC-154`). The tenant's
+page in the administration says so above everything else: which of the two was not made and since
+what day, what that means for what is charged, and why, with what the operator can do. A refusal is
+told in the words of the refusal (`SC-LANG-005`), and no code is shown. One for an add-on that does
+not fit the new plan names that add-on, and one for the party to the contract says what is missing
+there.
+
+Whether it is due is judged at the moment of the question, by the rule the run decides by. A change
+that was made, settled by a cancellation or taken back is not shown. The reasons are those recorded
+since it was due, the newest first. A failed attempt on record is shown at once. Without one, the
+page waits two days, because the run may still be to come, and then says that no attempt is on
+record; where the application lets nothing make scheduled changes, it says that, and, while a
+contract is in force, that the previous plan is still being charged, unless the plan waits for the
+move of a retirement as well. A move that waits for a change due before it (`SC-CHG-052`) is not
+shown beside that change unless an attempt at the move failed: it is the change that is missing.
+
+A tenant that never had a contract was never charged, and where the platform writes the contracts, a
+scheduled change writes its first one. An application may leave that change lying until the tenant
+concludes a contract, and the deletion does not wait for it either (`SC-PRIV-034`). So where a run
+makes such changes and no attempt is on record, the page shows nothing of it. A failed attempt is
+shown, with the word that nothing was ever charged instead of that charging stopped.
+
+Where it stops: a reason is recorded once until the server restarts (`SC-CHG-037`), so where two
+reasons alternate the newest one shown need not be the last, and the page cannot tell whether the
+run still comes. Where the subscription was ended at once before the move of a retirement was made,
+no contract is left to succeed, and the move is not shown any more; nor is it where a change of plan
+made first took the subscription off the retired version. Its time from the date is charged as
+`SC-PRIC-156` says. Where the installation hands over no way to read its audit log, the page says
+that it cannot read it, and that the reason is there if an attempt failed; of a tenant that never
+had a contract it then shows no scheduled change, even where an attempt failed. Where the platform
+writes no contracts, a change writes none either and there is no reason to leave one lying, so the
+change of every tenant is shown. The tenant is not told.
 
 It is offered only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
 row-level policy the way the administration does (`SC-SEC-022`).
@@ -4035,9 +4119,19 @@ _Tested by:_
         - a move due beside it is shown as ever, though the tenant never had a contract
         - ${what}, its contracts are read ${expected.length ? 'once' : 'not at all'}
     - the move of a retirement that is due and not made
-        - is shown with its reason, and says that the plan is not charged
-        - the account says the same: the plan waits, the add-on is charged
+        - is shown with its reason, and says that nothing is charged
+        - the account says the same: from its day on neither the plan nor the add-on is charged
         - is not shown where ${what}
+        - is shown beside the change that waits for it, each with its own reason
+        - told for a day after that of a scheduled change › it waits for the change: the change
+          alone is shown, and nothing is charged from its day
+        - told for a day after that of a scheduled change › without any attempt on record, the
+          change is the one no run came for
+        - told for a day after that of a scheduled change › an attempt at the move that failed is
+          shown beside it
+        - told for a day after that of a scheduled change › where nothing makes the change, the move
+          waits for nothing and is shown
+        - told for a day after that of a scheduled change › nor on the day of the change itself
         - an application without notices has no move to show, and its changes are shown
         - ${what}: ${expected.length ? expected[0] : 'not shown'}
     - whether the subscription has ended is said with the change
@@ -4068,6 +4162,8 @@ _Tested by:_
     - every answer has its sentence
         - ${language}: ${kind}, ${charging}: a title with its day and nothing left unsaid
         - ${language}: ${reason} is told in words
+    - a change that waits for the move to a new version says which of the two comes first
+    - a change of the plan that waits for an add-on says so, whichever change it is
     - a contract that was refused
         - ${code}: names what it was refused for, and what still helps from the date on
         - two add-ons refused for the same are two reasons, and what helps is said once
@@ -4075,8 +4171,8 @@ _Tested by:_
         - an entry that does not name the add-on is told in the refusal’s own words
         - any other refusal is told in its own words, and sends nobody to the catalogue or the
           tenant
-        - a move whose new version takes no bookings has the same way out, and none once no run
-          makes it
+        - a move whose new version takes no bookings: the tenant can choose again while it runs, and
+          the data or a deletion is left once it ended
         - two refusals that read the same are one line, with the newest day
         - ${what}: says where the reason stands, and shows no code
     - nothing is said twice, and nothing that is not known
@@ -4084,7 +4180,8 @@ _Tested by:_
         - without a contract, a log the page cannot read is still pointed at: it may hold why the
           run wrote none
         - a log the page cannot read is not said to hold a reason: no run may have tried
-        - a move no run makes any more names no attempt that is missing, and keeps the others
+        - a move that failed after the subscription ended names its reason and is charged once made:
+          a run still makes it
         - a tenant never charged is not told that charging stopped, nor what is outstanding
         - ${reasons.map(({ reason }) =&gt; reason).join(', ')}: ${tries ? 'the next run tries again'
           : 'no run is promised'}

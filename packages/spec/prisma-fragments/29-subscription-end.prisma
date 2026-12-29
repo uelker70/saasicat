@@ -27,7 +27,7 @@
 //
 // A deletion the platform itself holds on its day or after it — for a pilot, for
 // a suspension (`SC-PRIV-030`) or for a change of plan that is due and not made
-// (`SC-PRIV-033`) — has no record of its own yet, so the run keeps with the end
+// (`SC-PRIV-034`) — has no record of its own yet, so the run keeps with the end
 // when it first found the hold, and by what. It writes both once:
 // what the deletion's record takes over is the first finding, however often a
 // later run finds a hold. That the two belong together and name only those

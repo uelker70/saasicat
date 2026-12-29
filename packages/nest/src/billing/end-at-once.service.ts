@@ -10,10 +10,12 @@
 // ends, its tenant is told the day its data is deleted on before it confirms,
 // and that day is recorded (`SC-CANC-021`) — where recording it fails, the end
 // stands and is given its day when the run records it. Where a change of plan
-// is due and not made yet, it is made before anything is ended, and the tenant
-// is asked again: the credit they were shown was the old plan's. Everything here is
-// decided by the server from what the subscription was told, never by what the
-// request claims.
+// or the move of a retirement is due and not made yet, it is made before
+// anything is ended, and the tenant is asked again: the credit they were shown
+// was the old plan's. Everything here is decided by the server from what the
+// subscription was told, never by what the request claims.
+
+import { isDeepStrictEqual } from 'node:util';
 
 import {
     ConflictException,
@@ -57,6 +59,7 @@ import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { codedError } from '../errors/coded-error.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
+import { openPeriodsWithDays } from './charges/open-periods.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import {
@@ -69,7 +72,11 @@ import {
 } from './end-a-booking.js';
 import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import { lastMomentRunning } from './a-change-a-run-makes.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
+import { makesWhatWasDue } from './make-what-was-due.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
@@ -166,6 +173,21 @@ export class EndAtOnceService {
             PendingPlanMaterializationService,
             'makeDueChangeOf'
         > | null = null,
+        // Present where plan versions are retired: no contract is left to move
+        // once the subscription ended at once, so a move that is due comes first.
+        @Optional()
+        @Inject(RetirementMoveService)
+        private readonly dueMoves: Pick<
+            RetirementMoveService,
+            'makeDueMoveOf' | 'hasDueMoveOn'
+        > | null = null,
+        // Present where add-ons are sold and notices kept: makes what is due on them.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -192,8 +214,8 @@ export class EndAtOnceService {
 
     /**
      * What ending the subscription — or the booking named — at once now would
-     * credit, and where the subscription ends, the day its tenant's data is
-     * deleted on.
+     * credit, what it would still charge for the time before, and where the
+     * subscription ends, the day its tenant's data is deleted on.
      */
     async preview(
         tenantId: string,
@@ -202,15 +224,19 @@ export class EndAtOnceService {
         now: Date,
     ): Promise<EndAtOncePreview> {
         const situation = await this.situationOf(tenantId, now);
-        const { booking } = this.assertMayEnd(situation, withdrawalId, subscriptionBundleId, now);
+        const { told, booking } = this.assertMayEnd(
+            situation,
+            withdrawalId,
+            subscriptionBundleId,
+            now,
+        );
         this.declaredEndToBringForward(situation!.subscription, booking);
         if (booking) await this.assertPartyWithout(tenantId, situation!.subscription, now);
         const deletion = await this.deletionOf(situation!.subscription, booking, now);
-        const credit = await this.creditOf(tenantId, subscriptionBundleId, now);
         return {
             endsAt: now.toISOString(),
             endsDays: daysAround(now, this.zone()),
-            ...credit,
+            ...(await this.accountOf(tenantId, told, booking, now)),
             deletion: deletion?.days ?? null,
         };
     }
@@ -227,8 +253,10 @@ export class EndAtOnceService {
      * (`SC-BUN-067`). Otherwise the end has happened and cannot be repeated,
      * so a step that fails there is logged instead.
      *
-     * Refused with nothing ended where a change of plan was due and is made
-     * first: the credit shown was reckoned before it.
+     * Refused with nothing ended where a change of plan, the move of a
+     * retirement or a step of an add-on was due and is made first, or where the
+     * move, tried in vain, charged what came before its date: the credit shown
+     * was reckoned before it.
      */
     async end(
         tenantId: string,
@@ -245,6 +273,8 @@ export class EndAtOnceService {
             now,
         );
         const { subscription } = situation!;
+        const isMoveDue = await this.dueMoves?.hasDueMoveOn(subscription, now);
+        const shown = isMoveDue ? await this.accountOf(tenantId, told, booking, now) : null;
         if (await this.madeWhatWasDue(tenantId, subscription, booking, now)) {
             throw changedMeanwhile();
         }
@@ -255,7 +285,10 @@ export class EndAtOnceService {
             throw changedMeanwhile({ deletion: deletion?.days ?? null });
         }
         if (booking) await this.assertPartyWithout(tenantId, subscription, now);
-        const credit = await this.creditOf(tenantId, subscriptionBundleId, now);
+        const account = await this.accountOf(tenantId, told, booking, now);
+        // A move tried in vain leaves the subscription as it is, but may have
+        // charged what came before its date.
+        if (shown && !isDeepStrictEqual(shown, account)) throw changedMeanwhile();
         const { content: notice, subject } = await this.recordEnd(
             told,
             subscription,
@@ -289,7 +322,7 @@ export class EndAtOnceService {
             subscriptionBundleId: booking?.id ?? null,
             endsAt: at.toISOString(),
             endsDays: daysAround(at, this.zone()),
-            ...credit,
+            ...account,
             deletion: onRecord,
         };
     }
@@ -344,7 +377,7 @@ export class EndAtOnceService {
                 ends: this.ends,
             },
             { tenantId, id: subscription.id },
-            { at: lastMomentOf(subscription, now), isBeingWritten: false },
+            { at: lastMomentRunning(subscription, now), isBeingWritten: false },
         );
         const bookings =
             told.length > 0 && this.bookings
@@ -381,9 +414,11 @@ export class EndAtOnceService {
     // ── the end ──────────────────────────────────────────────────────────
 
     /**
-     * Whether the change of plan due on `subscription` at `now` was made before
-     * the end asked for. Not where the subscription ends at the very moment of
-     * the change, which settles it.
+     * Whether what was due on `subscription` at `now` was made before the end
+     * asked for: the change of plan, not where the subscription ends at the very
+     * moment of it, which settles it, the move of a retirement, and the steps of
+     * the add-ons. The end of an add-on alone settles no change, so the move does
+     * not come ahead of one due before it, as in the run.
      */
     private async madeWhatWasDue(
         tenantId: string,
@@ -391,9 +426,16 @@ export class EndAtOnceService {
         booking: SubscriptionBundleRecord | null,
         now: Date,
     ): Promise<boolean> {
-        const endsAtItsDate = subscription.pendingEffectiveAt?.getTime() === now.getTime();
-        if (!booking && endsAtItsDate) return false;
-        return (await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now)) ?? false;
+        const endsAtItsDate =
+            !booking && subscription.pendingEffectiveAt?.getTime() === now.getTime();
+        const makers = {
+            dueChanges: endsAtItsDate ? null : this.dueChanges,
+            dueMoves: this.dueMoves,
+            dueAddOnSteps: this.dueAddOnSteps,
+        };
+        return makesWhatWasDue(makers, tenantId, subscription, now, {
+            aheadOfItsChange: !booking,
+        });
     }
 
     /**
@@ -665,24 +707,24 @@ export class EndAtOnceService {
         }
     }
 
-    private async creditOf(
+    /** What ending the subscription, or `booking`, at `at` credits and still charges. */
+    private async accountOf(
         tenantId: string,
-        subscriptionBundleId: string | null,
+        { notice }: ToldWithdrawal,
+        booking: SubscriptionBundleRecord | null,
         at: Date,
-    ): Promise<{ creditNet: number; currency: string | null }> {
-        if (!this.charges) return { creditNet: 0, currency: null };
-        return this.charges.creditOfEnding(tenantId, [subscriptionBundleId], at);
+    ): Promise<Pick<EndAtOncePreview, 'creditNet' | 'currency' | 'openPeriods'>> {
+        if (!this.charges) return { creditNet: 0, currency: null, openPeriods: null };
+        const line = notice.lines.find(
+            (one) => booking !== null && one.subscriptionBundleId === booking.id,
+        );
+        const addOn = booking && {
+            subscriptionBundleId: booking.id,
+            bundleName: line?.label ?? booking.bundleVersionId,
+        };
+        const account = await this.charges.accountOfAnEndAtOnce(tenantId, addOn, at);
+        return { ...account, openPeriods: openPeriodsWithDays(account.openPeriods, this.zone()) };
     }
-}
-
-/**
- * The moment whose agreement decides: `now` while the subscription runs, and
- * once it has ended the last one it ran in, so what has ended is still said to
- * have ended rather than never to have been reached.
- */
-function lastMomentOf(subscription: SubscriptionUsageRecord, now: Date): Date {
-    const landsAt = cancellationLandsAt(subscription);
-    return landsAt !== null && landsAt <= now ? new Date(landsAt.getTime() - 1) : now;
 }
 
 /** What the tenant sees of one withdrawal its subscription was told of, before its days are named. */

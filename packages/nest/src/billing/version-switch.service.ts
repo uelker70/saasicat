@@ -25,9 +25,9 @@
 // since it could not be bound then.
 //
 // A switch made now ends the add-ons the version offered includes whole, as a
-// plan change made now does (`SC-CHG-039`): the switch, each end with its
+// plan change made now does (`SC-CHG-054`): the switch, each end with its
 // record and the contract naming them are written on one transaction or not at
-// all (`SC-CHG-036`), and the journal credits their rest on the invoice of the
+// all (`SC-CHG-048`), and the journal credits their rest on the invoice of the
 // switch.
 // The offer named them; the page that showed it may name the ones it showed,
 // and an offer that ends others by now is refused with the offer as it stands.
@@ -77,9 +77,12 @@ import {
 import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { BookingLock, SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './booking-lock.js';
-import { CoveredAddOnEndService } from './end-covered-add-ons.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
+import { CoveredAddOnEndService, type CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import { makesWhatWasDue } from './make-what-was-due.js';
 import type { OfferedClass } from './offer-class-shown.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { quotaOverTargetBlockers } from './quota-over-target.js';
 import { RetirementMoveService } from './retirement-move.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -136,6 +139,20 @@ export class VersionSwitchService {
         @Optional()
         @Inject(RetirementMoveService)
         private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        // Present where a run makes the changes subscribers schedule.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: Pick<
+            PendingPlanMaterializationService,
+            'makeDueChangeOf'
+        > | null = null,
+        // Present where add-ons are sold and notices kept: makes what is due on them.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
     ) {}
 
     /**
@@ -160,7 +177,12 @@ export class VersionSwitchService {
     ): Promise<VersionSwitchResult> {
         const { decided } = await this.unlessUnclaimed(tenantId, now, () =>
             writeWithItsContract(
-                { lock: this.lock, logger: this.logger, what: 'a version switch' },
+                {
+                    lock: this.lock,
+                    logger: this.logger,
+                    what: 'a version switch',
+                    notWritten: BILLING_ERROR_CODES.PLAN_CHANGE_CONTRACT_NOT_WRITTEN,
+                },
                 tenantId,
                 now,
                 (_at, moved) =>
@@ -191,11 +213,13 @@ export class VersionSwitchService {
         if (!sub) {
             throw subscriptionNotFound(tenantId);
         }
-        // A retirement's move that is due and not made yet holds from its
-        // date, and nothing makes it once the subscription is on the version
-        // offered. What was shown compares that version with the one retired,
-        // so the switch is asked again, beside the replacement.
-        if (await this.dueMoves?.makeDueMoveOf(tenantId, sub, now)) {
+        // What is due and not made yet holds from its date, and nothing makes a
+        // retirement's move once the subscription is on the version offered.
+        // What was shown compares that version with the one retired, or names
+        // what it does to an add-on as it stood before, so the switch is asked
+        // again, once for all of it.
+        const { dueChanges, dueMoves, dueAddOnSteps } = this;
+        if (await makesWhatWasDue({ dueChanges, dueMoves, dueAddOnSteps }, tenantId, sub, now)) {
             const moved = await this.subscriptions.findForTenant(tenantId);
             throw offerChanged(
                 planVersionId,
@@ -226,7 +250,7 @@ export class VersionSwitchService {
             );
             return { sub, offer, atTermEnd, contract: null };
         }
-        const { addOnsEnding } = offer;
+        const addOnsEnding = endingWithTheSwitch(offer);
         const contract = await composeTheContract(
             this.contractFreeze,
             tenantId,
@@ -235,6 +259,10 @@ export class VersionSwitchService {
                 planVersionId: offer.offered.planVersionId,
                 boundAt: now,
                 addOnsEnding,
+                addOnsEndAt: now,
+                addOnMoved: null,
+                terms: null,
+                onlyAsSuccessor: false,
             },
             contractUnlessTrialOf(sub, now),
         );
@@ -276,20 +304,22 @@ export class VersionSwitchService {
             quotedPlanVersionId: offer.offered.planVersionId,
             quotedVersionOnly: true,
         };
+        await this.charges?.recordWaitedOn(tenantId, now, lock.tx);
         const result = await answeringRefusals(
             () => this.subscriptionWrite.changePlanImmediate(tenantId, change, lock.tx),
             {},
             installationZoneOf(this.settings),
         );
         if (!result.claimed) throw new SwitchNotClaimed(offer);
-        // The add-ons the version offered includes end with it, and its
-        // contract credits them. A trial was charged nothing, so their ends
+        // The add-ons the version offered includes end with it, those the
+        // replacement of a move left behind does on the date of that move, and
+        // its contract credits them. A trial was charged nothing, so their ends
         // are not recorded.
         await this.addOnEnds?.endUnderTheLock(
             {
                 tenantId,
                 subscriptionId: sub.id ?? null,
-                addOns: offer.addOnsEnding,
+                addOns: endingWithTheSwitch(offer),
                 at: now,
                 by: { kind: 'version-switch', planKey: sub.plan },
                 recorded: sub.status !== 'TRIAL',
@@ -533,4 +563,14 @@ class SwitchNotClaimed extends ConflictException {
     constructor(readonly offer: VersionOfferTerms) {
         super(SUBSCRIPTION_CHANGED);
     }
+}
+
+/** The add-ons `offer` ends, each at the moment it told the page. */
+function endingWithTheSwitch({ addOnsEnding }: VersionOfferTerms): readonly CoveredAddOn[] {
+    return addOnsEnding.map(({ subscriptionBundleId, bundleName, coveredBy, endsAt }) => ({
+        subscriptionBundleId,
+        bundleName,
+        coveredBy,
+        endsAt: new Date(endsAt),
+    }));
 }

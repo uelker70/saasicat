@@ -60,7 +60,7 @@ describe('a charge row becomes a record', () => {
         });
     });
 
-    // @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+    // @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
     test('the difference an add-on switch adds is read back as such', () => {
         const record = toSubscriberChargeRecord(row({ origin: 'bundleChange', source: 'bundle' }));
 

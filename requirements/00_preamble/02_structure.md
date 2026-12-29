@@ -78,30 +78,30 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 105     |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 47      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 116     |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 55      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 152     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 156     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 40      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 77      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 79      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 41      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 16      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 22      |
-| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 33      |
+| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 34      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 18      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 159 superseded, 🔴 8 withdrawn.
+Of 956 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 184 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -138,6 +138,7 @@ Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-088](#sc-bun-088--one-tenants-bookings-plan-changes-and-offer-conclusion-are-decided-in-turn),
 [SC-BUN-089](#sc-bun-089--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-are-made-in-turn),
 [SC-BUN-093](#sc-bun-093--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-wait-for-each-other),
+[SC-BUN-094](#sc-bun-094--an-add-on-booked-before-a-contract-begins-is-in-that-contract-from-its-first-day),
 [SC-BUN-072](#sc-bun-072--booking-an-add-on-ends-each-add-on-it-comes-to-hold-whole-and-credits-its-rest),
 [SC-BUN-021](#sc-bun-021--an-add-on-whose-own-dependencies-nothing-covers-cannot-be-booked),
 [SC-BUN-099](#sc-bun-099--an-add-on-that-needs-a-feature-nothing-brings-is-refused-as-its-preview-says),
@@ -147,27 +148,45 @@ Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-047](#sc-bun-047--the-operator-sees-how-far-each-add-on-retirement-has-come),
 [SC-BUN-048](#sc-bun-048--a-booking-a-retirement-did-not-reach-is-not-reinstated-on-the-retired-version),
 [SC-BUN-049](#sc-bun-049--a-booking-continues-on-the-replacement-at-the-date-it-was-told),
+[SC-BUN-050](#sc-bun-050--a-bookings-move-and-its-contract-are-one-and-its-periods-from-the-date-wait-for-both),
 [SC-BUN-052](#sc-bun-052--the-operator-sees-why-an-add-on-retirements-notice-still-waits),
+[SC-BUN-054](#sc-bun-054--a-booking-may-switch-to-the-replacement-before-its-date-at-no-more-than-it-paid),
 [SC-BUN-055](#sc-bun-055--an-early-switch-to-a-dearer-replacement-holds-the-add-ons-price-until-the-date),
+[SC-BUN-058](#sc-bun-058--a-newer-add-on-version-is-taken-by-naming-it-the-way-its-kind-says),
 [SC-BUN-059](#sc-bun-059--a-switch-taken-for-the-end-of-a-bookings-term-is-made-at-that-moment),
+[SC-BUN-081](#sc-bun-081--a-switch-taken-for-the-end-of-a-bookings-term-is-made-at-that-moment),
 [SC-BUN-079](#sc-bun-079--an-add-on-booking-ends-on-its-date-where-the-plan-already-includes-its-next-version),
+[SC-BUN-095](#sc-bun-095--an-add-on-booking-ends-on-its-date-where-the-plan-already-holds-its-next-version),
 [SC-BUN-084](#sc-bun-084--an-add-on-ends-on-its-date-only-on-the-version-and-the-switch-the-run-decided-for),
+[SC-BUN-090](#sc-bun-090--a-run-ends-an-add-on-on-a-date-only-on-the-version-and-the-switch-it-decided-for),
+[SC-BUN-091](#sc-bun-091--a-version-switch-moves-an-add-on-only-while-its-cancellation-stands-as-it-was-read),
+[SC-BUN-087](#sc-bun-087--an-add-ons-end-and-the-record-its-credit-is-read-from-are-written-together),
+[SC-BUN-098](#sc-bun-098--a-tenants-writes-and-the-runs-wait-for-each-other-and-a-plan-change-carries-its-contract),
 [SC-SUB-012](#sc-sub-012--a-new-version-of-a-plan-does-not-move-a-customer-who-already-bought-one),
 [SC-SUB-018](#sc-sub-018--a-tenant-can-change-the-address-and-email-it-is-billed-at-but-not-clear-them),
 [SC-SUB-020](#sc-sub-020--a-newer-version-is-offered-classified-against-the-version-bound),
 [SC-SUB-027](#sc-sub-027--a-retirements-date-is-the-end-of-a-term-at-least-three-calendar-months-away),
+[SC-SUB-031](#sc-sub-031--a-subscription-continues-on-the-replacement-at-the-date-it-was-told),
+[SC-SUB-054](#sc-sub-054--a-retirements-move-ends-on-its-date-the-add-ons-the-replacement-includes),
+[SC-SUB-032](#sc-sub-032--a-subscriber-may-switch-to-the-replacement-early-at-no-more-than-they-paid),
 [SC-SUB-035](#sc-sub-035--a-retirements-date-is-a-term-end-at-least-three-months-after-its-notice-arrived),
 [SC-SUB-036](#sc-sub-036--a-retirement-waits-for-its-notice-to-reach-the-subscriber),
 [SC-SUB-041](#sc-sub-041--the-operator-corrects-a-subscribers-identity-and-business-status-with-a-reason),
 [SC-CHG-003](#sc-chg-003--an-immediate-upgrade-extends-the-running-term-it-does-not-restart-it),
 [SC-CHG-012](#sc-chg-012--a-tenant-cannot-move-to-a-plan-whose-limits-their-usage-already-exceeds),
 [SC-CHG-029](#sc-chg-029--a-plan-change-made-now-ends-each-add-on-the-new-plan-includes-and-credits-its-rest),
+[SC-CHG-030](#sc-chg-030--taking-a-newer-version-or-a-replacement-early-ends-each-add-on-it-includes),
 [SC-CHG-025](#sc-chg-025--a-plan-change-made-at-once-and-its-contract-are-one),
 [SC-CHG-026](#sc-chg-026--a-scheduled-plan-change-takes-effect-with-its-contract-or-stays-due),
 [SC-CHG-028](#sc-chg-028--a-scheduled-change-takes-effect-when-it-was-scheduled-for-however-late-it-is-made),
 [SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
+[SC-CHG-036](#sc-chg-036--a-plan-change-made-at-once-is-written-with-its-contract-or-not-at-all),
+[SC-CHG-038](#sc-chg-038--a-contract-is-composed-from-what-runs-when-it-is-written-or-not-written),
+[SC-CHG-039](#sc-chg-039--each-add-on-a-new-plan-includes-ends-with-the-change-to-it-and-its-rest-is-credited),
 [SC-CHG-041](#sc-chg-041--a-tenant-who-acts-while-a-change-is-due-acts-on-the-plan-it-changes-to),
+[SC-CHG-042](#sc-chg-042--while-a-change-is-due-acting-and-cancelling-go-by-the-plan-it-changes-to),
 [SC-CHG-044](#sc-chg-044--an-upgrade-made-before-a-late-renewal-is-quoted-for-the-period-that-runs-by-then),
+[SC-CHG-046](#sc-chg-046--a-change-made-at-once-names-what-is-still-charged-for-the-time-before),
 [SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
 [SC-CANC-042](#sc-canc-042--where-nothing-is-left-to-run-the-cancellation-lands-now-not-on-a-day-gone-by),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
@@ -189,6 +208,7 @@ Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-054](#sc-pric-054--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
 [SC-PRIC-149](#sc-pric-149--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
 [SC-PRIC-150](#sc-pric-150--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
+[SC-PRIC-151](#sc-pric-151--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),
@@ -225,9 +245,11 @@ Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-105](#sc-pric-105--no-plan-period-is-charged-while-the-contract-names-a-version-not-bound),
 [SC-PRIC-044](#sc-pric-044--the-german-tax-adapter-covers-germany-businesses-abroad-and-small-businesses),
 [SC-PRIC-047](#sc-pric-047--every-invoice-reaches-the-subscriber-by-email-with-its-file-attached),
+[SC-PRIC-062](#sc-pric-062--a-period-from-a-retirements-date-is-charged-at-the-replacements-price),
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
 [SC-PRIC-073](#sc-pric-073--a-line-that-loses-a-withdrawn-feature-is-charged-less-for-the-time-without-it),
 [SC-PRIC-146](#sc-pric-146--the-period-a-scheduled-plan-change-opens-is-charged-as-the-run-makes-the-change),
+[SC-PRIC-147](#sc-pric-147--from-its-date-a-scheduled-change-costs-its-own-price-whichever-job-is-first),
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
 [SC-ENTL-023](#sc-entl-023--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),
@@ -243,6 +265,7 @@ Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
 [SC-MKT-033](#sc-mkt-033--an-offers-contract-names-the-add-ons-beside-it-those-it-includes-end-as-weighed),
 [SC-ADM-061](#sc-adm-061--the-operator-deletes-a-tenant-held-past-its-day-with-the-safeguards-of-an-early-deletion),
+[SC-ADM-077](#sc-adm-077--before-a-deletion-by-hand-the-operator-reads-how-much-is-not-charged-yet),
 [SC-ADM-022](#sc-adm-022--an-operator-lists-every-invoice-with-totals-per-period-and-tax-rate-and-exports-it),
 [SC-ADM-023](#sc-adm-023--an-operator-can-list-open-items-and-every-contract-including-former-subscribers),
 [SC-ADM-024](#sc-adm-024--a-suspended-tenants-users-cannot-act-and-a-read-only-tenant-cannot-write),
@@ -257,6 +280,7 @@ Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-037](#sc-adm-037--an-operator-reads-a-subscribers-charges-in-its-record),
 [SC-ADM-044](#sc-adm-044--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
 [SC-ADM-072](#sc-adm-072--the-operator-is-shown-which-paid-subscriptions-run-without-a-contract),
+[SC-ADM-076](#sc-adm-076--the-operator-is-shown-a-change-of-plan-that-is-due-and-was-not-made),
 [SC-ADM-047](#sc-adm-047--the-invoice-registers-export-is-one-archive-whose-bytes-repeat),
 [SC-ADM-051](#sc-adm-051--an-invoice-in-the-record-names-its-replacement-and-says-where-its-payment-stands),
 [SC-UI-004](#sc-ui-004--nothing-is-written-until-the-person-saves-or-publishes),
@@ -274,6 +298,7 @@ Of 926 entries: 🟢 744 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIV-017](#sc-priv-017--a-tenant-is-deleted-only-after-its-full-export-was-offered-in-the-read-only-period),
 [SC-PRIV-019](#sc-priv-019--once-its-subscription-has-ended-a-tenants-administrator-takes-its-full-export),
 [SC-PRIV-023](#sc-priv-023--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
+[SC-PRIV-033](#sc-priv-033--a-tenant-is-not-deleted-while-a-change-of-its-plan-is-due-and-not-made),
 [SC-AUD-012](#sc-aud-012--a-contract-carries-both-parties-as-they-were-when-it-was-concluded),
 [SC-AUD-015](#sc-aud-015--an-archived-invoice-is-checked-against-the-checksum-recorded-when-it-was-rendered),
 [SC-OPS-013](#sc-ops-013--while-the-lock-holds-no-tenant-request-reaches-the-application),

@@ -141,7 +141,7 @@ function exportLines(
 /**
  * What the deletion takes along of the tenant's account, a line for each
  * currency; none where nothing is open, and where it cannot be worked out, which
- * the line of what holds the deletion says (`SC-ADM-077`). While a change of the
+ * the line of what holds the deletion says (`SC-ADM-079`). While a change of the
  * plan is due and not made it is what is open for the time before the change, and
  * where not knowing whether the tenant is a pilot hides that hold, it is said here
  * that more is lost.

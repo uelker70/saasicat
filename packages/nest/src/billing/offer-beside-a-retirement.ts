@@ -2,7 +2,7 @@
 // subscription or a booking is on (`SC-SUB-040`, `SC-BUN-057`).
 //
 // The retirement has its own way to the replacement: the early switch, at no
-// more than the subscriber paid until the date (`SC-SUB-032`, `SC-BUN-054`).
+// more than the subscriber paid until the date (`SC-SUB-059`, `SC-BUN-106`).
 // An offer of the replacement would be the same move at another price, so the
 // replacement is the switch's to offer. And a version that takes something
 // away would be scheduled for the end of a term the retirement's date may

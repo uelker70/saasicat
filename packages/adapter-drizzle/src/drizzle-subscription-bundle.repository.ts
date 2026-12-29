@@ -168,8 +168,9 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
         from: string,
         to: string,
         options?: { whileCancellation?: BookingCancellationRead },
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null> {
-        const rows = await this.db
+        const rows = await resolveDb(this.db, tx)
             .update(subscriptionBundles)
             .set({ bundleVersionId: to, updatedAt: new Date() })
             .where(
@@ -192,8 +193,9 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
             agreement: ContractAgreement;
             whileCancellation?: BookingCancellationRead;
         },
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null> {
-        const rows = await this.db
+        const rows = await resolveDb(this.db, tx)
             .update(subscriptionBundles)
             .set({
                 pendingBundleVersionId: switchTo.to,
@@ -216,8 +218,9 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
     async unscheduleVersion(
         subscriptionBundleId: string,
         to: string,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null> {
-        const rows = await this.db
+        const rows = await resolveDb(this.db, tx)
             .update(subscriptionBundles)
             .set({
                 pendingBundleVersionId: null,

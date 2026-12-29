@@ -6,7 +6,7 @@
 // registry: the test says what the server answers and reads what the operator
 // is shown. The days are written for the catalog's English, `en-US`.
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 
 import type { AdminChangeNotMade, AdminChangeNotMadeReason } from '@saasicat/core';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -132,17 +132,19 @@ describe('the tenant detail shows a change of plan that was not made', () => {
         ]);
 
         const text = notices()[0]?.text() ?? '';
-        const inOrder = ['“Shipping”', '“Archive”', 'The tenant can choose their plan again.'].map(
-            (part) => text.indexOf(part),
-        );
+        const inOrder = [
+            '“Shipping”',
+            '“Archive”',
+            'the tenant can cancel but not choose another plan.',
+        ].map((part) => text.indexOf(part));
         expect(inOrder).not.toContain(-1);
         expect(inOrder).toEqual(inOrder.toSorted((a, b) => a - b));
-        expect(text.split('The tenant can choose their plan again.')).toHaveLength(2);
+        expect(text.split('the tenant can cancel but not choose another plan.')).toHaveLength(2);
     });
 
     test('a move and a change are two notices, in the order they came', async () => {
         const { notices } = await mountPage(async () => [
-            { ...CHANGE, kind: 'retirement-move', charging: 'not-the-plan', reasons: [NO_PARTY] },
+            { ...CHANGE, kind: 'retirement-move', charging: 'nothing', reasons: [NO_PARTY] },
             CHANGE,
         ]);
 

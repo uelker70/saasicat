@@ -2,7 +2,8 @@
 //
 // A subscription told of a retirement is reminded once, 14 days before its
 // date, where staying put costs it something: the replacement is dearer in the
-// rhythm it is billed in then, or takes a feature or a quota away. The
+// rhythm it is billed in then, or takes a feature or a quota away, or an add-on
+// it holds costs more beside the replacement (`SC-SUB-062`). The
 // quarter-hourly run finds every subscription whose reminder is due and that
 // is still on the retired version, so a run that did not happen is caught up
 // by the next — until the date, after which there is nothing to remind of.
@@ -53,7 +54,10 @@ import {
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
-import type { RetirementNoticeRun } from './version-retirement.service.js';
+import {
+    VersionRetirementService,
+    type RetirementNoticeRun,
+} from './version-retirement.service.js';
 
 const KIND = 'version-retirement-reminder';
 
@@ -89,6 +93,11 @@ export class RetirementReminderService {
         // wherever this module is; null only in a service constructed directly.
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements: NamesOfFeatures | null = null,
+        // What the move does to the add-ons as they stand now. Provided
+        // wherever this module is; null only in a service constructed directly,
+        // which then says of them what the notice said.
+        @Inject(VersionRetirementService)
+        private readonly retirements: VersionRetirementService | null = null,
     ) {
         this.sender = new NoticeSender(notices, port);
     }
@@ -151,8 +160,9 @@ export class RetirementReminderService {
     }
 
     /**
-     * The reminder for `sub`, or null where staying put costs it nothing in the
-     * rhythm it is billed in at the date, or where it runs without a contract
+     * The reminder for `sub`, its add-ons as they stand now, or null where
+     * staying put costs it nothing in the rhythm it is billed in at the date,
+     * with none of its add-ons dearer from then, or where it runs without a contract
      * by now and is not moved (`SC-SUB-055`).
      */
     private async reminderOf(
@@ -160,16 +170,31 @@ export class RetirementReminderService {
         sub: SubscriptionUsageRecord,
         now: Date,
     ): Promise<VersionRetirementReminder | null> {
-        const notice = noticeByTodaysNames(await standingNamesFrom(this.entitlements), told);
-        const billingCycle = rhythmAt(sub, new Date(notice.effectiveAt));
-        if (!retirementCostsTheSubscription(notice, billingCycle)) return null;
+        const named = noticeByTodaysNames(await standingNamesFrom(this.entitlements), told);
+        const billingCycle = rhythmAt(sub, new Date(named.effectiveAt));
+        const notice = {
+            ...named,
+            billingCycle,
+            ...(await this.retirements?.addOnsAtTheDate(
+                { ...named, billingCycle },
+                sub,
+                named.replacement,
+            )),
+        };
+        // Absent where nothing read the add-ons anew and the notice was
+        // recorded before it named them.
+        const anAddOnGetsDearer = notice.addOnsRepriced?.some(
+            ({ heldNet, priceNet }) => priceNet > heldNet,
+        );
+        if (!anAddOnGetsDearer && !retirementCostsTheSubscription(notice, billingCycle)) {
+            return null;
+        }
         const withoutContract = await this.underContract?.runningWithoutOne(now, [notice.tenantId]);
         if (withoutContract?.(notice.tenantId, sub)) return null;
         const open = await this.switches.openFor(sub, now);
         return {
             ...notice,
             kind: KIND,
-            billingCycle,
             switchTerms: open?.notice.retirementId === notice.retirementId ? open.terms : null,
         };
     }

@@ -211,6 +211,7 @@ describe('the confirmation of a cancellation', () => {
                 lastDayToCancel: '2099-06-14',
                 addOnsEnding: [],
                 addOnsOverlapping: [],
+                addOnsRepriced: [],
             },
         });
         await openTheCancellation(aPlanServer(usage));

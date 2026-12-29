@@ -82,32 +82,41 @@ export function inserted(pool, table, row) {
 export const emptied = (pool) =>
     pool.query(
         'TRUNCATE subscribers, subscriptions, subscription_contracts, plan_versions, bundles, ' +
-            'promo_codes, audit_logs CASCADE',
+            'promo_codes, audit_logs, subscription_notices, subscription_ends, ' +
+            'subscription_end_announcements, tenant_access_holds CASCADE',
     );
 
-async function catalogueSeeded(pool) {
-    const onSale = { publishedAt: LONG_AGO, validFrom: LONG_AGO, updatedAt: LONG_AGO };
-    for (const { id, key, features, monthlyNet, yearlyNet } of SOLD_PLANS) {
-        await inserted(pool, 'plan_versions', {
-            id,
-            planId: key,
-            version: 1,
-            features,
-            quotas: {},
-            monthlyNet,
-            yearlyNet,
-            changeNote: 'On sale',
-            ...onSale,
-        });
-    }
-    for (const { bundleId, bundleKey, label, ...sold } of SOLD_ADD_ONS) {
+const onSaleFrom = (day) => ({ publishedAt: day, validFrom: day, updatedAt: day });
+
+/** Puts a version of a plan on sale from the day `from`. */
+export const planOnSale = (
+    pool,
+    { id, key, version = 1, features, monthlyNet, yearlyNet },
+    from = LONG_AGO,
+) =>
+    inserted(pool, 'plan_versions', {
+        id,
+        planId: key,
+        version,
+        features,
+        quotas: {},
+        monthlyNet,
+        yearlyNet,
+        changeNote: 'On sale',
+        ...onSaleFrom(from),
+    });
+
+async function catalogueSeeded(pool, addOns) {
+    for (const plan of SOLD_PLANS) await planOnSale(pool, plan);
+    for (const { bundleId, bundleKey, label, ...sold } of addOns) {
         if (sold.version === 1) {
             const updatedAt = LONG_AGO;
             await inserted(pool, 'bundles', { id: bundleId, bundleKey, label, updatedAt });
         }
         const { id, version, features, monthlyNet } = sold;
-        const row = { id, bundleId, version, features, monthlyNet };
-        await inserted(pool, 'bundle_versions', { ...row, ...onSale });
+        const pricingOverrides = JSON.stringify(sold.pricingOverrides ?? []);
+        const row = { id, bundleId, version, features, monthlyNet, pricingOverrides };
+        await inserted(pool, 'bundle_versions', { ...row, ...onSaleFrom(LONG_AGO) });
     }
 }
 
@@ -156,7 +165,7 @@ const changesDueIn = (pool) => ({
 });
 
 /** The platform an application starts over `persistence`: contracts, an account, add-ons and promo codes, no runs. */
-async function started(persistence, pendingPlanQueryPort) {
+async function started(persistence, pendingPlanQueryPort, retiresVersions) {
     const { entitlement } = persistence;
     const guards = [SignedInGuard];
     const moduleRef = await Test.createTestingModule({
@@ -192,6 +201,7 @@ async function started(persistence, pendingPlanQueryPort) {
                     chargeJournal: { ledgerRepository: entitlement.subscriberLedgerRepository },
                     pendingPlanQueryPort,
                     notices: { port: { deliver: async () => ({ recipients: [] }) } },
+                    versionNotices: retiresVersions ? { includeCron: false } : undefined,
                     subscriptionEnds: {
                         export: anExport(),
                         deletion: aDeletion(),
@@ -237,17 +247,30 @@ const ROWS_OF_A_TENANT = {
  * columns of its own beside it, and `contract` says whether one on STANDARD
  * was concluded in its trial. `makesScheduledChanges` names the plan changes
  * that are due to the platform, as an application with a run for them does.
+ * `retiresVersions` turns on what tells a tenant that their version is retired,
+ * and `alsoSold` are add-on versions on sale beside the calendar's and DMS.
  */
 export async function aTrialInTheDatabase(
     t,
     { persistence, pool },
-    { subscription = {}, addOns = [], contract = false, makesScheduledChanges = false } = {},
+    {
+        subscription = {},
+        addOns = [],
+        contract = false,
+        makesScheduledChanges = false,
+        retiresVersions = false,
+        alsoSold = [],
+    } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: AN_HOUR_LATE.getTime() });
-    await catalogueSeeded(pool);
+    await catalogueSeeded(pool, [...SOLD_ADD_ONS, ...alsoSold]);
     const across = (work) => persistence.core.rlsBypass.runWithBypass(work);
     const moduleRef = await across(() =>
-        started(persistence, makesScheduledChanges ? changesDueIn(pool) : undefined),
+        started(
+            persistence,
+            makesScheduledChanges ? changesDueIn(pool) : undefined,
+            retiresVersions,
+        ),
     );
     t.after(() => moduleRef.close());
     const { subscriberRepository } = persistence.entitlement;
@@ -390,11 +413,14 @@ export async function secondWaitsForFirst({ watch }, table, first, second) {
 
 const REFUSES_EVERY_ROW = 'refuses_every_row';
 
-/** Runs `work` while the database refuses every row written to `table`, handing it the name of what refuses them. */
-export async function withEveryRowRefused({ pool }, table, work) {
+/**
+ * Runs `work` while the database refuses every row written to `table`, but those
+ * `unless` holds for, handing it the name of what refuses them.
+ */
+export async function withEveryRowRefused({ pool }, table, work, unless = 'false') {
     // Not checked against the rows that stand, so only what is written from now on fails.
     await pool.query(
-        `ALTER TABLE "${table}" ADD CONSTRAINT ${REFUSES_EVERY_ROW} CHECK (false) NOT VALID`,
+        `ALTER TABLE "${table}" ADD CONSTRAINT ${REFUSES_EVERY_ROW} CHECK (${unless}) NOT VALID`,
     );
     try {
         return await work(REFUSES_EVERY_ROW);

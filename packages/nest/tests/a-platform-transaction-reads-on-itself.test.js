@@ -35,6 +35,8 @@ const ON_PURPOSE = [
                 'SubscriptionBundlesService.surroundingsOf',
                 'SubscriptionBundlesService.standingNames',
             ],
+            ['AnnouncedMoveService.endedBy', 'AnnouncedMoveService.asLeftBehind'],
+            ['AnnouncedMoveService.endedBy', 'standingNamesFrom'],
             ['SubscriptionReturnService.chargedPeriodRefusalOf', 'PlanCatalogSource.current'],
             ['SubscriptionReturnService.versionSold', 'PlanCatalogSource.current'],
             ['PlanChangePreviewService.startsAgainInRhythm', 'PlanCatalogSource.current'],
@@ -46,6 +48,12 @@ const ON_PURPOSE = [
             ['CheckoutOfferService.conclude', 'CheckoutOfferPricing.standingNames'],
             ['CheckoutOfferService.stillIncluded', 'CheckoutOfferPricing.standingNames'],
         ],
+    },
+    {
+        why:
+            'Weighs bookings, notices and versions handed to it, each read on the transaction ' +
+            'before, and no account.',
+        calls: [['AnnouncedMoveService.endedBy', 'addOnsOfAScheduledChange']],
     },
     {
         why:

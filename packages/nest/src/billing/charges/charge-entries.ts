@@ -76,18 +76,77 @@ function isDifference(charge: AccountEntry, written: readonly AccountEntry[]): b
  * The key of the price a retirement's switch holds: that of the line the
  * platform writes for it alone, and its key too on a line an application
  * composed of it and other discounts.
+ *
+ * The switch of a plan holds the price of each add-on beside it as well, on a
+ * line and under a key of its own: `heldBeside` names the booking and the
+ * version it is held on. The account keeps one entry per key and period
+ * (`entryKeyOf`), and an add-on that moves to another version is held on that
+ * one from then, at another amount.
  */
-export function priceHoldKeyOf(retirementId: string): string {
-    return `retirement-hold:${retirementId}`;
+export function priceHoldKeyOf(
+    retirementId: string,
+    heldBeside: Pick<AddOnHold, 'subscriptionBundleId' | 'bundleVersionId'> | null = null,
+): string {
+    const key = `retirement-hold:${retirementId}`;
+    return heldBeside
+        ? `${key}:${heldBeside.subscriptionBundleId}:${heldBeside.bundleVersionId}`
+        : key;
+}
+
+/** What the key of a price held reads of a contract line's record, which may hold anything. */
+interface RecordedHold {
+    readonly besidePlan?: unknown;
+    readonly subscriptionBundleId?: unknown;
+    readonly bundleVersionId?: unknown;
+}
+
+/**
+ * The key of the price `hold` records for `retirementId`, as a contract line
+ * names it (`metadata.priceHold`): of its own for an add-on held beside the
+ * replacement of its plan.
+ */
+export function keyOfAHold(retirementId: string, hold: RecordedHold): string {
+    const { besidePlan, subscriptionBundleId, bundleVersionId } = hold;
+    return typeof besidePlan === 'string' &&
+        typeof subscriptionBundleId === 'string' &&
+        typeof bundleVersionId === 'string'
+        ? priceHoldKeyOf(retirementId, { subscriptionBundleId, bundleVersionId })
+        : priceHoldKeyOf(retirementId);
+}
+
+/** Whether a retirement wrote the plan line: its move, or the switch it offers. */
+export function isRetirementLine(line: Pick<ContractLineItemRecord, 'metadata'>): boolean {
+    return isRecord(line.metadata) && typeof line.metadata.retirementId === 'string';
+}
+
+/** Whether the retirement `retirementId` wrote the line: a plan line, or an add-on's. */
+export function isWrittenBy(
+    line: Pick<ContractLineItemRecord, 'metadata'>,
+    retirementId: string,
+): boolean {
+    return isRecord(line.metadata) && line.metadata.retirementId === retirementId;
 }
 
 /** The add-on price a retirement's switch holds, per period of its line's rhythm. */
 export interface AddOnHold {
-    /** The booking that switched: the only one the price is held for. */
+    /** The retirement whose switch holds it, the add-on's own or that of the plan beside it. */
+    readonly retirementId: string;
+    /** The booking that switched, or ran beside the plan that did: the only one the price is held for. */
     readonly subscriptionBundleId: string;
     readonly bundleVersionId: string;
     readonly until: Date;
     readonly amountNet: number;
+    /**
+     * The key of the plan the price is held beside, where the plan switched:
+     * beside another one the add-on costs what it costs there. Null where the
+     * add-on itself did, whose difference comes off beside any plan.
+     */
+    readonly besidePlan: string | null;
+    /**
+     * The key of the plan the subscription left, beside which the add-on costs
+     * what is held; null where the add-on itself switched.
+     */
+    readonly heldAsBeside: string | null;
     /**
      * What its entries are written under beside other discounts of its line,
      * which may come off the plan in the same period; null where it is alone.
@@ -98,8 +157,8 @@ export interface AddOnHold {
 /**
  * The add-on price a retirement's switch holds on a generated discount line,
  * or null for any other line: the booking it is held for, the version it is
- * held on, until when, and how much per period (`SC-BUN-096`). A plan's held
- * price names a plan version instead, and is read by `priceHoldOf`.
+ * held on, until when, and how much per period (`SC-BUN-096`, `SC-BUN-116`). A
+ * plan's held price names a plan version instead, and is read by `priceHoldOf`.
  */
 export function addOnHoldOf(line: {
     kind: string;
@@ -123,13 +182,17 @@ export function addOnHoldOf(line: {
     const isAlone =
         !isRecord(promoCodeSnapshot) &&
         !(Array.isArray(promotionSnapshots) && promotionSnapshots.some(isRecord));
-    const retirement = typeof hold.retirementId === 'string' ? hold.retirementId : line.sourceKey;
+    const { subscriptionBundleId, bundleVersionId } = hold;
+    const retirementId = typeof hold.retirementId === 'string' ? hold.retirementId : line.sourceKey;
     return {
-        subscriptionBundleId: hold.subscriptionBundleId,
-        bundleVersionId: hold.bundleVersionId,
+        retirementId,
+        subscriptionBundleId,
+        bundleVersionId,
         until,
         amountNet: numberOr0(hold.resolvedAmountNet),
-        ownKey: isAlone ? null : priceHoldKeyOf(retirement),
+        besidePlan: typeof hold.besidePlan === 'string' ? hold.besidePlan : null,
+        heldAsBeside: typeof hold.heldAsBeside === 'string' ? hold.heldAsBeside : null,
+        ownKey: isAlone ? null : keyOfAHold(retirementId, hold),
     };
 }
 
@@ -255,6 +318,19 @@ export function lineById(
         if (line) return line;
     }
     return null;
+}
+
+/** The key of the plan `contract` is for, or null where it has no plan line. */
+export function planKeyOf({
+    lineItems,
+}: {
+    readonly lineItems: readonly Pick<ContractLineItemRecord, 'kind' | 'sourceKey'>[];
+}): string | null {
+    return lineItems.find(({ kind }) => kind === 'plan')?.sourceKey ?? null;
+}
+
+export function byEffectiveFrom(a: ContractCharged, b: ContractCharged): number {
+    return a.effectiveFrom.getTime() - b.effectiveFrom.getTime();
 }
 
 export function numberOr0(value: unknown): number {

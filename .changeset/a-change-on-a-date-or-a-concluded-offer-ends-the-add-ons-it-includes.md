@@ -52,9 +52,9 @@ for the others.
   carries `bundleName`, `coveredBy` and `from` instead of `planKey`.
   `RetirementPreview` requires `warnings`, and `RetirementReachedRow` and
   `VersionRetiredNotice` require `addOnsEnding` and `addOnsOverlapping`.
-  `CoveredAddOnEndService.putBack` takes no `at`. `TenantPlanSectionI18n`
-  requires `addOnEndsWhenChangeTakesEffect` and `addOnEndsAtRetirement`,
-  `PlanChangeWizardI18n` and `AddOnCreditsI18n` the first.
+  `TenantPlanSectionI18n` requires `addOnEndsWhenChangeTakesEffect` and
+  `addOnEndsAtRetirement`, `PlanChangeWizardI18n` and `AddOnCreditsI18n` the
+  first.
 - `PendingPlanMaterializationService`, `RetirementMoveService` and
   `VersionRetirementService` take `AddOnsBesideAChangeService`, the first two
   also `CoveredAddOnEndService`, as Nest-required injections;

@@ -1,5 +1,5 @@
 // What a change of plan that is due and was not made comes down to for the
-// operator (`SC-ADM-076`): which entries of the audit log say why, from when it
+// operator (`SC-ADM-078`): which entries of the audit log say why, from when it
 // is shown, and what it means for what is charged.
 //
 // Whether a change is due is never read here, nor from the audit log: an entry
@@ -12,11 +12,13 @@ import {
     type AuditEntry,
     type ChangeNotMadeCharging,
     type RecordedChangeFailure,
+    type SubscriptionBundleRecord,
     type SubscriptionUsageRecord,
     type VersionRetiredNotice,
 } from '@saasicat/core';
 
-import { cancellationLandsAt, subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
+import { subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
+import { lastMomentRunning } from './a-change-a-run-makes.js';
 import { addOnNamedIn } from './add-on-fits-plan.js';
 import { isRecord } from './charges/charge-entries.js';
 import { isPastADailyRun } from './daily-run.js';
@@ -126,6 +128,11 @@ export function reasonsToShow(
 
 /** The contracts of a tenant, as far as they say what is charged. */
 export interface ContractsOfTheTenant {
+    /**
+     * Whether one is in force, or was at the last moment the subscription ran
+     * where it has ended: the one a move that is still due would succeed
+     * (`hasContractToSucceed`).
+     */
     readonly inForce: boolean;
     /** Whether the tenant has a contract or had one: without any, nothing was ever charged. */
     readonly ever: boolean;
@@ -138,7 +145,8 @@ export interface ContractsOfTheTenant {
  * contract is in force: the run writes the contract of the change from its date,
  * also once the subscription has ended. `attempted` is whether one recorded why
  * it could not. Where no run makes it, the plan it leaves goes on being charged,
- * unless the plan waits for the move of a retirement as well (`planWaits`).
+ * unless the account waits for the move of a retirement as well
+ * (`waitsForAMove`).
  */
 export function chargingBesideAScheduledChange(
     sub: SubscriptionUsageRecord,
@@ -147,18 +155,18 @@ export function chargingBesideAScheduledChange(
     {
         isMadeByARun,
         attempted,
-        planWaits,
+        waitsForAMove,
     }: {
         readonly isMadeByARun: boolean;
         readonly attempted: boolean;
-        readonly planWaits: boolean;
+        readonly waitsForAMove: boolean;
     },
 ): ChangeNotMadeCharging | null {
     const hasEnded = subscriptionHasEnded(sub, now);
     if (!isMadeByARun) {
         if (hasEnded) return null;
         if (!contracts.inForce) return 'no-contract';
-        return planWaits ? null : 'old-price';
+        return waitsForAMove ? null : 'old-price';
     }
     if (!hasEnded && !attempted && !contracts.inForce) return 'no-contract';
     return contracts.ever ? 'nothing' : 'never-charged';
@@ -166,27 +174,50 @@ export function chargingBesideAScheduledChange(
 
 /**
  * What the move of a retirement that is due since `since` and not made means for
- * what `sub` is charged, where the installation keeps its account. Null in a
- * trial, which is charged nothing, and while a period paid before that day runs
- * on past it: nothing is missing then.
+ * what `sub` and its `bookings` are charged, where the installation keeps its
+ * account. Null in a trial, which is charged nothing, and while the periods paid
+ * before that day all run on past it, to the end of the subscription where it
+ * has ended: nothing is missing then. After that end a run still makes the move
+ * and the account then charges what waited. Null as well where it was ended at
+ * once: with no contract left to succeed no run does, and the account charged that
+ * time with the end.
  */
 export function chargingBesideAMove(
-    sub: SubscriptionUsageRecord,
+    { sub, bookings }: SubscriptionWithItsBookings,
     since: Date,
     now: Date,
     contracts: ContractsOfTheTenant,
 ): ChangeNotMadeCharging | null {
     if (sub.status === 'TRIAL') return null;
-    const paidUntil = paidAcross(sub, since);
-    if (contracts.inForce) return paidUntil && paidUntil > now ? null : 'not-the-plan';
-    if (!subscriptionHasEnded(sub, now)) return 'no-contract';
-    if (!contracts.ever) return null;
-    const endsAt = cancellationLandsAt(sub) ?? now;
-    return paidUntil && paidUntil >= endsAt ? null : 'never';
+    const until = lastMomentRunning(sub, now);
+    if (contracts.inForce) {
+        const waits =
+            !isPaidAcross(sub, since, until) ||
+            bookings.some((booking) => hasAPeriodThatWaits(booking, since, until));
+        return waits ? 'nothing' : null;
+    }
+    return subscriptionHasEnded(sub, now) ? null : 'no-contract';
 }
 
-/** Until when the period of `sub` that began before `since` is paid, or null where a later one runs. */
-function paidAcross(sub: SubscriptionUsageRecord, since: Date): Date | null {
-    const { currentPeriodStart: from, currentPeriodEnd: until } = sub;
-    return from !== null && from < since ? until : null;
+/** A subscription and what is booked beside its plan, ended bookings included. */
+export interface SubscriptionWithItsBookings {
+    readonly sub: SubscriptionUsageRecord;
+    readonly bookings: readonly SubscriptionBundleRecord[];
+}
+
+type PeriodRunning = Pick<SubscriptionUsageRecord, 'currentPeriodStart' | 'currentPeriodEnd'>;
+
+/** Whether the period the row names began before `since` and is paid past `until`. */
+function isPaidAcross(
+    { currentPeriodStart: from, currentPeriodEnd: to }: PeriodRunning,
+    since: Date,
+    until: Date,
+): boolean {
+    return from !== null && from < since && to !== null && to > until;
+}
+
+/** Whether a period of `booking` that begins from `since` on has begun by `until`, or by its end. */
+function hasAPeriodThatWaits(booking: SubscriptionBundleRecord, since: Date, until: Date): boolean {
+    if (booking.currentPeriodStart === null) return false;
+    return !isPaidAcross(booking, since, lastMomentRunning(booking, until));
 }

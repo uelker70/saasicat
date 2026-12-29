@@ -2584,7 +2584,7 @@ describe('a correction carries its order under row-level security', () => {
     });
 });
 
-// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
 describe("a booking's scheduled switch holds its version and its moment together", () => {
     // The repositories write both columns or neither, and the persistence
     // contract says so; that is the code. The promise is about the database: a
@@ -4276,7 +4276,7 @@ describe('what held a deletion past its day is kept, and what the operator did w
         assert.deepEqual(await Promise.all(PAIRS.map(heldIn)), held);
     });
 
-    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
     test('checks that know no change of plan are widened by the constraints, and the migration run again keeps them wide and the row as it was', async () => {
         await freshGround();
         await anEndAndADeletion();

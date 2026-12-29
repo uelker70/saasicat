@@ -1,6 +1,8 @@
-// The contract a change of plan or version ends in, written with the change.
+// The contract a change of plan or version ends in, written with the change —
+// the early switch to a retired version's replacement is one, and so is a
+// newer version of an add-on, or its early switch, a tenant takes.
 //
-// A change and its contract are one (`SC-CHG-036`). Left standing without its
+// A change and its contract are one (`SC-CHG-048`). Left standing without its
 // contract, the subscription would name the new plan while the contract in
 // force — what the entitlements read first and the account charges from —
 // still names the old one: the tenant would pay for what they left, or get
@@ -16,14 +18,14 @@ import {
     ServiceUnavailableException,
     type Logger,
 } from '@nestjs/common';
-import {
-    BILLING_ERROR_CODES,
-    type ContractAgreement,
-    type CreateSubscriptionContractData,
-    type TransactionContext,
+import type {
+    BillingErrorCode,
+    CreateSubscriptionContractData,
+    TransactionContext,
 } from '@saasicat/core';
 
 import { codedError } from '../errors/coded-error.js';
+import type { SuccessorAgreement } from '../subscription-contract/contract-agreement.js';
 import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
 import {
     SUBSCRIPTION_CHANGED,
@@ -52,14 +54,15 @@ export class ContractMoved extends ConflictException {
 }
 
 /**
- * The refusal of a change whose contract could not be composed or written for
+ * Thrown where the contract of a change could not be composed or written for
  * no reason of its own: a store failed, no version it could name is to be
  * read, or the change left the subscription on another version. `error` is for
- * the log; the answer carries none of it.
+ * the log and the audit; what a tenant is answered with is the way's to say
+ * (`writeWithItsContract`).
  */
-export class ContractNotWritten extends ServiceUnavailableException {
+export class ContractNotWritten extends Error {
     constructor(readonly error: unknown) {
-        super(codedError(BILLING_ERROR_CODES.PLAN_CHANGE_CONTRACT_NOT_WRITTEN, {}));
+        super(String(error));
     }
 }
 
@@ -94,20 +97,44 @@ export async function composeTheContract(
         await contractFreeze.assertPartyFor(tenantId, null);
         return null;
     }
-    let composed: ContractOfAChange | null;
     try {
-        composed = await contractFreeze.composeForAChange(tenantId, change, intended);
+        const boundAt = await pricesFrom(contractFreeze, tenantId, change, intended);
+        const composed = await contractFreeze.composeForAChange(
+            tenantId,
+            { ...change, boundAt },
+            intended,
+        );
+        if (composed) return { ...composed, next: pricedFromItsDate(composed.next, boundAt) };
     } catch (error) {
         if (error instanceof HttpException) throw new RefusedByItsContract(error);
         throw new ContractNotWritten(error);
     }
-    if (composed) return { ...composed, next: pricedFromItsDate(composed.next, change.boundAt) };
     const named = change.planVersionId ?? 'none named';
     throw new ContractNotWritten(
         new Error(
             `No version of plan '${change.plan}' (${named}) can be read that the change would ` +
                 'bind, so no contract can name it.',
         ),
+    );
+}
+
+/**
+ * From when the contract of `change` prices: from the moment the change is
+ * bound, however late the contract begins. One made only in place of a contract
+ * in force was agreed to by nobody, so it prices no time before the tenant was
+ * under one again. Decided here, for every way alike, and before the contract
+ * is composed: it then names the add-ons and counts the discounts of that time,
+ * and states to the subscriber the day the account charges from.
+ */
+async function pricesFrom(
+    contractFreeze: Pick<ContractFreezePort, 'underContractFrom'>,
+    tenantId: string,
+    { boundAt, onlyAsSuccessor }: ChangeOfAContract,
+    { effectiveFrom }: IntendedContract,
+): Promise<Date> {
+    if (!onlyAsSuccessor || boundAt >= effectiveFrom) return boundAt;
+    return (
+        (await contractFreeze.underContractFrom(tenantId, boundAt, effectiveFrom)) ?? effectiveFrom
     );
 }
 
@@ -135,7 +162,8 @@ function pricedFromItsDate(
 
 /**
  * Writes `contract` on `tx`, the transaction its change is written on, or
- * nothing where the change ends in none. Throws where it is not written, which
+ * nothing where the change ends in none, agreed as
+ * `ContractFreezePort.writeOfAChange` says. Throws where it is not written, which
  * rolls the change back: `ContractMoved`, the contract's own refusal, or
  * `ContractNotWritten`.
  */
@@ -143,16 +171,25 @@ export async function writeTheContract(
     contractFreeze: ContractFreezePort | null,
     contract: ContractOfAChange | null,
     tx: TransactionContext,
-    agreed?: ContractAgreement,
+    agreed?: SuccessorAgreement,
 ): Promise<void> {
     if (!contractFreeze || !contract) return;
     let written: boolean;
     try {
         written = await contractFreeze.writeOfAChange(contract, tx, agreed);
     } catch (error) {
-        throw asRefusal(error);
+        throw error instanceof HttpException ? error : new ContractNotWritten(error);
     }
     if (!written) throw new ContractMoved();
+}
+
+/** The way a tenant asks for a change through: what it is written under, and how it says that a store failed. */
+export interface WayOfAChange {
+    readonly lock: BookingLock;
+    readonly logger: Pick<Logger, 'error'>;
+    /** The change as the log names it, such as `a plan change`. */
+    readonly what: string;
+    readonly notWritten: BillingErrorCode;
 }
 
 /**
@@ -160,22 +197,22 @@ export async function writeTheContract(
  * lock (`BookingLock.writeAsDecided`). A contract that refuses the change is
  * answered under the lock too, before anything is written. Where a store fails
  * once it is decided — writing the change, an end, the contract, or committing
- * them — nothing of it stands, and the tenant is answered with
- * `PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; what the store threw goes to the log,
- * named by `what`. A change that ends in no contract throws what the store
- * threw.
+ * them — nothing of it stands, and the tenant is answered `503` with
+ * `notWritten`, the code of the way asked for, also where the change ends in no
+ * contract: one scheduled, or made in a trial. So they are where the contract
+ * could not be composed. What the store threw goes to the log, named by `what`.
  */
 export async function writeWithItsContract<
     D extends { readonly contract: ContractOfAChange | null },
     R,
 >(
-    { lock, logger, what }: { lock: BookingLock; logger: Pick<Logger, 'error'>; what: string },
+    { lock, logger, what, notWritten }: WayOfAChange,
     tenantId: string,
     at: Date,
     decide: DecideABooking<D>,
     write: WriteABooking<D, R>,
 ): Promise<BookingWrittenUnderTheLock<D, R>> {
-    let endsInAContract = false;
+    let isDecided = false;
     try {
         const { written } = await lock.writeAsDecided(
             tenantId,
@@ -183,7 +220,7 @@ export async function writeWithItsContract<
             async (moment, moved): Promise<D | RefusedByItsContract> => {
                 try {
                     const decided = await decide(moment, moved);
-                    endsInAContract = decided.contract !== null;
+                    isDecided = true;
                     return decided;
                 } catch (error) {
                     if (error instanceof RefusedByItsContract) return error;
@@ -197,17 +234,11 @@ export async function writeWithItsContract<
         );
         return written;
     } catch (error) {
-        const refusal = endsInAContract ? asRefusal(error) : error;
-        if (refusal instanceof ContractNotWritten) {
-            logger.error(
-                `Nothing of ${what} of tenant ${tenantId} was written: ${String(refusal.error)}`,
-            );
-        }
-        throw refusal;
+        if (error instanceof HttpException) throw error;
+        const isOfTheContract = error instanceof ContractNotWritten;
+        if (!isDecided && !isOfTheContract) throw error;
+        const thrown = isOfTheContract ? error.error : error;
+        logger.error(`Nothing of ${what} of tenant ${tenantId} was written: ${String(thrown)}`);
+        throw new ServiceUnavailableException(codedError(notWritten, {}));
     }
-}
-
-/** `error` where it refuses with a reason, or a store's failure as `ContractNotWritten`. */
-function asRefusal(error: unknown): HttpException {
-    return error instanceof HttpException ? error : new ContractNotWritten(error);
 }

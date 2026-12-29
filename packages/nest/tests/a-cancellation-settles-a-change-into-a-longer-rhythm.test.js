@@ -117,7 +117,7 @@ describe('a cancellation declared before the change, too late for the end it fol
     );
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a cancellation declared while the change hangs', () => {
     // The renewal carried the month on to 1 January, and fourteen days of notice
     // are owed: in time for that end on the tenth, too late on the 25th. What

@@ -24,6 +24,17 @@ export const ending = (bundleName: string, creditNet: number): AddOnEndingView =
     creditNet,
 });
 
+/**
+ * DMS, which the replacement of the version left was to include from 16 December:
+ * ended on that day, before the switch, crediting `creditNet`.
+ */
+export const endedAtRetirement = (creditNet: number): AddOnEndingView => ({
+    ...ending('DMS', creditNet),
+    coveredBy: 'Standard Plus',
+    endsAt: '2026-12-15T23:00:00.000Z',
+    endedOn: '2026-12-16',
+});
+
 /** DMS ends, crediting 7.50, of which `toAccountNet` is left for the account (Examples C and G). */
 export const dmsEnds = (toAccountNet: number): AddOnsOfAChangeView => ({
     ...NO_ADD_ONS,
@@ -59,6 +70,10 @@ export const DMS_PLUS_KEPT: AddOnsOfAChangeView = {
 export const SAID = {
     dmsEnds:
         'DMS ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen € 7.50 an.',
+    dmsEndedAtRetirement:
+        'DMS sollte ab dem 2026-12-16 in Standard Plus enthalten sein, weil Ihre bisherige Version eingestellt wird. Ihr Zusatzpaket endet deshalb rückwirkend zu diesem Tag, und für die Zeit danach rechnen wir Ihnen € 7.74 an. Enthält Ihre neue Auswahl es nicht, können Sie es danach neu buchen.',
+    dmsEndedAtRetirementUnpaid:
+        'DMS sollte ab dem 2026-12-16 in Standard Plus enthalten sein, weil Ihre bisherige Version eingestellt wird. Ihr Zusatzpaket endet deshalb rückwirkend zu diesem Tag. Enthält Ihre neue Auswahl es nicht, können Sie es danach neu buchen.',
     dmsOverlaps:
         'DMS ist gekündigt und läuft bis 2026-11-30; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in Standard.',
     dmsPlusKept:

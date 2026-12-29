@@ -287,7 +287,7 @@ describe('an offer read by a tenant whose last month no renewal opened', () => {
                 (offer) => offer.tenant.transactions.run((tx) => offer.conclude({ tx })),
             ],
         ]) {
-            // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+            // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
             test(`${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is charged`, async (t) => {
                 const errors = t.mock.method(Logger.prototype, 'error', () => {}).mock;
                 const offer = await anOfferRead(t, {
@@ -393,6 +393,50 @@ test('an offer names nothing of the time before where all of it is charged', asy
         assert.equal((await (await anOfferRead(t, options)).read()).openPeriods, null);
         t.mock.timers.reset();
     }
+});
+
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+test('an offer names what is credited of the time before it, where no run has written that yet', async (t) => {
+    const ON_THE_10TH = new Date('2026-10-10T22:00:00.000Z');
+    const offer = await anOfferRead(t, {
+        world: { addOn: true },
+        // The month runs out with the subscription; its add-on, a feature of
+        // which is withdrawn, ended on the 10th, with 21 of 31 days paid for.
+        ends: async (world) => {
+            await leftWhileTheJobStoodStill(world, { declared: ON_THE_10TH, ends: NOV_1 });
+            Object.assign(await world.tenant.bookings.findById(world.booking.id), {
+                canceledAt: ON_THE_10TH,
+                canceledEffectiveAt: ON_THE_10TH,
+            });
+            withdrawnAndTold(world, OCT_1);
+            world.told.push({
+                kind: 'ended-at-once',
+                subject: world.booking.id,
+                subscriptionId: SUBSCRIPTION,
+                delivery: null,
+                content: {
+                    withdrawalId: 'fw-1',
+                    subscriptionBundleId: world.booking.id,
+                    endedAt: ON_THE_10TH.toISOString(),
+                },
+            });
+        },
+        at: IN_NOVEMBER,
+    });
+    const before = offer.charged.ledger.rows.length;
+
+    const { dueNet, earlierContractNet, openPeriods } = await offer.read();
+    const invoiced = await offer.conclude();
+
+    assert.deepEqual([dueNet, earlierContractNet, openPeriods], [59, -6.77, null]);
+    assert.equal(invoiced, 59);
+    assert.deepEqual(
+        offer.charged.ledger.rows.slice(before).map((row) => [row.source, row.amountNet]),
+        [
+            ['bundle', -6.77],
+            ['plan', 59],
+        ],
+    );
 });
 
 // @requirement SC-PRIC-123 — A discount ends with the agreement it was made in

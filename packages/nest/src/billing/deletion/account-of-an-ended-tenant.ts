@@ -1,6 +1,6 @@
-// What a tenant's account comes to that nobody has charged yet (`SC-ADM-077`),
+// What a tenant's account comes to that nobody has charged yet (`SC-ADM-079`),
 // and whether it can be worked out at all before the tenant is deleted
-// (`SC-PRIV-033`), asked for everybody who decides on the deletion: the run, the
+// (`SC-PRIV-034`), asked for everybody who decides on the deletion: the run, the
 // operator's page and the operator's own deletion. The account is derived from
 // the subscription the application erases, so whatever is not charged by then is
 // lost, and past an account nobody can read without anybody knowing how much.
@@ -68,7 +68,7 @@ async function unchargedOf(
         const unreadable = {
             why:
                 `what it still owes cannot be worked out (${failureCodeOf(error)}), so the ` +
-                'deletion would lose it unseen (SC-PRIV-033)',
+                'deletion would lose it unseen (SC-PRIV-034)',
             error,
         };
         return { uncharged: null, unreadable };

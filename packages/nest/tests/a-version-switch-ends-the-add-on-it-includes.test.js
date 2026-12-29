@@ -219,7 +219,7 @@ async function aTenant(
         entitlements,
     );
     const transactions = transactionsOver(account);
-    const endsAddOns = new CoveredAddOnEndService(transactions, store, account.notices);
+    const endsAddOns = new CoveredAddOnEndService(store, account.notices);
     const writes = subscriptionStore(account, t, {
         versionIdOf: (input) => input.quotedPlanVersionId,
         transactions,
@@ -260,7 +260,6 @@ async function aTenant(
         },
         usage,
         writes,
-        entitlements,
         null,
         decidedThrough,
         account.service,
@@ -397,7 +396,7 @@ describe('a newer version that renames a feature and brings another, dearer by 3
     });
 });
 
-// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+// @requirement SC-CHG-049 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('the offer of a newer version names the add-ons taking it ends, and what each credits', () => {
     test('more for more: 3.00 to pay for the version, 7.50 credited for DMS, 4.50 to the account (Example C)', async (t) => {
         const { offer } = await aTenant(t);
@@ -606,7 +605,7 @@ function cancelledToDecember(booking) {
     Object.assign(booking, { canceledAt: utc('2026-11-10'), canceledEffectiveAt: DECEMBER });
 }
 
-// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+// @requirement SC-CHG-049 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('taking the offer ends the add-ons the version includes, at the moment it binds it', () => {
     // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
     test('DMS ends, its end is recorded, the contract names it, and the invoice of the switch credits it (Example C)', async (t) => {
@@ -723,7 +722,7 @@ describe('taking the offer ends the add-ons the version includes, at the moment 
     });
 });
 
-// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+// @requirement SC-CHG-049 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('a switch whose add-ons cannot end, or whose contract cannot be written, is not made', () => {
     test('where the contract cannot be written, neither the version nor the end of DMS is, and nothing is credited', async (t) => {
         const { take, account, writes } = await aTenant(t, { freeze: { fails: Infinity } });
@@ -767,7 +766,7 @@ describe('a switch whose add-ons cannot end, or whose contract cannot be written
     });
 });
 
-// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 // A switch is decided before the lock on the subscription and written under
 // it, while the subscription and the add-ons running are as it read them.
 describe('a switch and what the tenant writes meanwhile in another tab', () => {
@@ -831,7 +830,7 @@ describe('a switch and what the tenant writes meanwhile in another tab', () => {
     });
 });
 
-// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+// @requirement SC-CHG-049 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('switching to a retirement replacement early ends the add-ons it includes', () => {
     test('the card says DMS ends and its 7.50 go to the account, as the plan costs nothing more until the date (Example G)', async (t) => {
         const { retirementTerms } = await aTenant(t, { retirement: true });
@@ -870,38 +869,41 @@ describe('switching to a retirement replacement early ends the add-ons it includ
         });
     });
 
-    // The renewal is late: no row names December yet, and the early move opens
-    // no period, so nobody charges DMS for its days.
-    test('once its period is over, the switch ends DMS and credits nothing of days nobody charged', async (t) => {
+    // The renewal is late: no row names December yet, and none will for DMS.
+    // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+    test('once its period is over, the switch charges DMS for December first and credits its 11 days left', async (t) => {
         const { retirementTerms, switchEarly, account } = await aTenant(t, {
             retirement: true,
             now: utc('2026-12-21'),
         });
-        const before = account.entries();
+        const before = account.entries().length;
 
         const terms = await retirementTerms();
         await switchEarly();
 
         assert.deepEqual(addOnsIn(terms), {
-            ending: [['DMS', 'Standard', 0]],
+            ending: [['DMS', 'Standard', 5.32]],
             overlapping: [],
-            creditCurrency: null,
+            creditCurrency: 'EUR',
             dueNet: 0,
-            creditToAccountNet: 0,
+            creditToAccountNet: 5.32,
         });
-        assert.equal('openPeriods' in terms, false);
-        assert.deepEqual(account.entries(), before);
+        assert.deepEqual([terms.openPeriods.net, terms.openPeriods.addOns], [15, ['DMS']]);
+        assert.deepEqual(account.entries().slice(before), [
+            ['2026-12-01', 'bundle', 'renewal', 15],
+            ['2026-12-21', 'bundle', 'credit', -5.32],
+        ]);
     });
 
-    test('where the contract cannot be written, the retired version and DMS go back, and nothing is credited', async (t) => {
-        const { switchEarly, account } = await aTenant(t, {
+    test('where the contract cannot be written, neither the replacement nor the end of DMS is, and nothing is credited', async (t) => {
+        const { switchEarly, account, writes } = await aTenant(t, {
             retirement: true,
             freeze: { fails: Infinity },
         });
 
-        await assert.rejects(switchEarly());
+        await assert.rejects(switchEarly(), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
-        await assertUnchanged(account);
+        await assertNothingWritten(account, writes);
     });
 
     test('a booking another request cancelled first: nothing of the early switch is written, and the caller is told to look again', async (t) => {
@@ -981,21 +983,6 @@ describe('switching to a retirement replacement early ends the add-ons it includ
             assert.deepEqual(ends(account), []);
         });
     }
-
-    test('where neither the contract nor the retired version can be written, DMS stays ended with its end recorded, and the failure comes through', async (t) => {
-        const { switchEarly, account } = await aTenant(t, {
-            retirement: true,
-            freeze: { fails: Infinity },
-            writes: { takeBackFails: true },
-        });
-        const dms = account.bookings[0];
-
-        await assert.rejects(switchEarly(), /connection reset/);
-
-        assert.equal(account.subscription.planVersion.id, 'pv-2', 'the switch was put back');
-        assert.equal(dms.canceledEffectiveAt.getTime(), SWITCH.getTime(), 'DMS was put back');
-        assert.deepEqual(ends(account), [[dms.id, SWITCH.toISOString()]]);
-    });
 });
 
 /**

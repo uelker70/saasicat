@@ -207,7 +207,7 @@ describe('a list of many tenants', () => {
     }
 });
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('tenantsResource.changesNotMade', () => {
     const CHANGE = {
         kind: 'scheduled-change',

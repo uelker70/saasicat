@@ -157,7 +157,7 @@ function buildTenantDeletionAdminController(guards: Array<Type<CanActivate>>): T
 
         /**
          * Which changes of the tenant's plan are due and were not made
-         * (`SC-ADM-076`); empty where none is, and while a run may still be to
+         * (`SC-ADM-078`); empty where none is, and while a run may still be to
          * come. Names no error a run met, which is the audit log's to hold.
          */
         @Get('tenants/:slug/changes-not-made')
@@ -192,7 +192,7 @@ function buildTenantDeletionAdminController(guards: Array<Type<CanActivate>>): T
  * subscriber's record (`SC-ADM-063`), and of what the subscriber keeps after
  * it, with the deletion the operator begins with their own hand (`SC-ADM-020`).
  * Beside it, which changes of the tenant's plan are due and were not made
- * (`SC-ADM-076`), which a deletion waits for. Mounted where the platform shows the administration's tenants and records the
+ * (`SC-ADM-078`), which a deletion waits for. Mounted where the platform shows the administration's tenants and records the
  * ends of their subscriptions.
  */
 @Module({})

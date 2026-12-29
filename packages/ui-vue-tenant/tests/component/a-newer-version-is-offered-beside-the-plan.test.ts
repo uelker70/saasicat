@@ -23,6 +23,7 @@ import {
     SAID,
     addOnsSaidIn,
     dmsEnds,
+    endedAtRetirement,
     ending,
 } from './support/add-ons-of-a-switch.js';
 import { openForDecember } from './support/plan-change-previews.js';
@@ -543,7 +544,7 @@ async function takeIt(): Promise<void> {
     await flushPromises();
 }
 
-// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+// @requirement SC-CHG-049 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('what taking the offer now does to the add-ons beside the plan', () => {
     test('names an add-on that ends with what it credits, and what goes to the account (Example C)', async () => {
         await aSection(aServer({ offer: { ...MORE_FOR_MORE, ...dmsEnds(4.5) } }));
@@ -584,6 +585,25 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
 
         expect(addOnsSaidIn(card())).toEqual({ lines: [SAID.dmsPlusKept], total: null });
     });
+
+    test.each([
+        ['with what is credited since', 7.74, SAID.dmsEndedAtRetirement, SAID.toAccount('€ 7.74')],
+        ['and no amount where nothing was paid since', 0, SAID.dmsEndedAtRetirementUnpaid, null],
+    ])(
+        'says of one that ended on the date of a retirement which day that was, %s',
+        async (_what, creditNet, line, total) => {
+            const offer = {
+                ...MORE_FOR_MORE,
+                ...NO_ADD_ONS,
+                addOnsEnding: [endedAtRetirement(creditNet)],
+                creditCurrency: creditNet > 0 ? 'EUR' : null,
+                creditToAccountNet: creditNet,
+            };
+            await aSection(aServer({ offer }));
+
+            expect(addOnsSaidIn(card())).toEqual({ lines: [line], total });
+        },
+    );
 
     test('says nothing of add-ons where taking it touches none', async () => {
         await aSection(aServer({ offer: MORE_FOR_MORE }));

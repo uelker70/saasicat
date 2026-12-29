@@ -1,12 +1,10 @@
 // An add-on a change holds whole ends together with the record the account
 // credits its rest from: both on one transaction, the end first, so a booking
 // that does not end leaves no record, and the record names the version it
-// ended on. A caller with a transaction of its own hands it in, and says what a
-// booking that moved does to the rest — refuses the change, or leaves the
-// others ended; a caller without one has every end of the call undone. The
-// bookings end in the order of their
-// ids, so two transactions ending the same ones never wait for each other in a
-// circle.
+// ended on. The transaction is the caller's, who says what a booking that moved
+// does to the rest: refuses the change, or leaves the others ended. The
+// bookings end in the order of their ids, so two transactions ending the same
+// ones never wait for each other in a circle.
 //
 // The service is the platform's own; the bookings and the notices are kept in
 // memory over one account (`helpers/charge-journal.js`), on a transaction
@@ -16,7 +14,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { subscriptionBundleAlreadyCancelled } from '@saasicat/core';
+import { BILLING_ERROR_CODES, subscriptionBundleAlreadyCancelled } from '@saasicat/core';
 import { CoveredAddOnEndService } from '../dist/billing/index.js';
 import { anAccount, utc } from './helpers/charge-journal.js';
 import { bookingStore, cancellationOf, ends, transactionsOver } from './helpers/covered-add-ons.js';
@@ -44,7 +42,7 @@ function aTenant({ store: storeOptions = {}, notices = null } = {}) {
     }
     const store = bookingStore(account, storeOptions);
     const transactions = transactionsOver(account);
-    const service = new CoveredAddOnEndService(transactions, store, notices ?? account.notices);
+    const service = new CoveredAddOnEndService(store, notices ?? account.notices);
     return { account, store, transactions, service };
 }
 
@@ -67,12 +65,11 @@ const ENDED = [AT, AT];
 const RUNNING = [null, null];
 
 describe('an end and its record, on the transaction handed in', () => {
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
     test('read, ended and recorded on that transaction, and nowhere beside it', async () => {
         const held = new TransactionsHeldToTheirConnection();
         const { account, store } = aTenant();
         const service = new CoveredAddOnEndService(
-            held.runner(),
             held.held(store, 'bookings'),
             held.held(account.notices, 'notices'),
         );
@@ -106,7 +103,7 @@ describe('an end and its record, on the transaction handed in', () => {
         );
     });
 
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
     test('a booking that moved is not ended and leaves no record; the others are ended and recorded, and what to do is the caller’s', async () => {
         const { account, transactions, service } = aTenant({
             store: { refused: { 'booking-2': subscriptionBundleAlreadyCancelled } },
@@ -153,84 +150,101 @@ describe('an end and its record, on the transaction handed in', () => {
     });
 });
 
-describe('all of them or none', () => {
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
-    test('where the second moved, the first is not ended either, nothing is recorded, and the one that moved is named', async () => {
-        const { account, transactions, service } = aTenant({
+/**
+ * Has `end` end `asked`, one of the two ways a change ends add-ons under its
+ * lock: on a transaction of `transactions`, beside the bookings `store` reads
+ * running.
+ */
+const underTheLock = ({ service, store, transactions }, end, asked) =>
+    transactions.run(async (tx) =>
+        service[end](asked, { tx, running: await store.listActiveBySubscription('sub-1', AT) }),
+    );
+const allUnderTheLock = (tenant, ids) => underTheLock(tenant, 'endUnderTheLock', asked(ids));
+const eachUnderTheLock = (tenant, ids) => underTheLock(tenant, 'endEachUnderTheLock', asked(ids));
+
+describe('all of them or none, on the transaction of the lock', () => {
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
+    test('where the second moved, the first is not ended either, nothing is recorded, and the change is refused as changed', async () => {
+        const tenant = aTenant({
             store: { refused: { 'booking-2': subscriptionBundleAlreadyCancelled } },
         });
+        const { account, transactions } = tenant;
 
-        const result = await service.endAllOrNone(asked(['booking-1', 'booking-2']));
+        await assert.rejects(
+            allUnderTheLock(tenant, ['booking-1', 'booking-2']),
+            (error) => error.response?.code === BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
+        );
 
-        assert.deepEqual(result, { ended: [], changed: ['booking-2'], stoppedBy: null });
         assert.deepEqual(account.bookings.map(cancellationOf), [RUNNING, RUNNING]);
         assert.deepEqual(ends(account), []);
         assert.equal(transactions.rolledBack, 1);
     });
 
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
-    test('where the store fails on the second, nothing is ended or recorded, and the failure is answered', async () => {
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
+    test('where the store fails on the second, nothing is ended or recorded, and the failure is thrown', async () => {
         const down = new Error('the booking store is down');
-        const { account, service } = aTenant({ store: { fails: { 'booking-2': down } } });
+        const tenant = aTenant({ store: { fails: { 'booking-2': down } } });
+        const { account } = tenant;
 
-        const result = await service.endAllOrNone(asked(['booking-1', 'booking-2']));
+        await assert.rejects(
+            allUnderTheLock(tenant, ['booking-1', 'booking-2']),
+            (error) => error === down,
+        );
 
-        assert.deepEqual(result, { ended: [], changed: [], stoppedBy: { error: down } });
         assert.deepEqual(account.bookings.map(cancellationOf), [RUNNING, RUNNING]);
         assert.deepEqual(ends(account), []);
     });
 
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
     test('where the record cannot be written, no booking stays ended', async () => {
         const down = new Error('the notice store is down');
-        const { account, service } = aTenant({
-            notices: { record: () => Promise.reject(down) },
-        });
+        const tenant = aTenant({ notices: { record: () => Promise.reject(down) } });
+        const { account } = tenant;
 
-        const result = await service.endAllOrNone(asked(['booking-1', 'booking-2']));
+        await assert.rejects(
+            allUnderTheLock(tenant, ['booking-1', 'booking-2']),
+            (error) => error === down,
+        );
 
-        assert.deepEqual(result.stoppedBy, { error: down });
         assert.deepEqual(account.bookings.map(cancellationOf), [RUNNING, RUNNING]);
     });
 
-    test('ended once, a second call writes nothing and records nothing again', async () => {
-        const { account, store, service } = aTenant();
-        const first = await service.endAllOrNone(asked(['booking-1', 'booking-2']));
+    test('ended once, a second call is refused as changed, writes nothing and records nothing again', async () => {
+        const tenant = aTenant();
+        const { account, store } = tenant;
+        const ended = await allUnderTheLock(tenant, ['booking-1', 'booking-2']);
         const written = store.writes.length;
 
-        const second = await service.endAllOrNone(asked(['booking-1', 'booking-2']));
-
-        assert.deepEqual(
-            first.ended.map((one) => one.subscriptionBundleId),
-            ['booking-1', 'booking-2'],
+        await assert.rejects(
+            allUnderTheLock(tenant, ['booking-1', 'booking-2']),
+            (error) => error.response?.code === BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
         );
-        assert.deepEqual(second.ended, []);
+
+        assert.deepEqual(ended, [
+            { subscriptionBundleId: 'booking-1', endedAt: AT },
+            { subscriptionBundleId: 'booking-2', endedAt: AT },
+        ]);
         assert.equal(store.writes.length, written);
         assert.deepEqual(account.bookings.map(cancellationOf), [ENDED, ENDED]);
         assert.equal(ends(account).length, 2);
     });
 
-    test('nothing to end opens no transaction', async () => {
-        const { transactions, service } = aTenant();
+    test('nothing to end, or no subscription named to end it of: nothing is read, ended or refused', async () => {
+        const { store, service } = aTenant();
+        const reads = [];
+        store.listActiveBySubscription = async (...args) => reads.push(args);
+        const lock = { tx: {}, running: [] };
 
-        await service.endAllOrNone(asked([]));
-        await service.endAllOrNone(asked(['booking-1'], { subscriptionId: null }));
+        assert.deepEqual(await service.endUnderTheLock(asked([]), lock), []);
+        const ofNobody = asked(['booking-1'], { subscriptionId: null });
+        assert.deepEqual(await service.endUnderTheLock(ofNobody, lock), []);
 
-        assert.equal(transactions.runs, 0);
+        assert.deepEqual([reads, store.writes], [[], []]);
     });
 });
 
-/** Ends `ids` each that stands, under the lock of an activation: on a transaction of `transactions`, beside the bookings `store` reads running. */
-const eachUnderTheLock = ({ service, store, transactions }, ids) =>
-    transactions.run(async (tx) =>
-        service.endEachUnderTheLock(asked(ids), {
-            tx,
-            running: await store.listActiveBySubscription('sub-1', AT),
-        }),
-    );
-
 describe('each that stands, on the transaction of the lock', () => {
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
     test('where the second moved, the first ends and is recorded, and the one that moved runs on, named, with no record', async () => {
         const tenant = aTenant({
             store: { refused: { 'booking-2': subscriptionBundleAlreadyCancelled } },
@@ -248,7 +262,7 @@ describe('each that stands, on the transaction of the lock', () => {
         assert.deepEqual(ends(account), [['booking-1', AT.toISOString()]]);
     });
 
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
     test('where the store fails on the second, the failure is thrown, and the first is not ended either once the transaction rolls back', async () => {
         const down = new Error('the booking store is down');
         const tenant = aTenant({ store: { fails: { 'booking-2': down } } });

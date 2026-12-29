@@ -217,7 +217,7 @@ _Tested by:_
 
 🟢 💰 A change is not made where the subscription ends by its date: no day of the new plan is left.
 Nor is one from the month into the year where the subscription ends before that first year would. A
-tenant who cancels after the date leaves at the end of that year (`SC-CHG-042`), so it comes to that
+tenant who cancels after the date leaves at the end of that year (`SC-CHG-051`), so it comes to that
 only where the end was declared before the date and falls after it, as where the application's own
 minimum term ends inside a period; where the subscription ends at once, while a feature it holds is
 withdrawn (`SC-CANC-024`) and the change cannot be made first; or by a write of the application's
@@ -242,6 +242,10 @@ _Tested by:_
         - a cancellation a millisecond before the first year ends settles the change
         - one as that year ends does not: it is the end the year was bought for
         - a change into ${what} is made, though the end comes within its first period
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - an end at once while a change is due
+        - a change into the year is settled by the end, which names December at the monthly price
+          and charges it itself
 - `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
     - a cancellation that takes effect while a scheduled change is still due
         - ${when}, it settles the change: nothing is charged or concluded from there
@@ -285,7 +289,7 @@ about backwards.
 Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed, a
 cancellation declared later on the day a period ended lands on that end, some hours back, as long
 as nothing has opened or charged the next period yet: neither the renewal, nor a plan change
-scheduled for that end, nor a change that charged that period and was then refused (`SC-PRIC-151`).
+scheduled for that end, nor a change that charged that period and was then refused (`SC-PRIC-153`).
 With a month that ended at 14:00 on 1 December, one declared at 15:00 ends the subscription at
 14:00, and December is never charged; from 2 December on the next month runs (`SC-CANC-044`).
 Landing later, it would buy a whole period, a year where the plan is paid by the year, of a plan the
@@ -970,6 +974,9 @@ _Tested by:_
         - and not one moment past it
     - a cancellation that lands at once
         - ends the contract now, status and all
+    - a contract ended after the end of its subscription
+        - ${what}: in force until the end and not after, and not closed
+        - declared at that very moment: closed
     - the end a contract is given
         - is read from the subscription under the lock, and the contract read and ended on its
           transaction
@@ -1676,6 +1683,7 @@ _Tested by:_
         - is open to a subscription reached through its special terms alone
         - a second attempt after a failure ends at its own moment, not the failed one
         - is refused where the cancellation moved meanwhile
+        - names what it still charges for the time before, with its days, before and after
         - shows what it would credit first, refused as the end would be
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - an end at once, sent by the run
@@ -1696,6 +1704,9 @@ _Tested by:_
     - ending at once while a feature is withdrawn
         - names what ends and what is credited before the click, and ends it on confirmation
         - ends one add-on by name, and says when nothing is credited
+        - names what it still charges for the time before › above the credit, once: ${language}
+        - names what it still charges for the time before › of an add-on as of the subscription
+        - names what it still charges for the time before › and nothing of it where ${what}
         - calls an add-on the withdrawal lists no line for an add-on, never by the number of its
           booking
         - keeps each plan line its own when the list is read again after an end
@@ -2252,7 +2263,7 @@ that runs in the same way (`SC-BUN-103`).
 
 Where it stops: a trial, a subscription without a period and an end made at once are not moved by a
 renewal that is late, and the month such an end cuts short stays uncharged where no renewal had
-opened it (`SC-PRIC-151`). A commitment the application wrote past the period counts until a renewal
+opened it (`SC-PRIC-153`). A commitment the application wrote past the period counts until a renewal
 writes its own, which ends with the period it opens (`SC-SUB-003`): before that renewal the tenant
 leaves at the end of the longer commitment, after it at the end of the period.
 
@@ -2263,7 +2274,7 @@ add-on was booked since that end, the subscription ends as the cancellation is d
 at once (`SC-CANC-045`), and pays nothing for the next month either. This holds until something
 opens or charges the next period: where the renewal has come on that very day already, or a plan
 change that was due earlier is made first, the period it opened runs and counts, and so does one
-that a change charged before it was refused (`SC-PRIC-151`). An add-on is cancelled in the same way
+that a change charged before it was refused (`SC-PRIC-153`). An add-on is cancelled in the same way
 (`SC-BUN-103`).
 
 _Source:_ #339 (decided 2026-12-27)

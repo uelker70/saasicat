@@ -185,8 +185,8 @@ export interface AddOnsBesideAnOfferView extends AddOnsOfAChangeView, QuotedTaxV
      */
     readonly proration: ProrationWithDays | null;
     /**
-     * What the conclusion moves at the same moment on the contract that ended,
-     * net and signed, on that contract's own invoice and not part of `dueNet`
+     * What the conclusion moves on the contract that ended, net and signed, on
+     * that contract's own invoice and not part of `dueNet`
      * (`SubscriptionReturnTerms.earlierContractNet`); null where nothing.
      */
     readonly earlierContractNet: number | null;
@@ -307,9 +307,10 @@ export class CheckoutOfferService {
             | 'makeWhatWasDueBeforeTheEnd'
             | 'recordWhatWaited'
             | 'recordWhatWaitedOn'
+            | 'recordWhatAMoveHeld'
             | 'assertNotBesideAChargedPeriod'
             | 'planChargeOfAConclusion'
-            | 'openPeriodsBeforeAConclusion'
+            | 'accountBeforeAConclusion'
             | 'takeBackWithin'
             | 'auditReturnThroughOffer'
         > | null = null,
@@ -527,8 +528,10 @@ export class CheckoutOfferService {
      * A change of plan that was due before that end and that nothing made yet
      * is made first, and what the account waited to charge is charged before
      * the application's subscription takes the place of the window it is for.
-     * Where the change cannot be made, that is charged at the plan the tenant
-     * was on, and the offer is concluded all the same. Making the change needs
+     * Where the change was tried and cannot be made, the conclusion is refused
+     * with the reason, nothing of it is written and the offer stays open; the
+     * move of a retirement made before the change stands. A change that no run
+     * makes holds nothing up. Making the change needs
      * a transaction of the conclusion's own: with `tx` it is not made, and
      * only what is owed up to its date is charged, on `tx`. The log says so as
      * an error, so an application concludes an offer for a tenant whose
@@ -661,8 +664,8 @@ export class CheckoutOfferService {
         const checked = contracts.prepareFromOffer(existing, contractOptions, rate, beside.lines);
         // Once nothing above refuses the conclusion, and before the new
         // subscription takes the place of the window: what the one before
-        // still owes, at the plan the tenant was on where the change could not
-        // be made. One whose contract alone ran out owes the time under it as
+        // still owes, at the plan the tenant was on where no run makes a change
+        // that was due. One whose contract alone ran out owes the time under it as
         // well, which no run finds once this contract begins. A refused
         // conclusion leaves it to the next run.
         if (keepsAnAccount) await this.returns?.recordWhatWaited(tenantId, now);
@@ -707,10 +710,13 @@ export class CheckoutOfferService {
             // book.
             await this.subscriptionRows?.findByTenantIdLocked(tenantId, tx);
             // On the caller's transaction what the one before still owes is
-            // charged here. It moves bookings, which are written only once the
-            // subscription is held, as everywhere else.
+            // charged here; on one of its own, what waited for a retirement's
+            // move, which this conclusion ends. It moves bookings, which are
+            // written only once the subscription is held, as everywhere else.
             if (callersTransaction !== undefined) {
                 await this.returns?.recordWhatWaitedOn(tenantId, now, tx);
+            } else if (keepsAnAccount) {
+                await this.returns?.recordWhatAMoveHeld(tenantId, now, tx);
             }
             // A contract written since the check above, by the conclusion of
             // another offer, would otherwise run beside this one.
@@ -949,6 +955,7 @@ export class CheckoutOfferService {
                     beside.lines,
                 ),
         );
+        const before = await this.returns?.accountBeforeAConclusion(tenantId, now);
         const linesNet = beside.lines.map((line) => line.priceNet);
         const dueNet = besideAPeriod
             ? sumToCents(besideAPeriod.planNet, ...addOnsNetOf(offer), ...linesNet)
@@ -970,8 +977,10 @@ export class CheckoutOfferService {
             creditToAccountNet: 0,
             addOnsRunningOn: beside.lines,
             proration: besideAPeriod?.proration ?? null,
-            earlierContractNet: besideAPeriod?.earlierContractNet ?? null,
-            openPeriods: (await this.returns?.openPeriodsBeforeAConclusion(tenantId, now)) ?? null,
+            earlierContractNet: besideAPeriod
+                ? besideAPeriod.earlierContractNet
+                : (before?.creditedNet ?? null),
+            openPeriods: before?.openPeriods ?? null,
             ...(besideAPeriod &&
                 (await this.taxOfTheFirstInvoice(
                     offer,
@@ -1146,7 +1155,7 @@ export class CheckoutOfferService {
      * in another version (`SC-MKT-029`), of the add-ons `running`. Concluded,
      * the contract would name a version the booking is not on, and the booking
      * would be priced from a line that is not its own. The booking changes its
-     * version through the offer beside it (`SC-BUN-058`).
+     * version through the offer beside it (`SC-BUN-107`).
      */
     private async assertBookedVersionsAgree(
         offer: CheckoutOfferRow,

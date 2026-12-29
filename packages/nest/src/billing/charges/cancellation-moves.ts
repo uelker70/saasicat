@@ -23,7 +23,8 @@
 // what would be owed, so that a take-back the operator has said is not owed
 // stays waived when another invoice of the period is cancelled, and a
 // cancellation that corrects nothing writes nothing. It never takes back more
-// than the entry it moves still holds.
+// than the entry it moves still holds, and what two credits of one period both
+// reach is moved once.
 //
 // A period that set off less costs more, so its own rest — credited, or set
 // off by a period opened inside it in turn — grows with it; the periods are
@@ -60,8 +61,7 @@ import {
 import type { ChargeDerivationInput } from './charge-derivation.js';
 import { lineById, type AccountEntry } from './charge-entries.js';
 import { chargeTitles, type AccountTitled } from './discount-titles.js';
-import { restToSetOff } from './period-set-off.js';
-import { unusedRestOf } from './unused-rest-credits.js';
+import { restToSetOff, unusedRestOf } from './unused-rest-credits.js';
 import { reductionMovesOver } from './withdrawal-charges.js';
 
 const CENTS = 100;
@@ -233,18 +233,30 @@ function movesOfDiscountsElsewhere(
         });
 }
 
-/** What each credit of the period's unused rest moves by, under the line it stands on. */
+/**
+ * What each credit of the period's unused rest moves by, under the line it
+ * stands on. An add-on can be credited twice, once for each of two ends of it:
+ * the rest from the earlier day holds the rest from the later one, and that
+ * end's credit is only what the other left. So they are read from the latest
+ * day back, each moving by what its rest moves less what those after it did.
+ */
 function movesOfItsCredits({
     period,
     before,
     after,
     cancellation,
 }: MovedRest): NewSubscriberCharge[] {
-    return restCreditsOf(period, cancellation.journal).flatMap((credit) => {
+    const credits = restCreditsOf(period, cancellation.journal).sort(
+        (a, b) => b.periodStart.getTime() - a.periodStart.getTime(),
+    );
+    let movedAlready = 0;
+    return credits.flatMap((credit) => {
         const restIn = (entries: readonly AccountEntry[]) =>
             Math.max(0, unusedRestOf(period, credit.periodStart, entries, cancellation));
-        const tooMuch = restIn(before) - restIn(after);
-        return moveOf(credit, Math.min(tooMuch, creditedCentsOf([credit], before)), cancellation);
+        const tooMuch = restIn(before) - restIn(after) - movedAlready;
+        const by = Math.min(tooMuch, creditedCentsOf([credit], before));
+        movedAlready += by;
+        return moveOf(credit, by, cancellation);
     });
 }
 

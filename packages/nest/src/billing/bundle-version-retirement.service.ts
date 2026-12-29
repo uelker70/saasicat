@@ -462,7 +462,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
      * only once they were (`SC-BUN-043`), and only while the booking is still
      * on the version retired. Until then the booking may be cancelled without
      * its minimum term (`SC-BUN-045`); a switch to the replacement ends that,
-     * since the right rests on the version being retired (`SC-BUN-054`).
+     * since the right rests on the version being retired (`SC-BUN-106`).
      */
     async pendingForBooking(
         subscriptionId: string,

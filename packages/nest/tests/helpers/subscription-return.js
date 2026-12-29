@@ -420,7 +420,7 @@ export async function aTenantThatEnded({
     );
     const reductions = new FeatureWithdrawalContractService(
         { list: async () => withdrawals },
-        { listForSubscription: async () => told },
+        { listForSubscription: async () => [...told].reverse() },
         subscription,
         contracts,
         entitlements,
@@ -479,6 +479,7 @@ export async function aTenantThatEnded({
     const charges = {
         recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
         recordChargesBefore: async (tenantId) => calls.charged.push(tenantId),
+        recordWaitedOn: async () => [],
         holdAccountOf: async () => {},
         recordDueChargesOn: async () => {},
         chargesOfOpening: async () => null,

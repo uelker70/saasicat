@@ -7,18 +7,11 @@
 
 import { neverInForce, type BillingCycle } from '@saasicat/core';
 
-import {
-    creditedCentsOf,
-    endOfPlanPeriod,
-    planPeriods,
-    restCreditsOf,
-    type AccountContracts,
-    type ChargedPeriod,
-    type LinePeriod,
-} from './account-periods.js';
+import { endOfPlanPeriod, planPeriods, type LinePeriod } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
 import { lineById, type AccountEntry, type ContractCharged } from './charge-entries.js';
-import { unusedRestOf } from './unused-rest-credits.js';
+import { contractsAsPriced } from './contracts-as-priced.js';
+import { restToSetOff } from './unused-rest-credits.js';
 import { reductionMovesWhereAPeriodOpens } from './withdrawal-charges.js';
 
 const DAY_MS = 86_400_000;
@@ -86,7 +79,7 @@ export function chargedPeriodRunningAt(
     if (!running) return null;
     const { period, endsAt } = running;
     const rhythm = lineById(input.contracts, period.charge.contractLineItemId)?.billingCycle;
-    const plan = rhythm && planLastContractedBefore(input.contracts, rhythm, at);
+    const plan = rhythm && planLastContractedBefore(contractsAsPriced(input.contracts), rhythm, at);
     if (!plan) return null;
     const opened = [...entries, ...reductionMovesWhereAPeriodOpens(input, entries, at)];
     const aDayBeforeItsEnd = new Date(period.end.getTime() - DAY_MS);
@@ -113,20 +106,4 @@ function planLastContractedBefore(
         }
     }
     return latest?.plan ?? null;
-}
-
-/**
- * What a period opened inside `period` at `at` sets off of it, in cents: the
- * unused rest an end at `at` would credit, less what was credited of the
- * period already — an end at once while a feature was withdrawn gave back
- * the rest from that end. Never below nothing.
- */
-export function restToSetOff(
-    period: ChargedPeriod,
-    at: Date,
-    entries: readonly AccountEntry[],
-    input: AccountContracts,
-): number {
-    const credited = creditedCentsOf(restCreditsOf(period, entries), entries);
-    return Math.max(0, unusedRestOf(period, at, entries, input) - credited);
 }

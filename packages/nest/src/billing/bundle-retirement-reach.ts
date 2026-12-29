@@ -142,7 +142,7 @@ export function bookingEndsBy(
  *
  * The run that moves bookings and the journal that charges them both ask it
  * at `now`, and must answer alike: a booking the run no longer moves is one
- * whose periods the journal no longer holds back for the move (`SC-BUN-050`).
+ * whose periods the journal no longer holds back for the move (`SC-BUN-109`).
  */
 export function bookingOverBy(
     booking: Pick<SubscriptionBundleRecord, 'canceledAt' | 'canceledEffectiveAt'>,
@@ -201,7 +201,7 @@ export function bookingPeriodEndOf(
  * then. A change to another plan it scheduled itself, landing by then, is
  * where it is: landing first, it takes the subscription off the version a
  * retirement would move; landing after a retirement's move, it is carried
- * along by it (`SC-SUB-031`). Otherwise a retirement it was told of that takes
+ * along by it (`SC-SUB-060`). Otherwise a retirement it was told of that takes
  * effect by then (`ahead`) has moved it to that retirement's plan. The rhythm
  * is the one billed then, a change of rhythm alone included.
  */

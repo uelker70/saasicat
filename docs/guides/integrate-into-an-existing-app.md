@@ -239,7 +239,7 @@ every download of its export (`SC-CANC-037`); `TenantDetailPage` lists them unde
 Where the tenant's deletion stands is not part of the detail: the platform serves it at a route of
 its own, `GET admin/tenants/:slug/deletion`, mounted with the billing pages, and beside it
 `GET admin/tenants/:slug/changes-not-made`, which changes of the tenant's plan are due and were not
-made (`SC-ADM-076`), so a detail page of your own reads both from there
+made (`SC-ADM-078`), so a detail page of your own reads both from there
 ([What the operator sees](wire-the-backend.md#what-the-operator-sees)).
 
 ---

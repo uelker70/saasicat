@@ -20,7 +20,8 @@ import {
 
 import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
-import type { RetiredBundleVersion, RetiredPlanVersion } from './charges/charge-derivation.js';
+import type { RetiredPlanVersion } from './charges/a-move-that-comes-no-more.js';
+import type { RetiredBundleVersion } from './charges/charge-derivation.js';
 import { RETIREMENT_REPEAT_MONTHS, leavesTheVersionBy } from './retirement-reach.js';
 
 const KIND = 'version-retired';
@@ -109,17 +110,39 @@ export function isMovableBy(sub: SubscriptionUsageRecord, notice: VersionRetired
 }
 
 /**
+ * The moves not made by `by` that whatever takes `sub` off its version next
+ * leaves behind, as the notices among `records` announced them: those of the
+ * version it is on whose date has come, unless the subscription had ended by
+ * then. What the preview names, what the change charges and what the account
+ * reads for it all follow this one answer.
+ *
+ * A change the subscriber scheduled does not count here, also where it is due
+ * and comes before the move: the one that takes its place leaves the version
+ * instead, and the time since the date is still what the subscriber was told.
+ * Whether a run may still make a move is `dueRetirementMovesOf`.
+ */
+export function movesLeftBehindBy(
+    records: readonly SubscriptionNoticeRecord[],
+    sub: SubscriptionUsageRecord,
+    by: Date,
+): VersionRetiredNotice[] {
+    return retirementsOfItsVersion(toldRetirementNotices(records), sub).filter((notice) => {
+        const at = new Date(notice.effectiveAt);
+        return at <= by && !cancellationHasLanded(sub, at);
+    });
+}
+
+/**
  * The moves of `sub` that are due at `now` and that a run is still to make, as
- * the notices among `records` announced them.
+ * the notices among `records` announced them: what the account waits for and
+ * the runs make, not what a change leaves behind (`movesLeftBehindBy`).
  */
 export function dueRetirementMovesOf(
     records: readonly SubscriptionNoticeRecord[],
     sub: SubscriptionUsageRecord,
     now: Date,
 ): VersionRetiredNotice[] {
-    return retirementsOfItsVersion(toldRetirementNotices(records), sub).filter(
-        (notice) => new Date(notice.effectiveAt) <= now && isMovableBy(sub, notice),
-    );
+    return movesLeftBehindBy(records, sub, now).filter((notice) => isMovableBy(sub, notice));
 }
 
 /**

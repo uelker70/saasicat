@@ -6,9 +6,10 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import type { AddOnsOfAChangeShape, CatalogPlan, HttpClient } from '@saasicat/ui-vue';
+import type { CatalogPlan, HttpClient, RetirementSwitchShape } from '@saasicat/ui-vue';
 import {
     ERROR_MESSAGES_DE,
+    type AddOnPriceHeld,
     type RetirementSwitchTerms,
     type VersionRetiredNotice,
 } from '@saasicat/core';
@@ -23,12 +24,10 @@ import {
     dmsEnds,
     ending,
 } from './support/add-ons-of-a-switch.js';
+import { openForDecember } from './support/plan-change-previews.js';
 import { answeredUsage } from './support/server-days.js';
 
 const i18n = DEFAULT_I18N_DE;
-
-/** The switch as `GET billing/usage` names it: its price, and what it does to the add-ons. */
-type SwitchTerms = RetirementSwitchTerms & AddOnsOfAChangeShape;
 
 const plan = (id: string, name: string): CatalogPlan => ({
     id,
@@ -68,11 +67,12 @@ const RETIREMENT: VersionRetiredNotice = {
     lastDayToCancel: '2027-01-31',
     addOnsEnding: [],
     addOnsOverlapping: [],
+    addOnsRepriced: [],
 };
 
 function aSubscription(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: SwitchTerms | null = null,
+    retirementSwitch: RetirementSwitchShape | null = null,
 ) {
     return answeredUsage({
         plan: 'STANDARD',
@@ -130,11 +130,11 @@ const switches: unknown[] = [];
 /** What the switch answers instead of switching, where the server refuses it. */
 let switchRefusal: { status: number; body: unknown } | null = null;
 /** The terms the usage answers once the switch was refused, where they moved meanwhile. */
-let termsAfterTheRefusal: SwitchTerms | null = null;
+let termsAfterTheRefusal: RetirementSwitchShape | null = null;
 
 function aServer(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: SwitchTerms | null = null,
+    retirementSwitch: RetirementSwitchShape | null = null,
 ): HttpClient {
     const reply = (body: unknown, status = 200) => ({
         status,
@@ -182,7 +182,7 @@ afterEach(() => {
 
 async function aSection(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: SwitchTerms | null = null,
+    retirementSwitch: RetirementSwitchShape | null = null,
     words = i18n,
 ) {
     const wrapper = mount(TenantPlanSection, {
@@ -242,6 +242,66 @@ describe('a retired version, beside the plan', () => {
     });
 });
 
+// @requirement SC-SUB-062 — A retirement names what each add-on costs from its date
+describe('what each add-on costs from the date, on the card', () => {
+    const repriced = (
+        bundleName: string,
+        fields: Partial<VersionRetiredNotice['addOnsRepriced'][number]>,
+    ): VersionRetiredNotice['addOnsRepriced'][number] => ({
+        subscriptionBundleId: `sb-${bundleName}`,
+        bundleName,
+        billingCycle: 'MONTHLY',
+        heldNet: 5,
+        priceNet: 3,
+        fromDay: '2027-02-01',
+        ...fields,
+    });
+    const REPRICED = {
+        ...RETIREMENT,
+        addOnsRepriced: [
+            repriced('Lager', {}),
+            repriced('Archiv', {
+                billingCycle: 'YEARLY',
+                heldNet: 50,
+                priceNet: 120,
+                fromDay: '2027-02-16',
+            }),
+        ],
+    };
+    const said = () =>
+        [...(card()?.querySelectorAll('.sp-version-retired__add-on-price') ?? [])].map((line) =>
+            line.textContent?.trim(),
+        );
+
+    test('is said for each add-on, dearer and cheaper, in its own rhythm and from its own day', async () => {
+        await aSection(REPRICED);
+
+        expect(said()).toEqual([
+            'Ihr Zusatzpaket Lager kostet bis dahin weiter € 5.00 netto/Monat, ab dem 2027-02-01 € 3.00 netto/Monat.',
+            'Ihr Zusatzpaket Archiv kostet bis dahin weiter € 50.00 netto/Jahr, ab dem 2027-02-16 € 120.00 netto/Jahr.',
+        ]);
+    });
+
+    test('is said in English', async () => {
+        await aSection(REPRICED, null, DEFAULT_I18N_EN);
+
+        expect(said()[0]).toBe(
+            'Your add-on Lager keeps costing € 5.00 net/month until then, and € 3.00 net/month from 2027-02-01.',
+        );
+    });
+
+    test('is not said where no add-on costs another amount, nor by a server that does not state it', async () => {
+        await aSection(RETIREMENT);
+        expect(said()).toEqual([]);
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+
+        olderServer = true;
+        await aSection(REPRICED);
+        expect(card()?.textContent).toContain('Version 1 Ihres Pakets wird eingestellt');
+        expect(said()).toEqual([]);
+    });
+});
+
 /** The replacement costs ten more; the subscriber keeps paying 49 until the date. */
 const HELD: RetirementSwitchTerms = {
     priceNet: 59,
@@ -251,16 +311,16 @@ const HELD: RetirementSwitchTerms = {
 const buttonNamed = (wrapper: VueWrapper, label: string) =>
     wrapper.findAll('button').find((button) => button.text() === label);
 
-async function confirmingTheSwitch(retirementSwitch: SwitchTerms | null) {
-    const wrapper = await aSection(RETIREMENT, retirementSwitch);
-    await buttonNamed(wrapper, i18n.versionRetiredSwitch)!.trigger('click');
+async function confirmingTheSwitch(retirementSwitch: RetirementSwitchShape | null, words = i18n) {
+    const wrapper = await aSection(RETIREMENT, retirementSwitch, words);
+    await buttonNamed(wrapper, words.versionRetiredSwitch)!.trigger('click');
     await flushPromises();
     return wrapper;
 }
 
 const dialogText = () => document.body.querySelector('.sp-dialog__panel')?.textContent ?? '';
 
-// @requirement SC-SUB-032 — A subscriber may switch to the replacement early, at no more than they paid
+// @requirement SC-SUB-059 — A subscriber may switch to the replacement early, at no more than they paid
 describe('the switch to the replacement, before the date', () => {
     test('is offered where the subscription may take it, and not otherwise', async () => {
         const offered = await aSection(RETIREMENT, HELD);
@@ -346,7 +406,7 @@ async function confirmIt(): Promise<void> {
 
 const confirmation = () => document.body.querySelector('.sp-dialog__panel');
 
-// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+// @requirement SC-CHG-049 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('what switching early does to the add-ons beside the plan, asked before it is confirmed', () => {
     test('names an add-on that ends with what it credits, all of it to the account (Example G)', async () => {
         await confirmingTheSwitch({ ...HELD, ...dmsEnds(7.5) });
@@ -418,6 +478,154 @@ describe('what switching early does to the add-ons beside the plan, asked before
     });
 });
 
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+describe('what switching early still charges for the time before it, asked before it is confirmed', () => {
+    const saidOf = (sentence: string) => (confirmation()?.textContent ?? '').split(sentence).length;
+    const ONCE = 2;
+    const DMS_AND_DECEMBER: RetirementSwitchShape = {
+        ...HELD,
+        ...dmsEnds(5.32),
+        openPeriods: openForDecember(15, ['DMS']),
+    };
+
+    for (const [language, words, sentence] of [
+        [
+            'German',
+            DEFAULT_I18N_DE,
+            'Für DMS haben wir Ihnen € 15.00 netto noch nicht berechnet, für die Zeit vom 2026-12-01 bis 2026-12-31. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
+        ],
+        [
+            'English',
+            DEFAULT_I18N_EN,
+            'We have not yet charged you € 15.00 net for DMS from 2026-12-01 to 2026-12-31. We do so with the change and invoice it separately.',
+        ],
+    ] as const) {
+        test(`names the add-on, the days and the amount beside the credit, in ${language}`, async () => {
+            await confirmingTheSwitch(DMS_AND_DECEMBER, words);
+
+            expect(saidOf(sentence)).toBe(ONCE);
+        });
+    }
+
+    test('beside the credit, which goes to the account whole', async () => {
+        await confirmingTheSwitch(DMS_AND_DECEMBER);
+
+        expect(addOnsSaidIn(confirmation()).total).toBe(SAID.toAccount('€ 5.32'));
+    });
+
+    for (const [name, terms] of [
+        ['nothing is owed', { ...HELD, ...dmsEnds(5.32), openPeriods: null }],
+        ['the server does not state it', { ...HELD, ...dmsEnds(5.32) }],
+    ] as const) {
+        test(`says nothing where ${name}`, async () => {
+            await confirmingTheSwitch(terms);
+
+            expect(confirmation()).not.toBeNull();
+            expect(confirmation()!.textContent).not.toContain('noch nicht berechnet');
+        });
+    }
+});
+
+// @requirement SC-BUN-116 — An early switch of the plan holds the price of an add-on that costs more beside it
+describe('what switching early holds of the add-ons’ prices, asked before it is confirmed', () => {
+    const scanHeld = (
+        fields: Partial<AddOnPriceHeld>,
+        held: AddOnPriceHeld['held'] = { priceNet: 12, lastDay: '2027-01-31' },
+    ): AddOnPriceHeld => ({
+        subscriptionBundleId: 'booking-scan',
+        bundleName: 'Scan',
+        billingCycle: 'MONTHLY',
+        held,
+        priceNet: 20,
+        from: '2027-02-01',
+        ...fields,
+    });
+    const UNTIL_THE_DATE = [scanHeld({})];
+    /** Scan moves to a version at 14, 24 beside the replacement, on 1 January. */
+    const TWO_STAGES = [
+        scanHeld({ priceNet: 14, from: '2027-01-01' }, { priceNet: 12, lastDay: '2026-12-31' }),
+        scanHeld({ priceNet: 24 }, { priceNet: 14, lastDay: '2027-01-31' }),
+    ];
+    const A_YEAR = [
+        scanHeld(
+            { billingCycle: 'YEARLY', priceNet: 200, from: '2027-12-01' },
+            { priceNet: 120, lastDay: '2027-11-30' },
+        ),
+    ];
+    const said = () =>
+        [...(confirmation()?.querySelectorAll('.sp-version-retired__add-on-held') ?? [])].map(
+            (line) => line.textContent?.trim(),
+        );
+
+    for (const [what, words, addOnsHeld, sentences] of [
+        [
+            'one price in German',
+            DEFAULT_I18N_DE,
+            UNTIL_THE_DATE,
+            [
+                'Ihr Zusatzpaket Scan kostet bis einschließlich 2027-01-31 weiter € 12.00 netto/Monat, ab 2027-02-01 € 20.00 netto/Monat.',
+            ],
+        ],
+        [
+            'one price in English',
+            DEFAULT_I18N_EN,
+            UNTIL_THE_DATE,
+            [
+                'Your add-on Scan keeps costing € 12.00 net/month up to and including 2027-01-31, and € 20.00 net/month from 2027-02-01.',
+            ],
+        ],
+        [
+            'both prices of an add-on that moves before the date, in German',
+            DEFAULT_I18N_DE,
+            TWO_STAGES,
+            [
+                'Ihr Zusatzpaket Scan kostet bis einschließlich 2026-12-31 weiter € 12.00 netto/Monat, ab 2027-01-01 € 14.00 netto/Monat.',
+                'Ihr Zusatzpaket Scan kostet bis einschließlich 2027-01-31 weiter € 14.00 netto/Monat, ab 2027-02-01 € 24.00 netto/Monat.',
+            ],
+        ],
+        [
+            'both prices of an add-on that moves before the date, in English',
+            DEFAULT_I18N_EN,
+            TWO_STAGES,
+            [
+                'Your add-on Scan keeps costing € 12.00 net/month up to and including 2026-12-31, and € 14.00 net/month from 2027-01-01.',
+                'Your add-on Scan keeps costing € 14.00 net/month up to and including 2027-01-31, and € 24.00 net/month from 2027-02-01.',
+            ],
+        ],
+        [
+            'a year of an add-on, in its own rhythm',
+            DEFAULT_I18N_DE,
+            A_YEAR,
+            [
+                'Ihr Zusatzpaket Scan kostet bis einschließlich 2027-11-30 weiter € 120.00 netto/Jahr, ab 2027-12-01 € 200.00 netto/Jahr.',
+            ],
+        ],
+    ] as const) {
+        test(`says ${what}`, async () => {
+            await confirmingTheSwitch({ ...HELD, addOnsHeld }, words);
+
+            expect(said()).toEqual(sentences);
+        });
+    }
+
+    test('writes the name of an add-on as it is, whatever stands in it', async () => {
+        await confirmingTheSwitch({ ...HELD, addOnsHeld: [scanHeld({ bundleName: '$& {held}' })] });
+
+        expect(said()[0]).toContain('Ihr Zusatzpaket $& {held} kostet bis einschließlich');
+    });
+
+    test('says nothing where none is held, nor by a server that does not state it', async () => {
+        await confirmingTheSwitch({ ...HELD, addOnsHeld: [] });
+        expect(confirmation()).not.toBeNull();
+        expect(said()).toEqual([]);
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+
+        await confirmingTheSwitch(HELD);
+        expect(confirmation()).not.toBeNull();
+        expect(said()).toEqual([]);
+    });
+});
+
 // @requirement SC-ADM-026 — The administrator changes what the tenant pays; billing needs the billing permission
 describe('a retired version, read by a user who may not change the subscription', () => {
     test('is told, with neither the switch nor a cancellation offered, and why', async () => {
@@ -473,7 +681,7 @@ const ON_THE_DATE = {
         'Archive ist gekündigt und läuft bis 2027-02-15; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in Professional.',
 };
 
-// @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
 describe('what the move on the date does to the add-ons beside the plan, if the tenant does nothing', () => {
     test('names an add-on the replacement includes, with the date it ends on and no amount', async () => {
         await aSection({ ...RETIREMENT, ...DMS_ENDS_ON_THE_DATE });

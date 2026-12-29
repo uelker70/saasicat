@@ -203,7 +203,7 @@ describes; the payment that settles an invoice lifts its reason at once
 
 | Entity                                                           | Identity / uniqueness                                                                                           | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SubscriptionEnd` (`subscription_ends`)                          | `id`; one per `subscriptionId` and `endsAt`, at most one not lifted per `subscriptionId` (partial unique index) | One row per end of a subscription (`SC-CANC-027`): `endsAt`, the moment its cancellation landed, and `deletesOn`, the installation's day its tenant's data is deleted on. Never moved; `liftedAt` once a new subscription of the tenant lifted it (`SC-CANC-039`), when the row stays as history and a later end is a row of its own. `deletionHeldFrom` and `deletionHeldBy` say when the run first found the platform holding the deletion on its day or after it, and by what — a pilot, a suspension (`SC-PRIV-030`), a change of plan that is due and not made (`SC-PRIV-033`). |
+| `SubscriptionEnd` (`subscription_ends`)                          | `id`; one per `subscriptionId` and `endsAt`, at most one not lifted per `subscriptionId` (partial unique index) | One row per end of a subscription (`SC-CANC-027`): `endsAt`, the moment its cancellation landed, and `deletesOn`, the installation's day its tenant's data is deleted on. Never moved; `liftedAt` once a new subscription of the tenant lifted it (`SC-CANC-039`), when the row stays as history and a later end is a row of its own. `deletionHeldFrom` and `deletionHeldBy` say when the run first found the platform holding the deletion on its day or after it, and by what — a pilot, a suspension (`SC-PRIV-030`), a change of plan that is due and not made (`SC-PRIV-034`). |
 | `SubscriptionEndAnnouncement` (`subscription_end_announcements`) | `id`; one per `subscriptionId` and `endsAt`, at most one not lifted per `subscriptionId` (partial unique index) | One row per end its tenant confirmed with a deletion day (`SC-CANC-021`, `SC-CANC-029`): `endsAt`, the moment the end was to land then, `deletesOn`, the day the tenant was told, `readOnlyDays`, the period it was counted with, and who confirmed it when. Not an end. Never moved; `liftedAt` with the end it announced.                                                                                                                                                                                                                                                          |
 | `TenantExportDownload` (`tenant_export_downloads`)               | `id`; as many rows per `subscriptionId` as downloads were taken                                                 | One row per download of a tenant's full export taken after its subscription ended (`SC-PRIV-020`): `subscriptionId`, the end it was offered for, `downloadedAt`, the moment the application handed the file over — or, where it delivers the export itself, reported it delivered in full —, `downloadedBy`, who took it, as the audit log tags an actor, `downloadedByUserId`, the id the session named them by, and `size`, the file's bytes (`BIGINT`; never 0, since an empty export is refused). The tenant's acknowledgement that `SC-PRIV-024` names. Never moved.            |
 
@@ -567,39 +567,46 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     cancellation, the add-ons chosen at onboarding, a change of plan or plan
     version a tenant asks for, its cancellation of the subscription
     (`SC-CANC-040`), the activation at onboarding, the conclusion of a checkout
-    offer, the conversion of a trial (`SC-SUB-056`), and the runs that make a
-    scheduled change or a retirement's move on its date take the lock of
-    invariant 1 (`SC-BUN-098`), a run one tenant at a time, each on a
+    offer, the conversion of a trial (`SC-SUB-056`), the switch of an add-on to
+    another version a tenant takes (`SC-BUN-106`, `SC-BUN-107`), and the runs
+    that make a scheduled change or an add-on's scheduled switch, or a
+    retirement's move of a plan version or of an add-on's, on its date take the
+    lock of invariant 1 (`SC-BUN-114`), a run one tenant at a time, each on a
     transaction of its own. `SubscriptionBundleRepository.add`, `reactivate`,
-    `findById`, `cancel`, `endNow`, `openFirstPeriod` and `openNextPeriod`, the plan writes of
-    invariant 7, `cancelSubscription` and `convertTrial` write and read on the
-    transaction they are given, so a booking or a change and the ends it makes
-    stand or fall with the transaction that holds the lock, and the next holder
-    sees them only once that commits. A change of plan or plan version writes
-    its contract there too, through `SubscriptionContractRepository.supersede`
-    and `create` on that transaction (`SC-CHG-036`, `SC-CHG-037`). What a write was decided on — the
-    subscription, the add-ons running and the tenant's contracts running — is
-    read again on that transaction, the contracts through
+    `findById`, `cancel`, `endNow`, `moveToVersion`, `scheduleVersion`,
+    `unscheduleVersion`, `openFirstPeriod` and `openNextPeriod`, the plan writes
+    of invariant 7, `cancelSubscription` and `convertTrial` write and read on
+    the transaction they are given, so a booking or a change and the ends it
+    makes stand or fall with the transaction that holds the lock, and the next
+    holder sees them only once that commits. A change of plan or plan version,
+    the early switch to a retired version's replacement and a retirement's move
+    included, writes its contract there too, through
+    `SubscriptionContractRepository.supersede` and `create` on that transaction
+    (`SC-CHG-048`, `SC-CHG-037`, `SC-SUB-060`), and so do an add-on's switch,
+    made at once or on its date, and an add-on retirement's move (`SC-BUN-107`,
+    `SC-BUN-110`, `SC-BUN-109`). What a write was decided on — the subscription,
+    the add-ons running and the tenant's contracts running — is read again on
+    that transaction, the contracts through
     `SubscriptionContractRepository.list` with it; where any moved, nothing is
     written. The subscription is the record `findByTenantId` and
     `findByTenantIdLocked` answer, compared whole: both carry the change it
     schedules — `pendingPlan`, `pendingEffectiveAt`, `pendingBillingCycle` and
-    `pendingChangeVersionId` —, so a change the subscriber schedules anew in
-    its rhythm or version alone moves it too; a store that leaves the last two
-    off lets such a change pass unseen. They carry `billingWindow`,
-    `trialEndsAt` and `minimumTermUntil` as well, which say where a
-    cancellation lands. The lock is `FOR NO KEY UPDATE`: a second holder and a
-    write of the subscription's row wait for it, while a write that only refers
-    to the row through a foreign key — a booking stored without the lock, a
-    promo code redemption — does not (`SC-COMP-022`); a plan write that locks
-    the row itself takes the same lock, so it raises none.
+    `pendingChangeVersionId` —, so a change the subscriber schedules anew in its
+    rhythm or version alone moves it too; a store that leaves the last two off
+    lets such a change pass unseen. They carry `billingWindow`, `trialEndsAt`
+    and `minimumTermUntil` as well, which say where a cancellation lands. The
+    lock is `FOR NO KEY UPDATE`: a second holder and a write of the
+    subscription's row wait for it, while a write that only refers to the row
+    through a foreign key — a booking stored without the lock, a promo code
+    redemption — does not (`SC-COMP-022`); a plan write that locks the row
+    itself takes the same lock, so it raises none.
 28. **An end decided for a version or a period is written only on it.**
     `SubscriptionBundleRepository.cancel` and `endNow` take the version and the
     switch the caller read the booking on (`whileOn`) into the condition of
     their write: where the booking stands elsewhere, `cancel` refuses with
     `subscriptionBundleMovedMeanwhile` — after `subscriptionBundleGone` and
     `subscriptionBundleAlreadyCancelled` — and `endNow` answers null. Without
-    `whileOn` the version does not matter (`SC-BUN-090`). `cancel` takes the end
+    `whileOn` the version does not matter (`SC-BUN-115`). `cancel` takes the end
     of the period the caller dated the cancellation by in the same way
     (`whilePeriod`, null for a booking without a period): a period charged and
     opened meanwhile is not cut off (`SC-BUN-103`).
@@ -608,7 +615,7 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     is answered from a read, never from a statement that failed, so the
     transaction stays usable. `SubscriptionNoticeRepository.record` writes on
     the same transaction, so the record the account credits an add-on's rest
-    from exists exactly where its end does (`SC-BUN-087`).
+    from exists exactly where its end does (`SC-BUN-111`).
 30. **A run of an account and a cancellation take turns.**
     `SubscriberLedgerRepository.holdAccount` locks the subscriber's row until
     the transaction it is given ends, and a second caller waits. The run that
@@ -621,7 +628,7 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     renewal has opened moves each booking on to the last of them on that same
     transaction: `SubscriptionBundleRepository.openNextPeriod` is one
     conditional statement and answers null where the booking's period ends
-    elsewhere by now or its cancellation is not the one read (`SC-PRIC-151`).
+    elsewhere by now or its cancellation is not the one read (`SC-PRIC-153`).
 31. **A trial converts whole.** `TenantSubscriptionWritePort.convertTrial` is
     one conditional statement: it takes the row only while its status is
     `TRIAL`, its trial still ends when the caller read, neither cancellation

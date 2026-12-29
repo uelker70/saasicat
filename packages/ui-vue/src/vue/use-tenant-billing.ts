@@ -14,6 +14,7 @@
 import {
     BUNDLE_PRICE_LOOKUP_LIMIT,
     type AnnouncedDeletion,
+    type BookingPriceAtRetirement,
     type BundleRetirementSwitchResult,
     type BundleRetirementSwitchTerms,
     type BundleStanding,
@@ -23,6 +24,7 @@ import {
     type CalendarDay,
     type DaysAround,
     type OpenPeriodsWithDays,
+    type PlanRetirementSwitchTerms,
     type QuotedTaxBlockersView,
     type QuotedTaxView,
     type SubscriptionBundleDays,
@@ -118,12 +120,12 @@ export interface UsageSnapshotShape extends SubscriptionUsageDays {
      */
     retirement: VersionRetiredNoticeWithDays | null;
     /**
-     * What switching to the retirement's replacement now would cost, and what
-     * it would do to the add-ons beside the plan, where the subscription
-     * could. Null where it could not: no retirement pending, a trial, or
-     * something outstanding.
+     * What switching to the retirement's replacement now would cost, what it
+     * would do to the add-ons beside the plan and what it would still charge
+     * for the time before, where the subscription could. Null where it could
+     * not: no retirement pending, a trial, or something outstanding.
      */
-    retirementSwitch: (RetirementSwitchTerms & AddOnsOfAChangeShape & QuotedTaxBlockersView) | null;
+    retirementSwitch: RetirementSwitchShape | null;
     limits: {
         plan: string;
         quotas: Record<string, number>;
@@ -188,6 +190,11 @@ export interface PlanChangePreviewIssueShape {
     params?: Record<string, string | number | readonly string[]>;
     /** The names in `params` whose values are days (`writeDayParams`). */
     dayParams?: readonly string[];
+    /**
+     * Set where the reason is about the change scheduled before, which is due and
+     * cannot be made: the plan that change leads to.
+     */
+    scheduledChange?: { readonly planKey: string };
 }
 
 /**
@@ -199,8 +206,14 @@ export interface AddOnEndingShape {
     bundleName: string;
     /** What includes it, named: the plan, then each add-on that stays, comma-separated. */
     coveredBy: string;
-    /** The moment of the change (ISO), which is when the add-on ends. */
+    /** When the add-on ends (ISO): the moment of the change, unless `endedOn` names a day before it. */
     endsAt: string;
+    /**
+     * The day it ended on before the change, in the installation's zone: the
+     * date of a retirement whose replacement was to include it. Absent where it
+     * ends with the change.
+     */
+    endedOn?: CalendarDay;
     /** The unused rest of what was charged for it, net; 0 where nothing was. */
     creditNet: number;
 }
@@ -272,6 +285,19 @@ export interface ChargedBeforeAChangeShape {
  * are left out by a server that does not state them.
  */
 export type VersionOfferShape = Omit<VersionOfferWithDays, 'openPeriods'> &
+    QuotedTaxBlockersView &
+    ChargedBeforeAChangeShape;
+
+/**
+ * What the early switch to a retirement's replacement costs, as
+ * `GET billing/usage` states it: beside the price, what it does to the add-ons,
+ * what they go on costing until when (`addOnsHeld`), the tax and what refuses
+ * it for that tax, and what it still charges for the time before. All but the
+ * price is left out by a server that does not state it.
+ */
+export type RetirementSwitchShape = RetirementSwitchTerms &
+    Partial<Pick<PlanRetirementSwitchTerms, 'addOnsHeld'>> &
+    AddOnsOfAChangeShape &
     QuotedTaxBlockersView &
     ChargedBeforeAChangeShape;
 
@@ -566,6 +592,12 @@ export interface BundleAddPreviewShape extends AddOnsOfAChangeShape, QuotedTaxVi
         prorataDeltaNet: number;
     } | null;
     nextPeriodPriceNet: number | null;
+    /**
+     * What it costs once a retirement has moved the subscription to another
+     * plan, and from when; null where that changes nothing. Absent where a
+     * server answers that predates it.
+     */
+    priceAtRetirement?: BookingPriceAtRetirement | null;
     minimumTermMonths: number;
     minimumTermEndsAt: string | null;
     /**

@@ -19,6 +19,7 @@ import {
 } from '../dist/billing/index.js';
 import {
     ACTOR,
+    NOTHING_DUE_ON_THE_PLAN,
     NOW,
     REPLACEMENT,
     RETIRED,
@@ -46,7 +47,8 @@ async function announced(options = {}) {
 /**
  * The reminder run over `world`, asking the real switch what a switch now
  * would cost. `ahead` are the plans the subscriptions are set to move to;
- * `port` is the application's, the world's unless said.
+ * `port` is the application's, the world's unless said, and `planSteps` says
+ * what becomes of the steps of a plan that are due, none unless said.
  */
 function reminding(
     world,
@@ -57,6 +59,7 @@ function reminding(
         plansAhead,
         catalogue = world.catalogue,
         underContract = null,
+        planSteps = NOTHING_DUE_ON_THE_PLAN,
     } = {},
 ) {
     const plans = plansAhead ?? { of: async () => ahead, inRhythmOf: async () => ahead };
@@ -67,6 +70,9 @@ function reminding(
         world.usage,
         plans,
         { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
+        // Nothing frozen, charged, set, read of catalogues or written: only asked.
+        ...Array(5).fill(null),
+        planSteps,
     );
     return new BundleRetirementReminderService(
         world.notices,
@@ -79,6 +85,8 @@ function reminding(
         bypass,
         null,
         underContract,
+        null,
+        planSteps,
     );
 }
 
@@ -199,6 +207,73 @@ describe('the one reminder of an add-on retirement', () => {
                 notice.planKey,
             ]),
             [['sb-t2', 'STANDARD']],
+        );
+    });
+
+    // Both on Standard, where v2 is dearer than v1; on Pro it costs the same.
+    for (const [what, step] of Object.entries({
+        'the change to Pro': { change: true },
+        'the move to Pro by a retirement': {
+            ahead: [{ planKey: 'PRO', billingCycle: 'YEARLY', from: NOW, by: 'retirement' }],
+        },
+    })) {
+        for (const [isMade, reminded] of [
+            [true, ['sb-t2']],
+            [false, ['sb-t1', 'sb-t2']],
+        ]) {
+            test(`prices it beside Pro once ${what} is due and still made: ${isMade}`, async () => {
+                const evenOnPro = {
+                    ...REPLACEMENT,
+                    pricingOverrides: [{ planId: 'PRO', monthlyNet: '9.90', yearlyNet: '99.00' }],
+                };
+                const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
+                const world = await announced({ subscriptions, versions: [RETIRED, evenOnPro] });
+                if (step.change) {
+                    subscriptions[0] = subscriptionOf('t1', {
+                        pendingPlan: 'PRO',
+                        pendingBillingCycle: 'YEARLY',
+                        pendingEffectiveAt: NOW,
+                    });
+                }
+                const aheadOf = async ({ id }) => (id === 'sub-t1' && step.ahead ? step.ahead : []);
+
+                await reminding(world, {
+                    plansAhead: { of: aheadOf, inRhythmOf: aheadOf },
+                    planSteps: {
+                        dueStepsOf: async (tenantId) => ({
+                            waitedForSince: null,
+                            areStillToCome: tenantId === 't1' && isMade,
+                        }),
+                    },
+                }).remindDue(REMIND_AT);
+
+                assert.deepEqual(
+                    remindersSent(world.port).map((notice) => notice.subscriptionBundleId),
+                    reminded,
+                );
+            });
+        }
+    }
+
+    test('a trial is reminded at the price beside the plan it chose, which its conversion makes', async () => {
+        const evenOnPro = {
+            ...REPLACEMENT,
+            pricingOverrides: [{ planId: 'PRO', monthlyNet: '9.90', yearlyNet: '99.00' }],
+        };
+        const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
+        const world = await announced({ subscriptions, versions: [RETIRED, evenOnPro] });
+        subscriptions[0] = subscriptionOf('t1', {
+            status: 'TRIAL',
+            pendingPlan: 'PRO',
+            pendingBillingCycle: 'YEARLY',
+            pendingEffectiveAt: NOW,
+        });
+
+        await reminding(world).remindDue(REMIND_AT);
+
+        assert.deepEqual(
+            remindersSent(world.port).map((notice) => notice.subscriptionBundleId),
+            ['sb-t2'],
         );
     });
 
@@ -414,9 +489,10 @@ describe('the one reminder of an add-on retirement', () => {
 
 // @requirement SC-BUN-056 — Where staying put costs something, a booking is reminded once
 describe('the quarter-hour run and the add-on reminders', () => {
-    // @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
+    // @requirement SC-CHG-055 — What is due on the plan and on an add-on is made in the order of its dates
+    // @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
     // @requirement SC-BUN-060 — A subscriber is told once of each newer add-on version offered to a booking
-    test('reminds add-on bookings after the plans and before any move', async () => {
+    test('reminds last, the add-on bookings after the plans, once everything due is made', async () => {
         const calls = [];
         const run = (name, result) => async () => (calls.push(name), result);
         const told = { told: 0, failed: 0 };
@@ -437,17 +513,18 @@ describe('the quarter-hour run and the add-on reminders', () => {
 
         // The offers of add-ons are told beside the plan's; a switch taken
         // for a term's end is made after the moves, so a booking a retirement
-        // moved meanwhile is switched from the version it is on.
+        // moved meanwhile is switched from the version it is on. A reminder names
+        // what is still open once all of it is made.
         assert.deepEqual(calls, [
             'notices',
             'add-on offers',
             'retirement notices',
             'add-on retirement notices',
-            'reminders',
-            'add-on reminders',
             'moves',
             'add-on moves',
             'add-on switches',
+            'reminders',
+            'add-on reminders',
         ]);
     });
 });
@@ -474,9 +551,14 @@ describe('the day of an add-on reminder', () => {
                     world.usage,
                     plans,
                     { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
+                    ...Array(5).fill(null),
+                    NOTHING_DUE_ON_THE_PLAN,
                 ),
                 null,
                 { timeZone: 'Europe/Berlin' },
+                null,
+                null,
+                NOTHING_DUE_ON_THE_PLAN,
             );
         };
 

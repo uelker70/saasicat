@@ -148,9 +148,9 @@ const CASES = [
     },
 ];
 
-// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
 // @requirement SC-CHG-047 — A change made before a late renewal is quoted for the period that runs by then
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a change into a longer rhythm once the period is over', () => {
     for (const { when, orders = EITHER_ORDER, due, before, earlier, owed, ...lived } of CASES) {
         test(`${when}: ${due}`, async (t) => {
@@ -355,7 +355,7 @@ const refusedAs = (code) => (error) => {
 };
 
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a change that is not made leaves the month charged once, or not at all', () => {
     test('refused by the store after the month was charged: it stands, and no renewal charges it again', async (t) => {
         const tenant = await pastTheMonth(t);
@@ -481,8 +481,8 @@ describe('a change that is not made leaves the month charged once, or not at all
     });
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a scheduled change is due as the tenant asks for another', () => {
     const toEco = (tenant) => tenant.schedule({ plan: 'ECO', names: 'pv-eco', at: DECEMBER });
 
@@ -512,7 +512,7 @@ describe('a scheduled change is due as the tenant asks for another', () => {
 });
 
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('whatever else opens a window charges the time between as well', () => {
     test('an activation on a plan by the year, with an add-on it ends', async (t) => {
         const entries = [];

@@ -128,7 +128,7 @@ async function gone({ declared, ends, back }, ran, tenant = {}) {
 
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 // @requirement SC-PRIC-152 — A tenant coming back reads its first invoice, and what is charged beside it
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a return after an end the renewal job had not caught up with', () => {
     for (const { what, charged, rest, open, ...end } of ENDS) {
         for (const ran of [LATE_RUN, NO_RUN]) {

@@ -55,9 +55,9 @@
         </TenantCard>
 
         <!--
-            What ends, when, and what is credited, read from the server when the
-            question is asked rather than reckoned here: the credit is the unused
-            rest of what was charged, which only the account knows.
+            What ends, when, what is still charged for the time before and what is
+            credited, read from the server when the question is asked rather than
+            reckoned here: only the account knows what was charged and what was not.
         -->
         <TenantDialog
             :model-value="asking !== null"
@@ -73,6 +73,9 @@
             <p v-if="previewing" class="sp-feature-withdrawn__text">{{ i18n.loading }}</p>
             <template v-else-if="preview">
                 <p class="sp-feature-withdrawn__text">{{ dialogBody }}</p>
+                <p v-if="openPeriodsText" class="sp-feature-withdrawn__text">
+                    {{ openPeriodsText }}
+                </p>
                 <p class="sp-feature-withdrawn__text">{{ creditText }}</p>
                 <p v-if="deletionText" class="sp-feature-withdrawn__text">{{ deletionText }}</p>
                 <p v-if="preview.mayEnd === false" class="sp-feature-withdrawn__text" role="note">
@@ -124,6 +127,7 @@ import { useTenantFeatureWithdrawals, type HttpClient } from '@saasicat/ui-vue';
 import { deletionSentence } from '../announced-deletion.js';
 import { writeDay } from '../day-as-instant.js';
 import { messageText } from '../message-parts.js';
+import { openPeriodsOfAnEnd } from '../plan/open-periods.js';
 import { refusalMessage, refusalOf } from '../refusal-of.js';
 import { useTenantI18n } from '../tenant-i18n.js';
 import TenantButton from '../ui/TenantButton.vue';
@@ -284,6 +288,11 @@ const dialogBody = computed(() => {
 /** Until when the data can only be read after the end, and the day it is deleted on; null for a booking. */
 const deletionText = computed(() =>
     deletionSentence(i18n.value.deletionAnnounced, preview.value?.deletion, props.formatDate),
+);
+
+/** What the end still charges for the time before it; null where nothing is. */
+const openPeriodsText = computed(() =>
+    openPeriodsOfAnEnd(preview.value?.openPeriods, i18n.value.endAtOnceOpenPeriods, props),
 );
 
 const creditText = computed(() =>

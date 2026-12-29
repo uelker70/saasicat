@@ -36,21 +36,24 @@ describe('the bookings of a subscription', () => {
     });
 
     test('are ended in code-unit order', async () => {
-        const { account, store } = twoBookings();
-        const ends = new CoveredAddOnEndService(transactionsOver(account), store, null);
+        const { store } = twoBookings();
+        const ends = new CoveredAddOnEndService(store, null);
 
-        await ends.endAllOrNone({
-            tenantId: 't1',
-            subscriptionId: 'sub-1',
-            addOns: [LOWER, UPPER].map((subscriptionBundleId) => ({
-                subscriptionBundleId,
-                bundleName: subscriptionBundleId,
-                coveredBy: 'the plan',
-            })),
-            at: AT,
-            by: { kind: 'booking', bundleKey: 'PREMIUM' },
-            recorded: false,
-        });
+        await ends.endUnderTheLock(
+            {
+                tenantId: 't1',
+                subscriptionId: 'sub-1',
+                addOns: [LOWER, UPPER].map((subscriptionBundleId) => ({
+                    subscriptionBundleId,
+                    bundleName: subscriptionBundleId,
+                    coveredBy: 'the plan',
+                })),
+                at: AT,
+                by: { kind: 'booking', bundleKey: 'PREMIUM' },
+                recorded: false,
+            },
+            { tx: {}, running: await store.listActiveBySubscription('sub-1', AT) },
+        );
 
         assert.deepEqual(
             store.writes.map(([, id]) => id),

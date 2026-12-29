@@ -64,11 +64,8 @@ const ON_SALE = 'pv-sport-2';
 
 function buildPlanPreview({ blockers = [] } = {}) {
     return {
-        async versionOnSaleOf() {
-            return ON_SALE;
-        },
         async preview() {
-            return { blockers, addOnsEnding: [] };
+            return { blockers, target: { planVersionId: ON_SALE }, addOnsEnding: [] };
         },
     };
 }
@@ -496,7 +493,7 @@ test('atomic path: applyOnboardingSelection is used, sequential calls are avoide
     assert.equal(result.plan, 'SPORT');
 });
 
-// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 test('atomic path: the plan and the code are written on the transaction that holds the lock', async () => {
     const lockHeldOn = { held: 'the lock' };
     const writtenOn = [];
@@ -1321,7 +1318,7 @@ test('onboarding: the contract is written after the add-ons it books, so it name
     assert.deepEqual(events, ['book', 'freeze']);
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('onboarding brings the account up to date', () => {
     function recordingCharges({ fails = false } = {}) {
         return {

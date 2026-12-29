@@ -1,16 +1,17 @@
 // What a plan change a tenant asks for decides before it is written: read
 // against the subscription and the preview at one moment, refused where the
-// preview blocks it, where its contract could not be written, or where the
-// version or the add-ons it names are not those the page showed; otherwise
-// what the store writes — made now, with the add-ons the plan includes and the
-// contract it concludes, or scheduled for the date the preview names. The
+// preview blocks it, where its contract could not be written, where the change
+// scheduled before it is due and cannot be made, or where the version or the
+// add-ons it names are not those the page showed; otherwise what the store
+// writes — made now, with the add-ons the plan includes and the contract it
+// concludes, or scheduled for the date the preview names. The
 // contract of a change made now is the caller's to compose: before it, the
 // account charges what the window that ends still owes. It reads through the
 // application's ports, so it runs before the lock on the subscription the
 // change is written under (`BookingLock.writeAsDecided`), and writes nothing
-// but what is due and not made yet, the move of a retirement and the change
-// scheduled before: they are made first, and the tenant shown where that
-// leaves them.
+// but what is due and not made yet, the move of a retirement, the change
+// scheduled before and the steps of the add-ons: they are made first, and the
+// tenant shown where that leaves them.
 
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type {
@@ -41,25 +42,20 @@ import type {
     PlanChangePreviewDto,
     PlanChangePreviewService,
 } from './plan-change-preview.service.js';
-import type { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
-import type { RetirementMoveService } from './retirement-move.service.js';
+import { makesWhatItStandsOn, type MakesWhatIsDue } from './make-what-was-due.js';
 import { laterOf } from './charges/account-periods.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import type { TrialProjectionPort } from './tenant-billing.tokens.js';
 import { assertNamesTheVersionShown } from './version-shown.js';
 
 /** What a plan change is decided over. */
-export interface PlanChangeDeciders {
+export interface PlanChangeDeciders extends MakesWhatIsDue {
     readonly subscriptionUsage: SubscriptionUsagePort;
     readonly planPreview: PlanChangePreviewService;
     readonly subscriptionWrite: TenantSubscriptionWritePort;
     readonly contractFreeze: ContractFreezePort | null;
     readonly trialProjection: TrialProjectionPort | null;
     readonly settings: (AgreementSettings & Pick<PlanCatalogSettings, 'timeZone'>) | null;
-    /** Null where nothing makes the changes subscribers schedule. */
-    readonly dueChanges: Pick<PendingPlanMaterializationService, 'makeDueChangeOf'> | null;
-    /** Null where plan versions are not retired. */
-    readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null;
 }
 
 /** A plan change made now, as decided: what is written, the add-ons it ends, and the contract it concludes. */
@@ -112,15 +108,18 @@ export async function decidePlanChange(
         });
     }
 
-    // A retirement's move and a change scheduled before that are due and not
-    // made yet hold from their date, so this one is decided on the subscription
-    // they leave. The move comes first, as it does where both runs come on
-    // time: it keeps the change scheduled. The page showed what the change
-    // costs beside the plan before them, which is no answer any more: it is
-    // asked again.
-    const wasMoved = await ports.dueMoves?.makeDueMoveOf(tenantId, sub, at);
-    const wasChanged = await ports.dueChanges?.makeDueChangeOf(tenantId, sub, at);
-    if (wasMoved || wasChanged) throw new ConflictException(SUBSCRIPTION_CHANGED);
+    // A retirement's move, a change scheduled before and the steps of the
+    // add-ons that are due and not made yet hold from their date, so this one is
+    // decided on what they leave. The page showed what the change costs beside
+    // the plan and the add-ons before them, which is no answer any more: it is
+    // asked again, once for all of them. A
+    // change scheduled that cannot be made refuses this one: beside the plan it
+    // leaves, a tenant who moved from the year to the month would be told, and
+    // charged, one more year. Where a move was made before it, the page is asked
+    // again first, and refused then.
+    const due = await makesWhatItStandsOn(ports, tenantId, sub, at);
+    if (due.isMoved) throw new ConflictException(SUBSCRIPTION_CHANGED);
+    if (due.refusal) throw due.refusal;
 
     // A cancellation is measured against the term of the cycle it was
     // declared under, so that cycle cannot change while it is outstanding.
@@ -311,6 +310,10 @@ export async function decidePlanChange(
                 planVersionId: decision.target.planVersionId,
                 boundAt: period?.start ?? at,
                 addOnsEnding: decision.addOnsEnding,
+                addOnsEndAt: at,
+                addOnMoved: null,
+                terms: null,
+                onlyAsSuccessor: false,
             },
             intended: contractUnlessTrialOf(sub, at, cycle),
         },

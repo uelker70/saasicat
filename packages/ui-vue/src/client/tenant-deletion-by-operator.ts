@@ -208,7 +208,7 @@ function exportWordingOf(
 /**
  * What the deletion takes along of the tenant's account, a sentence for each currency; empty
  * where nothing is open, and where nobody can tell, which the hold it is named by says
- * (`SC-ADM-077`). While a change of plan is due and not made it is not all of it, so it is said
+ * (`SC-ADM-079`). While a change of plan is due and not made it is not all of it, so it is said
  * of the time before the change, beside what is lost of the time since: the hold says that, and
  * where whether the tenant is a pilot is not known, which hides that hold, it is said here.
  */

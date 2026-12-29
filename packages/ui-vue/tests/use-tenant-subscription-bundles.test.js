@@ -194,7 +194,7 @@ describe('useTenantSubscriptionBundles', () => {
         });
     });
 
-    // @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+    // @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
     test('switchToReplacement() posts the version shown to the booking’s switch, then reloads', async () => {
         const { http, calls } = httpReturning({ body: { heldUntilDay: '2027-01-31' } });
 
@@ -214,7 +214,7 @@ describe('useTenantSubscriptionBundles', () => {
         );
     });
 
-    // @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+    // @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
     test('acceptVersionOffer() posts the version shown to the booking’s offer, then reloads', async () => {
         const answer = { immediate: false, takesEffectAt: '2026-11-01T00:00:00.000Z' };
         const { http, calls } = httpReturning({ body: answer });
@@ -247,7 +247,7 @@ describe('useTenantSubscriptionBundles', () => {
         });
     });
 
-    // @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+    // @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
     test('load() reads a switch scheduled for the end of the term as a date', async () => {
         const { http } = httpReturning({
             body: [

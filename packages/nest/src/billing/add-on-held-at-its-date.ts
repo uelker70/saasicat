@@ -1,10 +1,10 @@
 // Whether a booking's own move at its date — onto the version it took for the
-// end of its term (`SC-BUN-081`), or onto the replacement of a retirement it
+// end of its term (`SC-BUN-110`), or onto the replacement of a retirement it
 // was told of (`SC-BUN-080`) — would land on a version that the plan of that
 // day and the other add-ons already hold whole. Moved, the booking would be
 // paid for twice from then on; ended, it takes nothing away, since the plan
 // and those add-ons bring every feature of it. So it ends at its date instead
-// (`SC-BUN-095`), asked of the plan the subscription is on that day
+// (`SC-BUN-113`), asked of the plan the subscription is on that day
 // (`planOnTheDate`) rather than the one it happens to be bound to when the run
 // comes, and of each other add-on on the version it runs on that day rather
 // than the one it is on when the run comes.
@@ -12,13 +12,13 @@
 // The bookings due to move by that day are weighed together
 // (`addOnsADateEnds`): of two whose versions hold each other with the plan,
 // the dearer ends and the other moves, as a change of plan decides it
-// (`SC-CHG-039`). Each run asks for the one booking it makes the step of, so
+// (`SC-CHG-054`). Each run asks for the one booking it makes the step of, so
 // the runs of one day end the same bookings whichever comes first: one an
 // earlier run ended is gone from what is read, and one it moved runs on the
 // version it was weighed on, now with no step due, and holds what it held.
 // Bookings not due by then never end here; they hold features for those due —
 // unless a change of plan scheduled for that very moment is still to be made:
-// its run weighs every booking (`SC-CHG-039`), so the booking is weighed as it
+// its run weighs every booking (`SC-CHG-054`), so the booking is weighed as it
 // will be. Every booking, due or not, holds for another only what it keeps
 // past the date (`featuresKeptPast`): a feature it moves on without
 // afterwards would be lost then, had another ended for it.
@@ -30,7 +30,6 @@
 import {
     addsToAQuota,
     assertBillingCycle,
-    type AddOnEndedBy,
     type AddOnEnding,
     type BillingCycle,
     type BundleVersionRow,
@@ -54,7 +53,7 @@ import {
 } from './coverage-by-todays-names.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
-import type { CoveredAddOn, CoveredAddOnEndService, EndedBooking } from './end-covered-add-ons.js';
+import type { CoveredAddOn } from './end-covered-add-ons.js';
 import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { planOnTheDate } from './retirement-replacement-held.js';
@@ -153,7 +152,7 @@ export async function heldAtItsDate(
  * Weighed as the bookings due that day are (`addOnsADateEnds`) — unless the
  * change of plan the subscription scheduled lands at that very moment: the run
  * that makes it weighs every booking running then, one with no step of its own
- * too (`SC-CHG-039`), so the booking is weighed as that run weighs it, and
+ * too (`SC-CHG-054`), so the booking is weighed as that run weighs it, and
  * ends whether that run comes first or not.
  */
 async function endingOnTheDate(
@@ -223,43 +222,4 @@ export function unreadAtItsDateMessage(unread: UnreadPlans): string {
         'plan and the other add-ons already hold the version they move onto cannot be read. They ' +
         `stay on the version they are on, and the next run asks again: ${named}`
     );
-}
-
-/**
- * Ends the booking `addOn` names at `at`, recorded where `recorded`, instead
- * of moving it, the end and its record on one transaction
- * (`endAllOrNone`): the bookings ended, to put back where the contract that
- * names the end cannot be written; `'changed'` where the booking moved since
- * the run read it — onto another version, to another switch, or out of the
- * cancellation it was read with — nothing was ended or recorded, and the next
- * run decides afresh; or the failure of a store, with nothing ended or
- * recorded. Never throws.
- *
- * The end is written only while the booking stands on the version and the
- * switch the run decided for (`CoveredAddOn.readOn`): the store's write holds
- * that condition, so a move of the tenant's landing at any moment before it
- * leaves the booking running, with no record of an end.
- */
-export async function endInsteadOfMoving(
-    addOnEnds: CoveredAddOnEndService,
-    asked: {
-        readonly tenantId: string;
-        readonly subscriptionId: string;
-        readonly addOn: CoveredAddOn;
-        readonly at: Date;
-        readonly by: AddOnEndedBy;
-        readonly recorded: boolean;
-    },
-): Promise<readonly EndedBooking[] | 'changed' | { readonly failed: unknown }> {
-    const { ended, changed, stoppedBy } = await addOnEnds.endAllOrNone({
-        tenantId: asked.tenantId,
-        subscriptionId: asked.subscriptionId,
-        addOns: [asked.addOn],
-        at: asked.at,
-        by: asked.by,
-        recorded: asked.recorded,
-    });
-    if (stoppedBy) return { failed: stoppedBy.error };
-    if (changed.length > 0) return 'changed';
-    return ended;
 }

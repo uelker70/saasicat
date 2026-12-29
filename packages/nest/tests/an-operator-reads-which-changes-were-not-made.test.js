@@ -84,7 +84,7 @@ async function theAdministration(t, { hasContract = true, ...options } = {}) {
 const codesOf = ({ body }) =>
     body.changesNotMade.flatMap(({ reasons }) => reasons.map(({ code }) => code));
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('who reads which changes of a tenant’s plan were not made', () => {
     for (const on of PLATFORMS) {
         test(`${on.name}: the operator, with the reason and without the error the log holds`, async (t) => {
@@ -162,7 +162,7 @@ describe('who reads which changes of a tenant’s plan were not made', () => {
     });
 });
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('how it is read', () => {
     test('the tenant, its subscription and the log past the row-level policy of the tenants', async (t) => {
         const { admin } = await theAdministration(t);
@@ -183,7 +183,7 @@ describe('how it is read', () => {
     });
 });
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 // @requirement SC-COMP-008 — An implementation offers only what it can actually answer
 describe('where it is announced', () => {
     const announced = async (admin) =>

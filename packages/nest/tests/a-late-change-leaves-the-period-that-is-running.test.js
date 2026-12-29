@@ -95,7 +95,7 @@ describe('what follows on the day a late change is made', () => {
 });
 
 // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('the periods between the date of a change and its run', () => {
     costsInEveryOrder(
         'from one month to another, with an add-on',

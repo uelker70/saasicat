@@ -1386,22 +1386,22 @@ With joins on, the start is refused where the bundle has no `subscriberJoinRepos
 schema lacks a table a join moves — a model the client was generated without, or a table the
 database does not have; name it in `notAdopted` — and where a table lacks its trigger.
 
-The operator joins in the subscriber's record, announced as `subscribers.join`: `POST
-admin/subscribers/:id/join/preview` with `intoSubscriberId` shows both side by side, what moves and
-what the earlier record takes, and `POST admin/subscribers/:id/join` with `kind: 'same-entity'`, a
-`reason` and the preview's `previewDigest` joins them, behind the second factor — refused with
-`SUBSCRIBER_JOIN_PREVIEW_CHANGED` and the new `preview` where anything changed since. The preview
-names each invoice of the earlier subscriber with something written off in `writtenOff` — its
-number, the amount, the day, what is owed beside it, and the reason an earlier join kept it so —
-and each one the subscriber joined brings kept written off in `writtenOffMoving`, which moves as it
-is. The join takes every one in `writtenOff` back, owed again, unless `keepWrittenOff` names it with
-a reason of one line (`SC-ADM-065`, `SC-PRIC-125`). One taken back is collected with the payment
-method the customer brought, by card in the next run and by direct debit after its announcement,
-even one entered before what last opened the invoice was decided, and holds the tenant back until it
-is paid. Of one kept, what stands written off is not asked of the tenant, whose list shows an
-invoice written off for all it owes as one with nothing to pay; what is owed beside it, `stillOwed`
-in the preview, is owed, collected and holds the tenant back either way. The audit log records
-`SUBSCRIBER_JOINED`, with each invoice kept and its reason, and
+The operator joins in the subscriber's record, announced as `subscribers.join`:
+`POST admin/subscribers/:id/join/preview` with `intoSubscriberId` shows both side by side, what
+moves and what the earlier record takes, and `POST admin/subscribers/:id/join` with
+`kind: 'same-entity'`, a `reason` and the preview's `previewDigest` joins them, behind the second
+factor — refused with `SUBSCRIBER_JOIN_PREVIEW_CHANGED` and the new `preview` where anything changed
+since. The preview names each invoice of the earlier subscriber with something written off in
+`writtenOff` — its number, the amount, the day, what is owed beside it, and the reason an earlier
+join kept it so — and each one the subscriber joined brings kept written off in `writtenOffMoving`,
+which moves as it is. The join takes every one in `writtenOff` back, owed again, unless
+`keepWrittenOff` names it with a reason of one line (`SC-ADM-065`, `SC-PRIC-125`). One taken back is
+collected with the payment method the customer brought, by card in the next run and by direct debit
+after its announcement, even one entered before what last opened the invoice was decided, and holds
+the tenant back until it is paid. Of one kept, what stands written off is not asked of the tenant,
+whose list shows an invoice written off for all it owes as one with nothing to pay; what is owed
+beside it, `stillOwed` in the preview, is owed, collected and holds the tenant back either way. The
+audit log records `SUBSCRIBER_JOINED`, with each invoice kept and its reason, and
 `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` for each one taken back. Each other refusal has its code
 in the [error codes](../reference/error-codes.md): no reason, another legal entity declared, the
 same subscriber, either joined already, either with a tenant whose deletion has begun and not
@@ -1454,7 +1454,7 @@ none is in scope, or the one found lacks `findVersionById` or `findActivePlanVer
 refused and says which.
 
 The platform brings an account up to date where it writes a change itself: after onboarding, a plan
-change — made at once, or on its date by `materializeDuePlanChanges` (`SC-PRIC-147`) —, a switch or
+change — made at once, or on its date by `materializeDuePlanChanges` (`SC-PRIC-155`) —, a switch or
 a move to another version, an add-on booking, a return and the
 [conversion of a trial](#a-trial-becomes-a-paid-subscription). Your application calls it where it
 writes one, and from the job that renews billing periods:
@@ -1484,11 +1484,13 @@ which of your two jobs comes first: see
 A tenant can act while your renewal is behind. What opens a billing window of its own then — a plan
 change into another rhythm, an activation, a return — charges the periods you skipped before it
 does, so your job finds nothing left of them and charges none twice. An upgrade in the same rhythm,
-or a newer version of the plan, does so for an add-on it ends, and leaves the rest to your job. Either
-moves each booking it charges on to the last period charged, through `openNextPeriod` of the
-`SubscriptionBundleRepository`; read each tenant's rows as you renew them, or a row read earlier writes
-over that. What stays uncharged is named in `SC-PRIC-151`: a period cut short by an end made at once
-under a feature withdrawal, for example.
+a newer version of the plan or the early switch to a retired version's replacement does so for an
+add-on it ends, and leaves the rest to your job. Where a retirement's move was due and never came,
+each of them, the early switch aside, also charges what waited for it (`SC-PRIC-156`). Each moves
+the bookings it charges on to the last period charged, through `openNextPeriod` of the
+`SubscriptionBundleRepository`; read each tenant's rows as you renew them, or a row read earlier
+writes over that. What stays uncharged is named in `SC-PRIC-153`: a period cut short by an end made
+at once under a feature withdrawal, for example.
 
 The windows to write are what `computeNextPeriod` answers for the subscription and
 `computeNextBundlePeriod` for each booking, both from `@saasicat/nest/billing`: the one period that
@@ -1512,7 +1514,7 @@ Declared later on the day a period ended, where no notice is owed, it takes effe
 at once where an add-on was booked since; no further period is opened (`SC-CANC-045`). Where a plan
 change charged the next period and was then refused, it takes effect at the end of that one. A row stays
 as well where a plan change was due before the end and is not made yet: the run that makes it writes
-the last period and charges the months itself (`SC-PRIC-151`). A change into the year that the end
+the last period and charges the months itself (`SC-PRIC-153`). A change into the year that the end
 settles (`SC-CANC-043`) is never made, so the row moves on past it; `pendingBillingCycle` is what
 tells the two apart, and without it the row stays there too.
 
@@ -1599,7 +1601,7 @@ booking's bundle version as `sourceVersionId` on its line, which is how the jour
 writing the contract failed after a booking, the next call writes it again, so that the booking has
 a contract line to be charged under.
 
-The call also brings the contract in line where the add-ons moved without it (`SC-BUN-094`): a run
+The call also brings the contract in line where the add-ons moved without it (`SC-BUN-108`): a run
 moved a booking onto another version while the tenant was in its trial, or the contract of a
 cancellation could not be written. A contract that has not begun is written again from its own
 start, one that has begun from now, line for line — the prices and terms agreed stay, the discounts
@@ -1610,34 +1612,40 @@ that names no `sourceVersionId` is left as it is, since the line may be that ver
 
 Your freeze source prices each booking with `resolveBundlePriceNet(version, planKey, cycle)` from
 `@saasicat/nest/billing`: the add-on's price for the plan where it carries one, its own otherwise.
-It is the rule the public catalogue quotes each plan's price by (`planPrices`, `SC-MKT-030`), and the
-booking preview and a checkout offer price by, so the contract takes what the prospect was shown.
-Where it answers `null`, the add-on has no price beside that plan in that rhythm: refuse the freeze
-with an error rather than write a line at 0, which would record a price nobody agreed to.
-The contract of a plan change does not ask your source for the add-ons: it is composed before the
+It is the rule the public catalogue quotes each plan's price by (`planPrices`, `SC-MKT-030`), and
+the booking preview and a checkout offer price by, so the contract takes what the prospect was
+shown. Where it answers `null`, the add-on has no price beside that plan in that rhythm: refuse the
+freeze with an error rather than write a line at 0, which would record a price nobody agreed to. The
+contract of a plan change, of the early switch to a retired version's replacement, or of a
+retirement's move on its date, does not ask your source for the add-ons: it is composed before the
 change is written, so the platform reads the bookings that run on itself and prices them by this
-rule beside the new plan. A price your source works out by a rule of its own is not in that
+rule beside the new plan. Nor does the contract of an add-on version a tenant switches to at once,
+beside the plan they are on. A price your source works out by a rule of its own is not in that
 contract; put it into the add-on version's `pricingOverrides`.
 
-A plan change and the contract it ends in are one (`SC-CHG-036`). The platform composes the contract
+A plan change and the contract it ends in are one (`SC-CHG-048`). The platform composes the contract
 before it writes a change — at once through `POST billing/plan`, as the switch to a newer version
-through `POST billing/version-offer/accept`, or a scheduled one that comes due — and writes both on
-one transaction, with the ends of the add-ons the plan includes. What becomes of a change that
-cannot be written that way depends on why:
+through `POST billing/version-offer/accept`, as the early switch to a retired version's replacement
+through `POST billing/retirement/switch`, a scheduled one that comes due, or a retirement's move on
+its date — and writes both on one transaction, with the ends of the add-ons the plan includes. What
+becomes of a change that cannot be written that way depends on why:
 
-| why                                                                                                                                          | made at once                                                   | scheduled                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| the contract is refused: the subscriber, the tax decided for them, a plan not sold in the rhythm, an add-on that is not sold beside the plan | refused with the contract's code                               | stays due, `reason: 'contract-refused'` with the code                                       |
-| what it was composed from moved: the subscription, its add-ons or contracts, the tax rate, a promo code redeemed                             | `409 SUBSCRIPTION_CHANGED`; the page asks again                | decided again; after `BOOKING_ATTEMPTS`, `'subscription-moved'`                             |
-| a store failed, also as the transaction was committed                                                                                        | `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; the tenant tries again | stays due, `'contract-not-written'`, `'add-ons-not-ended'` or `'failed'`, each with `error` |
-| your query describes the change otherwise than the subscription schedules it                                                                 | does not arise                                                 | stays due, `'query-disagrees'` with both readings in `error` (`SC-CHG-043`)                 |
+| why                                                                                                                                          | made at once                                                                                                                                                            | scheduled                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| the contract is refused: the subscriber, the tax decided for them, a plan not sold in the rhythm, an add-on that is not sold beside the plan | refused with the contract's code                                                                                                                                        | stays due, `reason: 'contract-refused'` with the code                                                                           |
+| what it was composed from moved: the subscription, its add-ons or contracts, the tax rate, a promo code redeemed                             | `409 SUBSCRIPTION_CHANGED`; the page asks again                                                                                                                         | decided again; after `BOOKING_ATTEMPTS`, `'subscription-moved'`                                                                 |
+| a store failed, also as the transaction was committed                                                                                        | `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; the tenant tries again                                                                                                          | stays due, `'contract-not-written'`, `'add-ons-not-ended'` or `'failed'`, each with `error`                                     |
+| your query describes the change otherwise than the subscription schedules it                                                                 | does not arise                                                                                                                                                          | stays due, `'query-disagrees'` with both readings in `error` (`SC-CHG-043`)                                                     |
+| the move of a retirement that was due before it cannot be made                                                                               | made all the same, unless a scheduled change waits for the move (`SC-CHG-051`)                                                                                          | stays due, `'retirement-move-not-made'`, where the move was due on an earlier day; the move's own entry says why (`SC-CHG-052`) |
+| a switch or a move of an add-on that was due before it cannot be made                                                                        | made all the same; the add-on is charged at the version it ran on, and not at all from the date of the step where the tenant takes a newer version of it (`SC-CHG-055`) | stays due, `'add-on-step-not-made'`; the entry of the add-on's own step says why                                                |
 
 Two causes end in the row of a store that failed, though none is down and trying again does not help.
 The error in the log, and in the audit entry of a scheduled change, names them:
 
 - **The version the change names cannot be read.** Your plan repository's `findVersionById` answers
   `null` for it. The change is refused rather than made at the version on sale, which may cost
-  something else. Bring the version back into the store, or have the tenant choose again.
+  something else. Bring the version back into the store. Before the date of a scheduled change, the
+  tenant can also choose again.
 - **The subscription is on another version than the contract names.** Your own
   `TenantSubscriptionWritePort.changePlanImmediate` has to write `quotedPlanVersionId` to the
   subscription, or keep the version bound where `keepsBoundVersion` is set, on the `tx` it is given.
@@ -1646,8 +1654,10 @@ Nothing of the change stands in any of them, so nothing is put back. A scheduled
 due is tried again by every later call of `PendingPlanMaterializationService.materializeDuePlanChanges`
 (`SC-CHG-037`). The platform audits it once per change and reason as `SCHEDULED_PLAN_CHANGE_FAILED`,
 by the actor `job:platform:scheduled-plan-changes`, with the `reason` above; refused for one add-on
-and then for another, it is audited for each. An add-on it ends that
-could not be read or ended is described under
+and then for another, it is audited for each. A retirement's move stays due for the same reasons as
+a scheduled change, except the last two, and has its own entry
+([Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions)). An
+add-on either ends that could not be read or ended is described under
 [An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include).
 
 Three of a scheduled change's refusals need somebody to act, because an add-on that runs on does not
@@ -1660,20 +1670,22 @@ an add-on version whose terms changed since, reaches the run. The entry names th
   choose again.
 - **From that date on**, ending the booking does not help, since the add-on ran on the date. Nor can
   the administration give the version another price: one that is published and booked is not edited
-  (`BUNDLE_VERSION_NOT_EDITABLE`). While the subscription runs, have the tenant choose again: the
-  plan they choose takes the place of the one that cannot be made, and the time since its date is
-  charged at the plan they are on (`SC-CHG-042`). Or put right in your application what it wrote —
-  the terms of the version, or the change it scheduled —, and the next run makes the change; once
-  the subscription has ended, only that is left, or the operator's own deletion.
+  (`BUNDLE_VERSION_NOT_EDITABLE`). Nor can the tenant choose another plan, the one they are on
+  included, or come back after an end: each is refused with the same code until the change is made
+  (`SC-CHG-051`). They can still cancel. Put right in your application what it wrote — the terms of
+  the version, or the change it scheduled —, and the next run makes the change, or the tenant's next
+  click does. Where you take the scheduled change back altogether, the time since its date is
+  charged at the plan they are on. Once the subscription has ended, that is what is left, or the
+  operator's own deletion.
 
 Until then the tenant stays on the plan it has, and is charged nothing from the date of the change
 on ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). Where its subscription
-ends meanwhile, its data is not deleted on its day either (`SC-PRIV-033`); where the change can
+ends meanwhile, its data is not deleted on its day either (`SC-PRIV-034`); where the change can
 never be made, the operator deletes the tenant with their own hand and gives up what is not charged
 ([Deleting a tenant with the operator's own hand](#deleting-a-tenant-with-the-operators-own-hand)).
 
 A scheduled change is not withdrawn on its own: what the tenant chooses next takes its place, the plan
-and rhythm they are on included.
+and rhythm they are on included, unless it was due by then and cannot be made (`SC-CHG-051`).
 
 A promo code redeemed in the moment between the change's last look and its commit is not in the
 contract; redeem codes before a change, or refuse one while a change is being made.
@@ -1687,10 +1699,10 @@ offer sold at the catalogue's prices, and the plan route changes such a plan (`S
 
 With a charge journal, whatever of the platform opens a billing window charges around it as the
 renewal job above does: first what the subscription owes for the periods before it, at the price it
-had and also where your renewal had not opened them yet (`SC-PRIC-148`, `SC-PRIC-151`), then the new
+had and also where your renewal had not opened them yet (`SC-PRIC-148`, `SC-PRIC-153`), then the new
 period. That holds for a scheduled change made by
 `materializeDuePlanChanges`, whose invoice so follows then and not with the next renewal
-(`SC-PRIC-147`), for a plan change made at once into a longer rhythm, for an activation and for a
+(`SC-PRIC-155`), for a plan change made at once into a longer rhythm, for an activation and for a
 return. Where the first charge cannot be written, the scheduled change stays due and the next call
 tries again — the log says so, the audit log does not —, and the plan change, the activation and the
 return fail with nothing written; a first activation, before which nothing is owed, does not ask for
@@ -1760,7 +1772,7 @@ Without the port nothing makes a scheduled change: the tenant stays on the plan 
 and is charged for it. The start says so once in the log, as a warning that begins with "Tenants can
 schedule a change of plan here, and nothing makes it on its date".
 
-**The price holds from the date, however late the job runs** (`SC-PRIC-147`). A tenant who moves
+**The price holds from the date, however late the job runs** (`SC-PRIC-155`). A tenant who moves
 from 99 to 49 a month on 1 December, and whose change is made on 5 January, is charged 49 for
 December and 49 for January. While the change is due and not made, the account charges nothing from
 its date on, add-ons included, and each call of `recordDueCharges` says in the log which tenant
@@ -1770,21 +1782,60 @@ audit log means that this tenant gets no invoice from the date on until somebody
 Nor is it deleted before that, once its subscription has ended
 ([What happens on the day](#what-happens-on-the-day)).
 
-**The tenant's page says so too** (`SC-ADM-076`): `TenantDetailPage` shows a change that is due and
-not made above everything else, with its day, what that means for what is charged, and the reason the
-audit log holds. The move of a retirement
+**The tenant's page says so too** (`SC-ADM-078`): `TenantDetailPage` shows a change that is due and
+not made above everything else, with its day, what that means for what is charged, and the reason
+the audit log holds. The move of a retirement
 ([Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions)) that
-was not made is shown the same way; the plan alone waits for that one, and the add-ons go on being
-charged. A failed attempt is shown at once. Without one, the page waits two days for the run, then
-says that no attempt is on record: your job does not run, or `findDuePendingPlanChanges` does not
-name this tenant. The reason is read through the persistence bundle's `AuditQueryPort`, or yours as
-`adapters.auditQuery`; without either the page shows the change after those two days and says that it
-cannot read the audit log. Where the platform writes your contracts (`contractFreeze`), a scheduled
-change without an attempt it can read is not shown for a tenant that never had a contract, since
-your application may leave that change out until the tenant concludes one. Without
-`tenantBilling.pendingPlanQueryPort` the page says after two days that the platform makes no
-scheduled changes in this installation, and, while a contract is in force, that the previous plan is
-still being charged — unless the plan waits for the move of a retirement as well.
+was not made is shown the same way, and the account waits for that one as well, the add-ons included
+(`SC-PRIC-154`). That holds after the subscription has ended as well, since the next run still makes
+the move; one ended at once is not shown any more, since no run makes its move and the end charged
+that time (`SC-PRIC-156`). A failed attempt is shown at once. Without one, the page waits two days
+for the run, then says that no attempt is on record: your job does not run, or
+`findDuePendingPlanChanges` does not name this tenant. The reason is read through the persistence
+bundle's `AuditQueryPort`, or yours as `adapters.auditQuery`; without either the page shows the
+change after those two days and says that it cannot read the audit log. Where the platform writes
+your contracts (`contractFreeze`), a scheduled change without an attempt it can read is not shown
+for a tenant that never had a contract, since your application may leave that change out until the
+tenant concludes one. Without `tenantBilling.pendingPlanQueryPort` the page says after two days that
+the platform makes no scheduled changes in this installation, and, while a contract is in force,
+that the previous plan is still being charged — unless the plan waits for the move of a retirement
+as well.
+
+**A retirement's move that was due before the change is made first** (`SC-CHG-052`), whichever of the
+two jobs comes first. A tenant at 99 whose version is replaced by one at 94 on 1 December, and who
+chose a plan at 29 from the 2nd, is charged 94 for the month from 1 December. Made first, the change
+would take them off the version retired, no run would move them any more, and nobody would charge the
+days in between. Where the move cannot be made, the change stays due as `retirement-move-not-made`,
+and as `failed` where a store failed as it was asked whether one is due.
+Put right what the entry `PLAN_VERSION_RETIREMENT_MOVE_FAILED` names, and the next run makes both. A
+move due at the very moment of the change holds it up in nothing: no day lies between the two, so
+the change is made without it, and the move, made later, prices from the same date. A
+move that waits because no contract is in force does not hold the change up, and neither does one due
+only after the change's date. Your query is asked again after the move, since a change of rhythm
+alone is then one on the replacement's plan; a query that throws there leaves the change due.
+
+**A move due after the change waits for it**, by the same rule: a tenant on a year at 490 who chose
+the month at 49 from 1 December, and whose version is replaced by one at 52 from 1 January, pays 49
+for December even where the change fails until 5 January. `RetirementMoveService.moveDue` leaves the
+move until then and counts it neither as moved nor as failed, and the tenant's page shows the change
+alone. It waits only while your query names the change, so that a change you leave out does not hold
+the move up; it asks the query at most once a run. A query that throws fails the move, which is then
+audited as `failed`.
+
+**What is due on an add-on is made by the same rule** (`SC-CHG-055`): the switch a tenant took for
+the end of a term, or the move of a retired add-on version, before a change or a move of the plan of
+a later date, and after one of the same date or an earlier one. With DMS at 15 switching to 10 on 1
+December and a plan that includes it from 1 January, December costs 59 beside 49 even where every
+job comes on 5 January. Where the add-on's step cannot be made, the plan's stays due as
+`add-on-step-not-made`. An add-on's step that waits for the plan's is not audited, and it waits for
+a scheduled change only while your query names it: one you leave out holds up nothing.
+
+Two add-ons keep the order of their dates where a step of the plan comes after both, or where the
+tenant does something. The jobs of the add-ons on their own do not: `BundleRetirementMoveService.moveDue`
+makes the moves of one retired version after those of another, and
+`BundleVersionSwitchRunService.switchDue` the switches after them. Where one add-on includes another
+only from a later date on, and neither job came between the two dates, the other may end from its
+own date already.
 
 **The rest counts from the date as well** (`SC-CHG-040`): the periods, the billing day and the ends
 of the add-ons the new plan includes. The subscription is left in the period that runs as the change
@@ -1832,17 +1883,62 @@ What your code does for it:
   `minimumTermUntil` where it is not `null`. No compiler finds a field it leaves unread; the
   persistence contract of `@saasicat/persistence-testing` does.
 
-**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-042`). Before
-a plan change, a cancellation, an end at once under a withdrawal and a return, the platform makes the
-due change itself. Where that moved what the page showed, nothing of the request is done, and the
-answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
+**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-051`).
+Before a plan change, a cancellation, an end at once under a withdrawal and a return, the platform
+makes the due change itself. Where that moved what the page showed, nothing of the request is done,
+and the answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
 `409 CANCELLATION_TERMS_CHANGED`, and for a return `409 TENANT_RETURN_PLAN_CHANGE_MADE` or
-`409 TENANT_RETURN_DUE_CHANGED`: load the page's
-data again and let the tenant confirm what now holds. A tenant on a retired plan or add-on version
-whose date has come is moved to its replacement first in the same way, before a plan change and
-before they take a version offered: `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or
-`409 BUNDLE_VERSION_OFFER_CHANGED`. A change that cannot be made holds the tenant up in none of
-these.
+`409 TENANT_RETURN_DUE_CHANGED`: load the page's data again and let the tenant confirm what now
+holds. A tenant on a retired plan or add-on version whose date has come is moved to its replacement
+first in the same way, before a plan change and before they take a version offered, but after a
+change that was due before that date: `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or
+`409 BUNDLE_VERSION_OFFER_CHANGED`. On a retired plan version, a tenant who ends the subscription at
+once is moved first as well (`409 CANCELLATION_TERMS_CHANGED`), and so is one who comes back after
+its end, on their own or through a checkout offer. So is one whose cancellation has landed as they
+declare it, as on the afternoon of the day their period ended: the day it lands on stays, and they
+are not asked again. Where the move fails then, a run makes it later, as after any other
+cancellation; only a subscription that ended the moment it was cancelled leaves a run no contract
+for it. This needs no `pendingPlanQueryPort`. A tenant who books an add-on, takes the early switch
+to a replacement or activates a plan at onboarding has what is due on the plan made first too, and
+is asked again with `409 SUBSCRIPTION_CHANGED`: until then the account charges nothing from the date
+on, and the page would show no credit for an add-on that ends. What is due on their add-ons is made
+with it (`SC-CHG-055`), in the order of the dates, so that they are asked again once for all of it.
+A move that cannot be made holds the tenant up in none of these, unless a change they scheduled
+waits for it. A plan change, a newer version, an activation, an end at once or a return then leaves
+the retired version without the move, and charges the time since its date at the lower of the two
+prices (`SC-PRIC-156`).
+
+**A change that was tried and cannot be made refuses another plan, and a return**, on their own or
+through a checkout offer. A tenant on a year at 490 chose the month at 49 from 1 December, and the
+store fails as they choose a plan at 99 on the 10th: decided beside the year, the new plan would
+wait for a second one. So nothing is written or charged, and they try again. Where the store failed,
+or your query did, also as it was only asked what is due, the answer is
+`503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`. Where the contract of the change was refused — the address,
+the tax, an add-on —, it is that refusal's own status, code and `params`, with
+`scheduledChange: { planKey }` beside them: the plan the change leads to, since the reason is about
+that one and not about the plan just chosen. `@saasicat/ui-vue-tenant` says both.
+`POST billing/plan/preview` and the preview of a return name that refusal before the tenant
+confirms, first among their `blockers` and with the same `scheduledChange`, and write nothing for
+it; that a store will fail they cannot foresee. The refusal lasts as long as its cause. A
+cancellation, an end at once and an add-on booked or ended go through meanwhile, and so does another
+plan where nobody tried the change: your query does not name it or describes it otherwise. A move
+that was due before the change and is made on the way stands, with what it charges.
+
+**A change that waits for a move that failed refuses them in the same way**, with what the move
+failed for: a store that failed, or the refusal of its contract, `scheduledChange` naming the plan
+of the change that waits. The entry `PLAN_VERSION_RETIREMENT_MOVE_FAILED` names the cause, and once
+it is removed both are made at the next request or run:
+
+| `reason` of the move                                                                                                                                | another plan, or a return | who removes the cause                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------- |
+| `identity-incomplete`                                                                                                                               | refused                   | the tenant completes the address                                                    |
+| `no-party`, `tax-not-supported`, `contract-refused` with any other code than those below                                                            | refused                   | you, in the application or its settings                                             |
+| `contract-not-written`, `add-ons-not-ended`, `subscription-moved`, `failed`                                                                         | refused                   | the next try, or you: bring back a replacement `findVersionById` answers `null` for |
+| `replacement-not-bookable`: the replacement has ended                                                                                               | goes through              | nobody                                                                              |
+| `contract-refused` with `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`, `BUNDLE_CYCLE_EXCEEDS_PLAN` or `PLAN_NOT_SOLD_IN_CYCLE` | goes through              | nobody in the administration: published versions keep their terms                   |
+
+Where it goes through, the choice is decided beside the plan that stands, and takes the place of the
+change that waited. With no contract in force the change does not wait at all.
 
 **A cancellation lands where it would after a change made on time**, and the account shows that day
 from the date on, made or not. Moved from the month to the year on 1 December and cancelled on the
@@ -1855,19 +1951,23 @@ of yours. The tenant then pays the month, not the year.
 
 Where it stops:
 
-- An add-on the old plan includes can be booked only once the change is made.
+- An add-on the old plan includes can be booked only once the change is made. The booking makes it
+  first, and is asked again.
 - Where the billing day is the 31st, the last window of an add-on can end a day after the
   subscription.
-- `SC-PRIC-147` lists what a change made late charges differently: an add-on booked or switched
-  between the date and the run, a billing day that moves, a version retired meanwhile, and a promo
-  code redeemed by the month before a move into the year.
+- `SC-PRIC-155` lists what a change made late charges differently: an add-on booked, or moved to a
+  newer version by the tenant, between the date and the run, a billing day that moves, a version
+  retired meanwhile, and a promo code redeemed by the month before a move into the year.
 
 ### What onboarding answers beside the plan
 
 `POST billing/onboarding/initial-subscription` activates the plan, and what of the choice could not
 be done with it is in the answer's `warnings` and in the audit entry
-`COMPLETE_ONBOARDING_SUBSCRIPTION` (`SC-REG-017`, `SC-REG-024`). Each is a code with its values,
-like a refusal: `code`, `message` in English, `params`, and `dayParams` where one of them is a day.
+`COMPLETE_ONBOARDING_SUBSCRIPTION` (`SC-REG-017`, `SC-REG-024`). Where a change or a move of the
+plan, or a step of an add-on, is due and not made, it is made first, and the activation is refused
+once with `409 SUBSCRIPTION_CHANGED` and nothing written (`SC-CHG-055`). Each warning is a code with
+its values, like a refusal: `code`, `message` in English, `params`, and `dayParams` where one of
+them is a day.
 
 | `code`                                                    | what happened                                                            | `params`                                           |
 | --------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------- |
@@ -1879,6 +1979,11 @@ like a refusal: `code`, `message` in English, `params`, and `dayParams` where on
 | `ONBOARDING_ADD_ON_MOVED_MEANWHILE`                       | an add-on the chosen one includes moved, so the chosen one is not booked | `bundleVersionId`, `bundleName`                    |
 | `ONBOARDING_ADD_ON_NOT_WRITTEN`                           | the store failed, so the chosen add-on is not booked; the log has why    | `bundleVersionId`, `bundleName`                    |
 | a booking's own refusal, such as `BUNDLE_ALREADY_COVERED` | the chosen add-on is refused as a booking of it would be                 | the refusal's own, `bundleVersionId`, `bundleName` |
+
+An add-on that ended because the version activated includes it is in none of these
+([below](#an-add-on-a-change-or-a-booking-comes-to-include)): the contract names it, and the invoice
+credits its rest. `OnboardingConfigurator` does not show it before the tenant confirms either; where
+your page offers an activation to a tenant with add-ons running, say it there.
 
 `OnboardingConfigurator` hands the answer on in `submitted` and shows none of it; your page does. Not
 every refusal's sentence names the add-on; put `bundleName` before one that does not:
@@ -1918,16 +2023,17 @@ tenant takes, or a change that comes on its date, comes to include an add-on the
 these ends every add-on running beside it that the result holds whole, and sets off what is left of
 a period already paid for it on the invoice of the step:
 
-- a plan change made now — `POST billing/plan`, or the plan chosen at onboarding (`SC-CHG-039`);
+- a plan change made now — `POST billing/plan` —, or a plan activated at onboarding, also the one the
+  tenant is on, at the version on sale (`SC-CHG-054`);
 - taking a newer version of the plan at once — `POST billing/version-offer/accept` —, or switching
   to a retired version's replacement before its date — `POST billing/retirement/switch`
-  (`SC-CHG-030`);
+  (`SC-CHG-049`);
 - booking an add-on — `POST billing/subscription-bundles`, or an add-on chosen at onboarding —, and
   undoing an add-on's cancellation — `POST billing/subscription-bundles/:id/reactivate`
   (`SC-BUN-085`);
 - a change scheduled for later — a plan change to the end of the term, or a newer version that takes
   something away — on the day it takes effect, once the run makes it (`SC-CHG-031`);
-- a retirement's move onto the replacement on its date (`SC-SUB-054`);
+- a retirement's move onto the replacement on its date (`SC-SUB-061`);
 - a checkout offer concluded for a tenant that has add-ons running, which also names in its contract
   every add-on running beside it that it does not include (`SC-MKT-036`).
 
@@ -1958,7 +2064,7 @@ paid for DMS is left:
   of the version taken, for the rest of the period: 3.00. Less 7.50 for DMS, nothing is left to pay
   and 4.50 goes to the account.
 - **The same version 2 as the replacement of a retired version 1, switched to early.** The
-  replacement costs nothing more until the retirement's date (`SC-PRIC-062`), so the invoice of the
+  replacement costs nothing more until the retirement's date (`SC-PRIC-156`), so the invoice of the
   switch carries only −7.50, all of it for the account.
 - **Premium at 25 a month, which includes DMS, booked beside it.** The booking's first charge is
   12.50 for the rest of the period; less 7.50 for DMS, 5.00 is left to pay, on one invoice. The
@@ -1974,28 +2080,43 @@ period from that day was charged before the change was made:
   and ends on that day when the change is made. Where the run comes two days late and the account
   has charged DMS's November meanwhile, its 15.00 are credited on the invoice of the change.
 - **Version 1 retired onto version 2 at 55, which includes DMS, on 1 February.** DMS ends on the
-  date. The journal charges an add-on's period without waiting for the move, so DMS's February is
-  usually charged before the move runs; it is credited beside the plan's February: 55.00 less
-  15.00, so 40.00, on one invoice.
+  date. The account charges nothing from the date until the move is made, the add-ons included
+  (`SC-PRIC-154`), so no February of DMS is charged, however late the move comes: February costs
+  55.00.
+- **The same change or move made late, after the tenant booked another add-on.** The one booked
+  counts from its booking. Standard at 49 with DMS at 15, moved on 1 December onto a version at 52
+  without DMS; on 15 December the tenant books Plus at 25, which includes DMS, and the run comes on
+  the 16th. DMS ends on the 15th, as it would have had the run come on time, and costs 6.77 for its
+  first 14 of 31 days: December costs 72.48. The contract of a scheduled change made so late keeps a
+  line for DMS, which its first 14 days are charged under, and its totals count it: 92, though a
+  month costs 77 from January on.
+- **A move made late beside a change of plan that cannot be made.** Standard at 49 is moved on
+  1 December onto a version at 52 with DMS, and a change to ECO at 29, without DMS, is due on the
+  2nd. The tenant runs Office at 15, which grants DMS and the calendar, and on 15 December books
+  Planner at 10, which grants the calendar too. Office runs on beside 52, since the change to ECO may
+  still come. On 20 December they choose to stay on Standard: Office ends then, December costs 66.67,
+  and a month 62 from January on. Had they chosen ECO again on the 20th, for 1 January, and Standard
+  on the 21st, Office would end on the 21st, and December cost 67.16.
 - **An offer of Standard with Premium, which includes DMS, concluded in a trial with DMS and a
   Calendar add-on at 10 a month running.** The contract names the offer's lines and Calendar at
   10.00 beside them, and its totals count Calendar, so Calendar is charged from the contract on.
   DMS gets no line and ends once the conclusion is committed; nothing is credited, since nothing
   charged it without a contract.
 
-**What the tenant sees, before it is taken.** Each step states the same six fields:
-`addOnsEnding` — each add-on that ends, with `bundleName`, `coveredBy` (the plan's name in the
-catalogue, then any add-on that holds the rest), `endsAt` and `creditNet` —, `addOnsOverlapping`,
+**What the tenant sees, before it is taken.** Each step states the same six fields: `addOnsEnding` —
+each add-on that ends, with `bundleName`, `coveredBy` (the plan's name in the catalogue, then any
+add-on that holds the rest), `endsAt` and `creditNet` —, `addOnsOverlapping`,
 `addOnsKeptForTheirQuota`, the credit's currency in `creditCurrency`, what is left to pay in
 `dueNet` and what goes to the account in `creditToAccountNet`. A page of your own shows `dueNet` as
 what is due today, and beside a plan change `earlierContractNet`, where it is not `null`, as what is
-invoiced with it. A plan change and a newer version also state `openPeriods`: where it is not
-`null`, the tenant still owes something nobody has charged yet for the time before the change, and
-the change does so first, on invoices separate from its own (`SC-PRIC-148`). Other charges for the
-same days can be invoiced already, so call it what is still to come rather than all those days cost.
-It is in none of the other amounts, so show its `net` beside `dueNet`, with the days it is for,
-`fromDays.from` to `untilDays.until`, and the names in `addOns`, where it stands for those add-ons
-alone. They stand on:
+invoiced with it. A plan change, a newer version and the early switch also state `openPeriods`:
+where it is not `null`, the tenant still owes something nobody has charged yet for the time before
+the change, such as the periods that waited for a retirement's move, and the change does so first,
+on invoices separate from its own (`SC-CHG-053`). Other charges for the same days can be invoiced
+already, so call it what is still to come rather than all those days cost. It is in none of the
+other amounts, so show its `net` beside `dueNet`, with the days it is for, `fromDays.from` to
+`untilDays.until`, and the names in `addOns`, where it stands for those add-ons alone. They stand
+on:
 
 | step                   | where the tenant reads it                                                                    |
 | ---------------------- | -------------------------------------------------------------------------------------------- |
@@ -2005,13 +2126,26 @@ alone. They stand on:
 | a booking              | `POST billing/subscription-bundles/preview`; `addOnsKeptForTheirQuota` is always empty there |
 | undoing a cancellation | `GET billing/subscription-bundles`, in `reactivation` of the cancelled row                   |
 
+An activation at onboarding has no preview of its own, and `POST billing/plan/preview` does not stand
+in for one: for the plan the tenant is on, it answers with the version they are bound to, which a plan
+change keeps and an activation does not.
+
 `reactivation` is filled where the cancellation has not landed and the subscription runs, and is
-`null` otherwise. The previews also say it as hints: `ADD_ON_ENDS_WITH_CHANGE` and
-`ADD_ON_ENDS_WITH_BOOKING`, each with a `…_NOTHING_TO_CREDIT` form, and `ADD_ON_OVERLAPS_UNTIL`;
+`null` otherwise. The previews also say it as hints: `ADD_ON_ENDS_WITH_CHANGE`,
+`ADD_ON_ENDED_AT_RETIREMENT` and `ADD_ON_ENDS_WITH_BOOKING`, each with a `…_NOTHING_TO_CREDIT` form,
+and `ADD_ON_OVERLAPS_UNTIL`;
 `REDUNDANT_FEATURES` of a booking no longer counts the features of an add-on the booking ends.
 `PlanChangeWizard`, the offer card and the confirmation of the early switch in `TenantPlanSection`,
 its booking dialog and its question before undoing a cancellation say one sentence for each add-on
 and the sum.
+
+**An add-on can end on a day before the change.** Where the tenant's plan version was to be replaced
+by one that includes the add-on, and nobody made that move, the change ends it as of that date
+(`SC-PRIC-156`), whether or not the plan chosen includes it. `endsAt` is then that moment, `endedOn`
+names its day (`yyyy-MM-dd`, in the installation's zone; the field is absent otherwise), `coveredBy`
+is the replacement, and the rest is credited: on the invoice of the plan's period where that begins
+on the same day, and on one of its own otherwise. Say that day, and that the add-on can be booked
+again; `featuresLost` counts what goes with it.
 
 **What the page sends back.** Taking an offer, switching early, booking and undoing a cancellation
 take the ids of the add-ons the page showed ending, as `addOnsEnding` in the body. Where the step
@@ -2056,9 +2190,10 @@ then. These run on:
 - an add-on that brings a quota, which the tenant keeps; where the result holds its features, the
   plan change preview says so with `ADD_ON_FEATURES_IN_PLAN`, and the offer and the switch name it
   in `addOnsKeptForTheirQuota`;
-- everything, where the change keeps the plan — a change of rhythm, or onboarding onto the plan the
-  subscription is on — or is refused, such as for an add-on that cannot run on the new plan
-  (`SC-CHG-024`), which is asked first;
+- everything, where the change keeps the version — a change of rhythm, or an activation at onboarding
+  where the subscription is on the version on sale already and no change to another version is
+  scheduled — or is refused, such as for an add-on that cannot run on the new plan (`SC-CHG-024`),
+  which is asked first;
 - everything, where a booking is refused: an add-on held whole itself is refused with
   `BUNDLE_ALREADY_COVERED` (`SC-BUN-075`) before anything ends;
 - everything, until a change scheduled for later is made: scheduling it cancels nothing (below);
@@ -2103,9 +2238,9 @@ For a retirement the operator reads it before the announcement: the preview
 in `warnings`, as `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS` with `count`, `planKey` and `version`, which
 the plan cockpit shows as a warning beside the blockers; it does not hold the announcement back.
 Each row of `reached` names the add-ons in `addOnsEnding` and `addOnsOverlapping`, read at that
-subscription's date. The `version-retired` notice carries the same two lists, as they stand when it
-is sent, and the tenant's retirement card says them with the date. What ends is read again on the
-date.
+subscription's date, and in `addOnsRepriced` those that run on and cost another amount beside the
+replacement. The `version-retired` notice carries the same three lists, as they stand when it is
+sent, and the tenant's retirement card says them with the date. What ends is read again on the date.
 
 **A concluded offer.** A tenant who booked an add-on in a trial, before any contract, keeps it when
 it concludes a checkout offer. The contract names each add-on running beside the offer that the
@@ -2114,7 +2249,7 @@ booking's own rhythm, and its `priceSnapshot` counts them — a monthly add-on b
 twelve times. One that is cancelled and ends by the day the contract takes effect gets no line; one
 that ends later gets one, and the contract's `entitlementSnapshot` leaves its features and quotas
 out and names it in `leftOutBundleVersionIds`, since its booking grants it until that day and
-nothing does after (`SC-BUN-094`). Where you pass an `entitlementSnapshot`, what the add-on's line
+nothing does after (`SC-BUN-108`). Where you pass an `entitlementSnapshot`, what the add-on's line
 brings is taken out of yours. One the offer's plan and add-ons hold whole, together with the add-ons
 that stay, gets no line, and ends once the conclusion is committed: at once, or cancelled for the
 moment the contract takes effect where that is later. One cancelled for later is brought forward
@@ -2163,7 +2298,7 @@ trial converts into the plan it was on:
 
 **An add-on booked after the conclusion.** An offer concluded for the day the trial ends is a
 contract that has not begun, and an add-on booked, cancelled or switched before that day is written
-into it (`SC-BUN-094`). A tenant with STANDARD at 29 for its first six months and DMS at 15 booked
+into it (`SC-BUN-108`). A tenant with STANDARD at 29 for its first six months and DMS at 15 booked
 on the third day of the trial pays 44 from the day the contract begins, and nothing before. The
 platform replaces the contract by one with the same start and end and the same lines, and the
 add-on's beside them; the one replaced ends as it begins (`neverInForce`), prices nothing and is due
@@ -2190,7 +2325,8 @@ The platform has no checkout page. Yours reads beforehand what the conclusion wi
 `dueNet` is less by the unused rest of it, which `proration` names, and `earlierContractNet`, `tax`
 and `dueGross` stand beside it. For every tenant that comes back, `openPeriods` names what the
 conclusion charges first of the time before, on an invoice of its own
-([what the first invoice of a return asks](#what-the-first-invoice-of-a-return-asks)). It refuses an
+([what the first invoice of a return asks](#what-the-first-invoice-of-a-return-asks)), and
+`earlierContractNet` what it credits, where that time comes to a credit. It refuses an
 offer that is concluded or expired, or that such a tenant has to wait for, as concluding would. Pass
 the ids you showed as `addOnsEnding` to `conclude`: where it would end others by now, it is refused
 with `409 CHECKOUT_OFFER_CHANGED`, and nothing is written.
@@ -2200,48 +2336,48 @@ contract. Where one was booked, ended or moved to another version since its chec
 tab, say —, it is refused with `409 CHECKOUT_OFFER_CHANGED` and nothing is written; concluded again,
 its contract names what runs then. It also asks once more whether a contract runs already, so the
 second of two offers concluded at the same moment is refused with
-`409 CHECKOUT_OFFER_CONTRACT_IN_FORCE`. It reads both under the lock on the tenant's subscription, which
-an add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, a change of
-plan or plan version the tenant asks for, its cancellation of the subscription, the activation at
-onboarding, and the runs that make a
-scheduled change or a retirement's move on its date are written under too, each with the ends of the
-add-ons it holds whole: one that holds the lock is committed, with those ends, before the conclusion
-reads, and one that asks for it waits for the conclusion's commit, reads what it wrote, and is
-decided again — refused where the plan concluded holds the add-on, or written and the new contract
-re-frozen with it. What a write was decided on is read again under the lock: the subscription, with
-the whole change it has scheduled — plan, rhythm, plan version and moment —, the add-ons running and
-the tenant's contracts running, in force or beginning later — a conclusion for a subscription that
-already exists may leave its row as it was and write only the contract. A booking whose
-subscription, running add-ons or running contracts move before each of `BOOKING_ATTEMPTS` decisions
-is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written; the add-ons chosen at onboarding
-where the subscription is no longer what the activation wrote are not booked, and the answer's
-`warnings` say so. A change of plan or plan version and an activation are not decided again, since
-the page priced them: where any of the three moved since their decision, they are refused with
-`409 SUBSCRIPTION_CHANGED`, and nothing is written. A run was shown to nobody: it decides the change
-or the move again, at the moment it takes effect, and where the three moved before each of
-`BOOKING_ATTEMPTS` decisions, it writes nothing, leaves it due with the audit reason
-`subscription-moved`, and the next run decides it. A scheduled change the subscriber has scheduled
-anew or withdrawn since the run found it is not made as found; the next run makes the one scheduled
-then (`SC-BUN-098`). Each tenant is a transaction of its own, so a run holds one tenant's row for
-the moment it writes that tenant's change, and no other tenant waits.
+`409 CHECKOUT_OFFER_CONTRACT_IN_FORCE`. It reads both under the lock on the tenant's subscription,
+which an add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, a
+change of plan or plan version the tenant asks for, its switch of an add-on to another version, its
+cancellation of the subscription, the activation at onboarding, and the runs that make a scheduled
+change or switch, or a retirement's move, on its date are written under too, each with the ends it
+makes of add-ons held whole: one that holds the lock is committed, with those ends, before the
+conclusion reads, and one that asks for it waits for the conclusion's commit, reads what it wrote,
+and is decided again — refused where the plan concluded holds the add-on, or written and the new
+contract re-frozen with it. What a write was decided on is read again under the lock: the
+subscription, with the whole change it has scheduled — plan, rhythm, plan version and moment —, the
+add-ons running and the tenant's contracts running, in force or beginning later — a conclusion for a
+subscription that already exists may leave its row as it was and write only the contract. A booking
+whose subscription, running add-ons or running contracts move before each of `BOOKING_ATTEMPTS`
+decisions is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written; the add-ons chosen at
+onboarding where the subscription is no longer what the activation wrote are not booked, and the
+answer's `warnings` say so. A change of plan or plan version, an add-on's switch and an activation
+are not decided again, since the page priced them: where any of the three moved since their
+decision, they are refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written. A run was shown
+to nobody: it decides the change or the move again, at the moment it takes effect, and where the
+three moved before each of `BOOKING_ATTEMPTS` decisions, it writes nothing, leaves it due with the
+audit reason `subscription-moved`, and the next run decides it. A scheduled change the subscriber
+has scheduled anew or withdrawn since the run found it is not made as found; the next run makes the
+one scheduled then (`SC-BUN-114`). Each tenant is a transaction of its own, so a run holds one
+tenant's row for the moment it writes that tenant's change, and no other tenant waits.
 
 **Where something goes wrong.** Where an add-on's cancellation or version moved between what the
 page showed and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the
 shipped pages ask again. Each end is written on one transaction with the record the account credits
-it from, so an end that is not written leaves no record (`SC-BUN-087`); where a store fails while
+it from, so an end that is not written leaves no record (`SC-BUN-111`); where a store fails while
 the add-ons end, none of them ends and the request fails with that error. What becomes of the step
 depends on it:
 
-- **A plan change or a version switch** is written on the transaction that holds the lock, with the
-  ends it makes and its contract: where an add-on moved or a store failed — reading the bookings,
-  recording the ends, ending one or writing the contract —, nothing of it is written, so the plan,
-  the version and the add-ons are as they were (`SC-BUN-098`).
-- **The early switch to a retirement's replacement** is written the same way, but its contract
-  follows once it has committed. Where that cannot be written, the switch goes back to the retired
-  version, and each add-on with it, through `restoreCancellation`, and nothing is credited. Where the
-  switch cannot be put back, the add-ons stay ended and the journal credits them under the contract
-  it writes for it; an add-on your booking store cannot put back stays ended as well, and is credited
-  the same way.
+- **A plan change, a version switch or the early switch to a retired version's replacement** is
+  written on the transaction that holds the lock, with the ends it makes and its contract: where an
+  add-on moved or a store failed — reading the bookings, recording the ends, ending one or writing
+  the contract —, nothing of it is written, so the plan, the version and the add-ons are as they
+  were (`SC-CHG-048`, `SC-BUN-114`).
+- **A newer version of an add-on, or the early switch to a retired one's replacement,** is written
+  the same way (`SC-BUN-107`, `SC-BUN-106`): where the subscription, its add-ons or its contracts
+  moved, or a store failed, the booking stays on its version, no switch is scheduled and nothing is
+  charged. A newer version taken is refused with the offer as it stands by then
+  (`409 BUNDLE_VERSION_OFFER_CHANGED`) where that is no longer the one the page showed.
 - **A booking, or undoing a cancellation,** is written on the transaction that holds the lock, with
   the ends it makes: where one of them moved or a store failed, nothing is written — no booking, no
   end, no record, and a cancellation stays as it was — so nothing is charged and the add-on can be
@@ -2250,24 +2386,26 @@ depends on it:
 - **An activation** is written on the transaction that holds the lock, with the ends it makes, and
   stands where an add-on moved as it is ended: that one runs on, the others end, and the answer's
   `warnings` name it. Where a store fails, nothing of the activation is written — no plan, no end,
-  no code redeemed — and the request fails with that error.
+  no code redeemed — and the request fails with that error. The same holds where the store bound
+  another version than the one on sale when the activation was decided: then it answers
+  `409 SUBSCRIPTION_CHANGED`, and made again it is weighed beside the version on sale by then.
 - **The add-ons chosen at onboarding** are written together under the lock, each with its ends: one
   whose ends cannot all be written is not booked, the others are, and the answer's `warnings` name
   it; where a store fails, none of them is booked. The plan stands either way. Each warning is a code
   with its values, for your page to say in its reader's language
   ([what onboarding answers beside the plan](#what-onboarding-answers-beside-the-plan)).
-- **A change scheduled for later, or a retirement's move,** is written on the transaction that holds
-  the lock, with the ends it makes, and stays due for the next run where an add-on cannot be read or
-  ended: then nothing of it is written. Nor is anything of a scheduled change where its contract
-  cannot be written; a move, whose contract follows once it has committed, goes back, and those it
-  ended with it. Either way the tenant keeps the add-on and every feature it grants until a later run
-  makes the step with its add-ons and its contract together
-  (`SC-CHG-037`, `SC-SUB-031`, `SC-BUN-098`). The audit entry — `SCHEDULED_PLAN_CHANGE_FAILED` or
-  `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says `reason: 'add-ons-not-ended'` with the `error` where
-  that was why, and `reason: 'subscription-moved'` where what it stood on moved before every
-  decision; a booking another request moved meanwhile is not recorded, and the next run decides
-  again. A move that fails for any other reason for one subscription is recorded with
-  `reason: 'failed'` and the error, and the run moves the others.
+- **A change or an add-on's switch scheduled for later, or a retirement's move, of a plan version or
+  of an add-on's,** is written on the transaction that holds the lock, with the ends it makes, and
+  stays due for the next run where an add-on cannot be read or ended, or its contract cannot be
+  written: then nothing of it is written. The tenant keeps the add-on and every feature it grants
+  until a later run makes the step with its add-ons and its contract together (`SC-CHG-037`,
+  `SC-SUB-060`, `SC-BUN-109`, `SC-BUN-110`, `SC-BUN-114`). The audit entry of a plan's step —
+  `SCHEDULED_PLAN_CHANGE_FAILED` or `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says
+  `reason: 'add-ons-not-ended'` with the `error` where that was why, and
+  `reason: 'subscription-moved'` where what it stood on moved before every decision. Where another
+  request moved a booking it ends meanwhile, the run decides a move again, and leaves a scheduled
+  change to the next run with nothing recorded. A move that fails for one subscription leaves the
+  run to move the others.
 - **A concluded offer** stands: an add-on that cannot be ended — one moved since the conclusion
   weighed it, or a store that fails — runs on with no line in the contract, uncharged, and
   `addOnsEnded.notEnded` names it; the server log names a store that failed.
@@ -2569,22 +2707,21 @@ tenant billing module it built.
 earlier tenant's joined into it included (`SC-PRIC-097`), each with its number, issue date, service
 period, due date, total, issuer, the invoices it is linked to by a cancellation and where its
 payment stands (`SC-ADM-067`'s rule), whether it was issued in a test operation (`testOperation`),
-and whether its document is archived; an invoice is listed
-before its document is, and its download is offered once it is. It downloads one at `GET
-/billing/invoices/:id/document`, the archived file as the operator's route hands it out. Its
-contract confirmations are at `GET /billing/contracts`, and one at `GET
-/billing/contracts/:id/confirmation`. All four sit behind `tenantBilling.authGuards` and the billing
-permission (`tenantBilling.billingPermissionGuards`), and are mounted where invoices are issued. The
-same guards are asked once more from `GET /billing/access` (`SC-ADM-056`), for every user of an open
-page, once a minute, to decide whether the answer names the invoices: they must decide from the
-request alone, not from metadata on the handler, since that route requires none; refusing is
-returning `false` or throwing a 401 or 403, which there means the user does not hold the permission
-and is not refused, and any other throw fails that read. A guard that writes every refusal to an
-audit writes one per user and minute there. The subscriber is the session's tenant's: an invoice or
-a contract of another subscriber is answered `404` like one that does not exist. An earlier tenant's
-invoices keep that tenant's id after a join, so the reads run inside `RlsBypassPort`, by the
-subscriber's id alone — the one read of a tenant's that reaches another tenant's rows
-(`SC-SEC-022`).
+and whether its document is archived; an invoice is listed before its document is, and its download
+is offered once it is. It downloads one at `GET /billing/invoices/:id/document`, the archived file
+as the operator's route hands it out. Its contract confirmations are at `GET /billing/contracts`,
+and one at `GET /billing/contracts/:id/confirmation`. All four sit behind `tenantBilling.authGuards`
+and the billing permission (`tenantBilling.billingPermissionGuards`), and are mounted where invoices
+are issued. The same guards are asked once more from `GET /billing/access` (`SC-ADM-056`), for every
+user of an open page, once a minute, to decide whether the answer names the invoices: they must
+decide from the request alone, not from metadata on the handler, since that route requires none;
+refusing is returning `false` or throwing a 401 or 403, which there means the user does not hold the
+permission and is not refused, and any other throw fails that read. A guard that writes every
+refusal to an audit writes one per user and minute there. The subscriber is the session's tenant's:
+an invoice or a contract of another subscriber is answered `404` like one that does not exist. An
+earlier tenant's invoices keep that tenant's id after a join, so the reads run inside
+`RlsBypassPort`, by the subscriber's id alone — the one read of a tenant's that reaches another
+tenant's rows (`SC-SEC-022`).
 
 **The tenant reads its account** at `GET /billing/account`, beside the invoices and behind the same
 guards: per currency, what the subscriber's invoices still owe and of that what is overdue, and
@@ -2622,7 +2759,7 @@ force — a changed contract is confirmed whole again, by the confirmation of th
 the change —, has no number of its own and names the contract and the day it was written. A contract
 written before is due none: the repositories write `confirmationDue` on every contract they create,
 and the column `db push` adds is false on the contracts already there. A contract replaced before it
-began is due none either (`SC-BUN-094`): the repositories set `confirmationDue` to false with its
+began is due none either (`SC-BUN-108`): the repositories set `confirmationDue` to false with its
 end, and one already archived is not mailed any more.
 
 It goes the way of an invoice's document — rendered, its checksum recorded, archived write-once,
@@ -2863,9 +3000,9 @@ it carries the address, the contact details and the footer the file names on tha
 term runs from its own issue date. A cancellation is refused for an invoice whose document is not
 archived yet, one cancelled already, a cancellation invoice and one that states a credit; each
 refusal is in the [error codes](../reference/error-codes.md). An application that wires
-`TenantBillingModule` itself mounts the routes with `InvoiceCancellationModule.forRoot({ guards,
-imports })` from `@saasicat/nest/billing`, importing its admin resources module and the tenant
-billing module it built.
+`TenantBillingModule` itself mounts the routes with
+`InvoiceCancellationModule.forRoot({ guards, imports })` from `@saasicat/nest/billing`, importing
+its admin resources module and the tenant billing module it built.
 
 #### What else a cancellation moves
 
@@ -3461,6 +3598,9 @@ invoice. You write none of these yourself, and you do not call `recordDueCharges
   where you name nobody. Pass `web:<email>:<context>` where a person converts the trial.
 - **Add-ons**: one the plan includes whole ends as paid time begins and is not charged. One cancelled
   in the trial for a later day is charged until that day.
+- **Beside a retirement**: where the plan's version is replaced from the very day the trial ended and
+  that move is not made yet, `charges` is empty. The run that makes the move writes the first charges,
+  at the replacement's price and at what the add-ons cost beside it (`SC-PRIC-154`).
 
 The answer says what was done: `converted`, the `period`, the `contract` with its `outcome` (`kept`,
 `replaced`, `first` or `none`), the `charges` and the add-ons in `addOnsEnded`. Call it as often as
@@ -3710,7 +3850,7 @@ unrecorded, and the run names the booking.
   tenant. The platform decides which have landed; the start refuses a port without it. It adds
   `listByIds(subscriptionIds)` too, the subscriptions of those ids in whichever tenant: the deletion
   run reads `isPilot` from it, since a pilot is not deleted on its day (`SC-PRIV-030`), and the change
-  of plan that is due and not made, which holds the deletion too (`SC-PRIV-033`), from `status`,
+  of plan that is due and not made, which holds the deletion too (`SC-PRIV-034`), from `status`,
   `billingCycle`, the two cancellation dates, `pendingPlan`, `pendingBillingCycle` and
   `pendingEffectiveAt`. Answer each as `findForTenant` does: a scheduled change left out reads as
   none, and the tenant is deleted with what it owes uncharged. The run also holds a
@@ -3963,10 +4103,10 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   and `409 PLAN_CHANGE_QUOTE_CHANGED` with the preview as it stands where the version shown is no
   longer on sale. A lower plan or a shorter rhythm inside a period already charged is refused with
   `409 TENANT_RETURN_CHARGED_PERIOD_RUNS`, and an amount that moved since the page showed it with
-  `409 TENANT_RETURN_DUE_CHANGED`, or with `409 TENANT_RETURN_PLAN_CHANGE_MADE` where a change due
-  before the end was made first, the preview as it stands beside the code in `preview`
-  ([below](#what-the-first-invoice-of-a-return-asks)). Where `payments.newPaymentMethods` names an
-  account and the subscriber has no payment method in use,
+  `409 TENANT_RETURN_DUE_CHANGED`, or with `409 TENANT_RETURN_PLAN_CHANGE_MADE` where a change, or a
+  retirement's move, due before the end was made first and alters it, the preview as it stands beside
+  the code in `preview` ([below](#what-the-first-invoice-of-a-return-asks)). Where
+  `payments.newPaymentMethods` names an account and the subscriber has no payment method in use,
   `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter one while it can come
   back, though no invoice is open
   ([Starting a payment is left](#an-invoice-unpaid-on-its-due-date)). Where a contract of the tenant
@@ -3997,16 +4137,17 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   window `within` opens is the one the offer was read with:
   `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract takes effect
   ([below](#what-the-first-invoice-of-a-return-asks)).
-  Conclude for such a tenant without `tx`, and write the subscription in `within`. A plan change that
-  was due before the end is then made first, and the last periods are charged at its price
-  (`SC-CHG-042`). On a transaction of your own the change is not made, since that transaction may
-  hold the subscription it writes: what the subscription owes up to the date of that change is
-  charged on your transaction, what it owes from then on is never charged, and the log says so as an
-  error naming the tenant. Where no change was due, everything it owes is charged on your transaction.
-  Both hold for a subscription that runs on as well, once the contract it was sold under has run out.
-  With a charge journal the account of the tenant is held from then until you commit, so call
-  `recordDueCharges` for it after the commit: awaited inside your transaction, it waits for that
-  commit and neither ends.
+  Conclude for such a tenant without `tx`, and write the subscription in `within`. A plan change
+  that was due before the end is then made first, and the last periods are charged at its price
+  (`SC-CHG-051`). Where that change was tried and cannot be made, the conclusion is refused with the
+  reason, nothing is charged and the offer stays open. On a transaction of your own the change is
+  not made, since that transaction may hold the subscription it writes: what the subscription owes
+  up to the date of that change is charged on your transaction, what it owes from then on is never
+  charged, and the log says so as an error naming the tenant. Where no change was due, everything it
+  owes is charged on your transaction. Both hold for a subscription that runs on as well, once the
+  contract it was sold under has run out. With a charge journal the account of the tenant is held
+  from then until you commit, so call `recordDueCharges` for it after the commit: awaited inside
+  your transaction, it waits for that commit and neither ends.
 - **A way of your own to conclude** a subscription — a route that writes the subscription and its
   contract itself, without an offer — calls
   `SubscriptionReturnService.takeBackWithin(tenantId, at, by, tx)` from `@saasicat/nest/billing`
@@ -4015,23 +4156,30 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   as it did before —, and refuses as the route does where an end stands that the tenant cannot come
   back from. `assertMayBeTakenBack(tenantId, at)` asks the same before your transaction opens. After
   it, and before your transaction too, call `makeWhatWasDueBeforeTheEnd(tenantId, now)`: it makes a
-  plan change that was due before the end. Where it answers `true`, the tenant has a subscription
-  whose last periods may be uncharged, because the account waited for that change, your renewal had
-  not opened them, or the contract of a subscription that runs on had run out. So call
-  `recordWhatWaited(tenantId, now)` once nothing refuses the conclusion any more; the new contract
-  or window would otherwise leave them uncharged (`SC-CHG-042`, `SC-PRIC-151`). `by`
-  is the actor as your audit log tags it, `web:<email>:<context>` for a person; the lifted reason
-  keeps it, and reads as the tenant's administrator once the tenant is deleted. Write the
-  subscription as running again, its cancellation dates emptied and a pilot's mark taken off, as
-  `TenantSubscriptionWritePort.startAgain` does for the route: a subscription whose cancellation
-  has landed stays ended for the platform, which grants and charges nothing of it. The run that
-  records the ends finds such an end lifted, records none and holds the tenant no second time, and
-  logs an error naming the subscription on every run until its dates are emptied. Mark the route
+  plan change that was due before the end, and throws the refusal where that cannot be made. Where
+  it answers `true`, the tenant has a subscription whose last periods may be uncharged, because the
+  account waited for that change, your renewal had not opened them, or the contract of a
+  subscription that runs on had run out. So call `recordWhatWaited(tenantId, now)` once nothing
+  refuses the conclusion any more; the new contract or window would otherwise leave them uncharged
+  (`SC-CHG-051`, `SC-PRIC-153`). Then, where it answered `true`, call
+  `recordWhatAMoveHeld(tenantId, now, tx)` inside your transaction, once you hold the row of the
+  subscription and before you write to it or its contract. It charges what waited for the move of a
+  retirement that nobody makes once your conclusion stands, at the lower of the price paid and the
+  one announced, and credits an add-on that ended on its date (`SC-PRIC-156`). Without the call no
+  run charges the plan for that time. It writes nothing where no such move was due.
+  `by` is the actor as your audit log tags it,
+  `web:<email>:<context>` for a person; the lifted reason keeps it, and reads as the tenant's
+  administrator once the tenant is deleted. Write the subscription as running again, its
+  cancellation dates emptied and a pilot's mark taken off, as
+  `TenantSubscriptionWritePort.startAgain` does for the route: a subscription whose cancellation has
+  landed stays ended for the platform, which grants and charges nothing of it. The run that records
+  the ends finds such an end lifted, records none and holds the tenant no second time, and logs an
+  error naming the subscription on every run until its dates are emptied. Mark the route
   `@Returns()` from `@saasicat/nest`, which your guard's `enforce` reads as the platform does, so a
   read-only tenant gets through; nothing that does more than come back, since everything a marked
-  route writes is let through. The platform audits nothing on this path: whoever writes the
-  contract audits the conclusion, as it audits the returns it concludes itself. What it
-  keeps on every path is the end, lifted (`liftedAt`), and its reason.
+  route writes is let through. The platform audits nothing on this path: whoever writes the contract
+  audits the conclusion, as it audits the returns it concludes itself. What it keeps on every path
+  is the end, lifted (`liftedAt`), and its reason.
 - **Where your way does not call it**, nothing is lost: the platform deletes no tenant under a
   contract running past its end (`SC-PRIV-026`), and the operator reads that on the tenant's page.
   But the tenant stays read-only while it pays.
@@ -4043,15 +4191,15 @@ A tenant paid 49.00 for October, ended its subscription at once on the 14th and 
 (`SC-PRIC-116`), so its first invoice asks 32.13. The preview says that before it confirms
 (`SC-PRIC-152`):
 
-| field                                                                 | what it holds                                                                                                                                                            | here               |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| `price`                                                               | the new plan's price for one period, net                                                                                                                                 | 59.00              |
-| `proration.remainderNet`                                              | the unused rest of the period charged before; `proration` is `null` where nothing is set off                                                                             | 26.87              |
-| `proration.periodEndDays`, `daysRemainingInPeriod` and `daysInPeriod` | the last day of **that** period, and how many of its days are left                                                                                                       | 31 October, 17, 31 |
-| `dueNet`                                                              | what the first invoice asks, net; `null` where the installation keeps no account or a blocker stands                                                                     | 32.13              |
-| `dueGross`                                                            | what that invoice totals; `null` as [everywhere](#what-a-tenant-is-told-before-it-confirms-an-amount), and where nothing is due                                          | 38.23              |
-| `earlierContractNet`                                                  | what the return books on the contract that ended, net, on an invoice of its own; positive where the tenant owes it, `null` where nothing is booked. No part of `dueNet`  | `null`             |
-| `openPeriods`                                                         | what nobody charged yet of the time before the end: `net`, and its first and last day in `fromDays.from` and `untilDays.until`. Invoiced on its own, no part of `dueNet` | `null`             |
+| field                                                                 | what it holds                                                                                                                                                                                            | here               |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `price`                                                               | the new plan's price for one period, net                                                                                                                                                                 | 59.00              |
+| `proration.remainderNet`                                              | the unused rest of the period charged before; `proration` is `null` where nothing is set off                                                                                                             | 26.87              |
+| `proration.periodEndDays`, `daysRemainingInPeriod` and `daysInPeriod` | the last day of **that** period, and how many of its days are left                                                                                                                                       | 31 October, 17, 31 |
+| `dueNet`                                                              | what the first invoice asks, net; `null` where the installation keeps no account or a blocker stands                                                                                                     | 32.13              |
+| `dueGross`                                                            | what that invoice totals; `null` as [everywhere](#what-a-tenant-is-told-before-it-confirms-an-amount), and where nothing is due                                                                          | 38.23              |
+| `earlierContractNet`                                                  | what the return books on the contract that ended, net, on an invoice of its own; positive where the tenant owes it, below zero where it is credited, `null` where nothing is booked. No part of `dueNet` | `null`             |
+| `openPeriods`                                                         | what nobody charged yet of the time before the end: `net`, and its first and last day in `fromDays.from` and `untilDays.until`. Invoiced on its own, no part of `dueNet`                                 | `null`             |
 
 `openPeriods` is not `null` where your renewal job stood still before the end. With October charged,
 November opened by nobody and the end on 1 December, a tenant back on 5 December at 59.00 a month
@@ -4065,11 +4213,15 @@ own, and shows nothing more than the price where the answer names no amount.
 Send the `dueNet` you showed as `expectedDueNet`. Where the first invoice would ask anything else by
 then — midnight passed, or the old period's invoice was cancelled —, the return is refused with
 `409 TENANT_RETURN_DUE_CHANGED`, nothing is written, and `preview` beside the code is what applies
-now: show it and let the tenant confirm again. Where a plan change that was due before the end is
-made first and alters `openPeriods`, the answer is `409 TENANT_RETURN_PLAN_CHANGE_MADE`, with
-`preview` as well: until then that time is named at the price before the change. The change stays
-made, with what it charged, so say so and show `preview`. The return charges what it
-compared in its own transaction, holding the subscriber's row: a cancellation of the old period's
+now: show it and let the tenant confirm again. Where a plan change or a retirement's move that was
+due before the end is made first and alters `openPeriods`, the answer is
+`409 TENANT_RETURN_PLAN_CHANGE_MADE`, with `preview` as well: until then that time is named at the
+price before the change, or, for a move, at the lower of the two prices, which is what the return
+charges where the move cannot be made (`SC-PRIC-156`). The change stays made, with what it charged,
+so say so and show `preview`. Where that change cannot be made, the return is refused with the
+reason instead, nothing of it is written, and there is no `preview`
+([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). The return charges what
+it compared in its own transaction, holding the subscriber's row: a cancellation of the old period's
 invoice waits for it, and where the charge cannot be written the tenant has not come back, and may
 confirm again.
 
@@ -4541,19 +4693,19 @@ the region (`de` for `de-AT`), and otherwise `en`.
   same reason, so of the two the one that comes second gives way — a suspension confirmed to the
   operator holds the deletion, and one that comes after the beginning is refused
   (`409 TENANT_DELETION_BEGUN`).
-- **A change of plan that is due and not made** (`SC-PRIV-033`) holds the deletion too, where you
+- **A change of plan that is due and not made** (`SC-PRIV-034`) holds the deletion too, where you
   pass `pendingPlanQueryPort`: nothing is charged from the date of the change on, and once the
   tenant is deleted nothing can be. The run reads it from the same subscription as `isPilot`, says
   so in the server log as an error once a day, and keeps it with the end as `plan-change-due`. Its
   cause is in the audit log under `SCHEDULED_PLAN_CHANGE_FAILED`
   ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)); where no entry is
-  there, no run ever tried the change, because your `findDuePendingPlanChanges` does not name it.
-  A tenant that never had a contract is not held: it was charged nothing, and an application may
-  leave its change lying until it concludes one. Unlike the two holds before it, a run takes this
-  one away, not a person: the tenant is told its day and reminded of it as announced, and is deleted
-  by the next run after the change was made. A change the end of the
-  subscription settles, one of a trial, and a retirement's move that is due hold nothing. The wait
-  has no end of its own.
+  there, no run ever tried the change, because your `findDuePendingPlanChanges` does not name it. A
+  tenant that never had a contract is not held: it was charged nothing, and an application may leave
+  its change lying until it concludes one. Unlike the two holds before it, a run takes this one
+  away, not a person: the tenant is told its day and reminded of it as announced, and is deleted by
+  the next run after the change was made. A change the end of the subscription settles, one of a
+  trial, and a retirement's move that is due hold nothing; the run charges what waited for such a
+  move at the lower of the two prices (`SC-PRIC-156`). The wait has no end of its own.
 - **What is still owed is charged first.** Before the run begins the deletion of a tenant nothing
   holds, it brings the tenant's account up to date with
   `SubscriberChargeService.recordChargesBeforeErasing`, since the charges are derived from the
@@ -4699,13 +4851,13 @@ what is in the way where it cannot:
   again; the operator can delete the tenant with their own hand either way.
 - **Suspended** (`suspended`): the operator lifts the suspension, or deletes the tenant with their
   own hand.
-- **A change of plan is due and not made** (`plan-change-due`, `SC-PRIV-033`): the audit
+- **A change of plan is due and not made** (`plan-change-due`, `SC-PRIV-034`): the audit
   log says why under `SCHEDULED_PLAN_CHANGE_FAILED`, and so does the notice on the tenant's page
-  where the manifest announces it (`SC-ADM-076`); where no attempt is on record, your
+  where the manifest announces it (`SC-ADM-078`); where no attempt is on record, your
   `findDuePendingPlanChanges` does not name the change. Put its cause right, and a run makes the
   change, charges what waited and deletes the tenant; or the operator deletes the tenant with their
   own hand and gives up what is not charged.
-- **Its account cannot be read** (`account-unreadable`, `SC-PRIV-033`): what the subscriber still
+- **Its account cannot be read** (`account-unreadable`, `SC-PRIV-034`): what the subscriber still
   owes cannot be worked out, and the server log says why. Once it can be, the next run charges what
   is outstanding and deletes the tenant; or the operator deletes it with their own hand, and what is
   owed is lost without anybody knowing how much.
@@ -4765,7 +4917,7 @@ contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
   offered and each download of it, what the tenant keeps, what is not charged yet (`uncharged`), the
   kinds of reason that can be given now and a `digest` of all of it; or, where the operator cannot
   delete the tenant, the `refusal` the confirmation would be refused with.
-- **What is not charged yet is said with its amount** (`SC-ADM-077`), since a deletion by hand charges
+- **What is not charged yet is said with its amount** (`SC-ADM-079`), since a deletion by hand charges
   nothing first. `uncharged` holds two lists of one net amount per currency,
   `{ currency, amountNet }`, both empty where nothing is open or no charge journal is kept; it is
   `null` where the account cannot be read, for then no amount is known.
@@ -4778,8 +4930,11 @@ contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
       first ([The subscriber's account](#the-subscribers-account)). The automatic deletion charges
       them before it begins.
     - `upToPlanChange` is `true` while a change of plan is due and not made. `due` is then what is
-      open up to its date, the periods your renewal has not opened included, and `awaitingRenewal` is
-      empty. The time after that date is lost as well, and the page says both.
+      open up to its date, the periods your renewal has not opened included, and `awaitingRenewal`
+      is empty. The time after that date is lost as well, and the page says both.
+    - Where a retirement's move is due and not made, both lists also hold what waits for it, at the
+      price the automatic deletion charges (`SC-PRIC-156`). Your charging job does not charge that,
+      since the move can still come.
     - **What a contract misses can move both amounts.** While the subscription runs or a change of
       its plan is due, `recordDueCharges` first writes what a contract lacks and then charges by it;
       the preview writes nothing. So a run can charge more than the preview names, where the contract
@@ -4868,8 +5023,8 @@ Wherever tenants are served, the start asks for a place to record the reductions
 (`subscription-ends.requires-subscriber-shrinks`): `persistence.core.subscriberShrinks` of a shipped
 bundle, from the `SubscriberShrink` model, or `tenantBilling.subscriptionEnds.deletion.shrinks`
 where you wire it by hand. A `PaymentGateway` of your own implements `forgetCustomer`, and an
-application that runs its own scheduler instead of `SubscriptionEndCron` calls `shrinkDue(new
-Date())` after `deleteDue`.
+application that runs its own scheduler instead of `SubscriptionEndCron` calls
+`shrinkDue(new Date())` after `deleteDue`.
 
 The operator reads all of it in the subscriber's record, served beside the deletions and announced
 by the same `deletions.read`: `GET admin/subscribers/:id/shrink` answers `{ status, records }`, and
@@ -4966,10 +5121,7 @@ and has to return each subscription's `pendingChangeVersionId` with it: without 
 who took a newer version's offer is reached as if they stayed. A `TenantSubscriptionWritePort` of
 your own honours `keepsPendingChange`, which the move passes so that a change the subscriber
 scheduled survives it — `scheduledChangeAfterWrite` in `@saasicat/core` says what the columns
-become — and `restoresQuotedVersion`, which binds the version named whether or not it still takes
-bookings: a move or a switch whose contract cannot be written is put back with it, onto a version
-that is off sale. An `AuditPort` of your own accepts the platform job's actor, whose `userId` is
-`null`.
+become. An `AuditPort` of your own accepts the platform job's actor, whose `userId` is `null`.
 
 **What the operator does.** In the plan cockpit, a version no longer on sale offers "Retire…". The
 operator picks the plan the subscriptions continue on — its version on sale is the replacement, of
@@ -4984,7 +5136,7 @@ there is none to change (`SC-SUB-055`). The preview lists it with the reason `no
 a contract with it, through a checkout offer say, and announce again to reach it. Subscriptions that
 hold an add-on the replacement includes
 whole are counted in the preview's `warnings`, which hold nothing back: the move ends that add-on on
-the date (`SC-SUB-054`). The routes are
+the date (`SC-SUB-061`). The routes are
 `GET` and `POST /admin/catalog/plan-versions/:id/retirement` and `GET /admin/catalog/version-retirements`.
 
 **What your port is handed.** One `version-retired` notice per subscription, recorded with the
@@ -4995,10 +5147,20 @@ effect, the `effectiveAt` instant and `lastDayToCancel` — the last whole calen
 instant in the installation's zone (`config/saas.yaml#timeZone`, UTC where the file names none), on
 which it may cancel without notice, and `addOnsEnding` and `addOnsOverlapping`: the add-ons the move
 ends on the date and those that run to a day of their own, as they stand when it is sent. A notice
-your port could not send is
-sent by the next quarter-hourly run. A subscription hears of a version's retirement once: a second
-announcement of the same version skips the ones the first one told. The tenant's plan section
-shows the same notice beside the plan (`SC-SUB-030`).
+your port could not send is sent by the next quarter-hourly run. A subscription hears of a version's
+retirement once: a second announcement of the same version skips the ones the first one told. The
+tenant's plan section shows the same notice beside the plan (`SC-SUB-030`).
+
+**An add-on can cost another amount from the date** (`SC-PRIC-154`), where it is priced by the plan
+it runs beside and the replacement is a version of another plan. Your message has to say so, since
+the subscriber decides by it whether to stay (`SC-SUB-062`). `addOnsRepriced` holds each such
+add-on, dearer or cheaper: `bundleName`, `heldNet` and `priceNet` in its own `billingCycle`, and
+`fromDay`, the first day of its first period at the new price — not always the day of `effectiveAt`,
+as the add-on's period may end later. One sentence each will do, as the shipped card says it: “Your
+add-on Warehouse keeps costing €5.00 net/month until then, and €3.00 net/month from 1 December.” The
+German one is `versionRetiredAddOnPrice` in the messages of `@saasicat/ui-vue-tenant`. Whoever books
+an add-on once the retirement has been told reads its price from the date before they confirm: the
+preview of the booking carries it as `priceAtRetirement`, and the shipped dialog says it.
 
 **Nothing happens before the notice arrives.** A retirement counts from its notice reaching at least
 one administrator (`SC-SUB-038`). Until then it moves nothing, reminds nobody, offers no switch,
@@ -5017,55 +5179,87 @@ cannot. The plan cockpit counts the subscriptions not told yet beside the retire
 replacement cannot be terminated while any of them waits:
 `PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED`.
 
-**The one reminder.** Where staying put costs a subscription something — the replacement is
-dearer in the rhythm it is billed in at the date, or takes a feature away or lowers a quota — the
-same run reminds it once, 14 days before the date (`SC-SUB-034`). Your port is handed a
-`version-retirement-reminder` notice: what the retirement notice said — its `billingCycle` the
-rhythm billed at the date, read again as the subscription stands when it is reminded — and
-`switchTerms`, what a switch taken now would cost, or `null` where the subscription cannot switch
-now. A price that rises only in another rhythm is no reason to remind. A run that did not
-happen on the day is caught up until the date. Nobody is reminded who has cancelled, switched, or
-leaves the version by the date through a change of their own. The plan cockpit counts the reminded
-subscriptions beside the retired version.
+**The one reminder.** Where staying put costs a subscription something — the replacement is dearer
+in the rhythm it is billed in at the date, or takes a feature away or lowers a quota, or an add-on
+costs more from the date (`SC-SUB-062`) — the same run reminds it once, 14 days before the date
+(`SC-SUB-034`). Your port is handed a `version-retirement-reminder` notice: what the retirement
+notice said — its `billingCycle` the rhythm billed at the date and the three lists of add-ons read
+again as they stand when it is reminded — and `switchTerms`, what a switch taken now would cost, or
+`null` where the subscription cannot switch now. A price that rises only in another rhythm is no
+reason to remind. A run that did not happen on the day is caught up until the date. Nobody is
+reminded who has cancelled, switched, or leaves the version by the date through a change of their
+own. The plan cockpit counts the reminded subscriptions beside the retired version.
 
 **What happens at the date.** The quarter-hourly run that sends version notices also moves every
 subscription whose date has come and that is still on the retired version onto the replacement,
-keeping its period and its term (`SC-SUB-031`). A run that did not happen is caught up by the next.
+keeping its period and its term (`SC-SUB-060`). A run that did not happen is caught up by the next.
 A subscription that has ended by its date is left alone, and so is one whose own scheduled change
-takes it off the version by then; a change scheduled for later survives the move. The move ends
-every add-on the replacement holds whole together with the add-ons that stay, on the date, and
-credits a period of it already charged from then on the invoice of the move
+takes it off the version by then; a change scheduled for later survives the move, and its run makes
+the move first where that is still to come (`SC-CHG-052`); one due before the date that changes the
+rhythm alone is made before the move
+([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). The move ends every
+add-on the replacement holds whole together with the add-ons that stay, on the date
 ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)).
 The move writes a successor contract, and the charge journal charges every period from the date at
-the replacement's price once that contract exists, however late it comes (`SC-PRIC-062`). Each move
-is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by the
-actor `job:platform:retirement-moves`. A move and its contract are one: where the contract cannot be
-written, the move is put back. A move that cannot be made is audited once as
-`PLAN_VERSION_RETIREMENT_MOVE_FAILED`, tried again by every run, and shown as overdue beside the
-retired version in the plan cockpit, with the ones moved, waiting and ended (`SC-SUB-033`). One of
-them carries the reason `no-contract`: the subscription's contract ended after the announcement and
-none is in force, so the move would write one nobody concluded; it is made by the first run after one
-is (`SC-SUB-055`). Of the
+the replacement's price once that contract exists, and every period of an add-on at its price beside
+the replacement, however late the move comes (`SC-PRIC-156`, `SC-PRIC-154`). Until then it charges
+this tenant nothing from the date on: with a plan at 49 replaced by one at 99 on 1 December, and an
+add-on at 5 beside the first and 3 beside the second, November costs 54, and December and January
+102 each, whether the move is made on its date or on 10 January. Where no move can come any more,
+because the tenant takes another plan, comes back after an end or is deleted, each of those periods
+costs the lower of the two prices, line by line, and an add-on the replacement includes ends on the
+date: at 49, replaced by 52 from 1 December, whose move fails, and changed to a plan at 99 on the
+10th, December costs 49.00 and 35.48 for the rest of the month. The contract keeps the notice period
+and the terms the subscriber agreed to. A run that comes only after the subscription has ended still
+makes the move: a version at 49 replaced by one at 52 from 1 February, on a subscription that ends
+on 1 March and is moved after it, charges 49 for January and 52 for February. Its contract begins in
+place of the one in force at the end, on the date or, where that one began later, just after it did,
+and ends with the subscription. One ended at once has no contract left to succeed and is not moved,
+and the end charges its time from the date the same way; a tenant who ends it so under a feature
+withdrawal, or by a cancellation that has landed as they declare it, has a due move made first
+(`SC-CHG-051`). Each move is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended
+in `addOnsEnded`, by the actor `job:platform:retirement-moves`. The move, the add-ons it ends and
+its contract are written on one transaction: where one of them cannot be written, none is, and the
+subscription and its add-ons stay as they were. A move that cannot be made is audited as
+`PLAN_VERSION_RETIREMENT_MOVE_FAILED`, once per reason, tried again by every run, and shown as
+overdue beside the retired version in the plan cockpit, with the ones moved, waiting and ended
+(`SC-SUB-033`). One of them carries the reason `no-contract`: the subscription's contract ended
+after the announcement and none is in force, so the move would write one nobody concluded; it is
+made by the first run after one is (`SC-SUB-055`). `contract-refused` names the refusal in `code`
+and its values in `params`, such as the add-on that has no price beside the replacement, and is
+audited anew for the next code or add-on; `contract-not-written` carries the store's `error`. Of the
 ones not told yet it says why each notice waits — the retirement no longer reaches them, the
 replacement's plan could not carry their add-ons at the date, the twelve-month limit, or nobody has
 been reached yet, each counted by the first that holds it back (`SC-SUB-039`). With
 `versionNotices.includeCron: false`, call `VersionRetirementService.sendUndelivered(new Date())`,
-`RetirementReminderService.remindDue(new Date())` and `RetirementMoveService.moveDue(new Date())`
-from your own scheduler, as you call `VersionNoticeService.sendDue`. The first sends the notices an
-announcement could not send at once; a scheduler without it leaves those retirements waiting for
-their notice.
+`RetirementMoveService.moveDue(new Date())` and, after everything that is made on its date,
+`RetirementReminderService.remindDue(new Date())` from your own scheduler, as you call
+`VersionNoticeService.sendDue`. The first sends the notices an announcement could not send at once;
+a scheduler without it leaves those retirements waiting for their notice.
 
 **Switching early.** Until the date, the plan section offers the switch to the replacement
-(`SC-SUB-032`, `POST /billing/retirement/switch`, for the tenant's administrators). It takes effect
+(`SC-SUB-059`, `POST /billing/retirement/switch`, for the tenant's administrators). It takes effect
 at once and keeps the term. Where the replacement costs more, the subscriber goes on paying what
 they paid until the date: the contract the switch writes records the difference as a discount line
-"Preis gehalten bis … / Price held until …" (`SC-PRIC-063`). The switch opens after a trial and not
-while a change is scheduled, and it ends the right to cancel without notice, which rests on the
-version being retired. It is the one way to the replacement while the retirement reaches the
-subscription: the version offer leaves the replacement to it, and offers nothing that takes
-something away until the move has been made; a newer version that applies at once is offered beside
-the notice (`SC-SUB-040`). In a trial the replacement waits for the trial to end, as the switch
-does.
+"Preis gehalten bis … / Price held until …" (`SC-PRIC-063`). An add-on that runs on and costs more
+beside the replacement keeps its price until then too, by a discount line of its own for that
+booking (`SC-BUN-116`): with the plan at 49, then 99, and Scan at 12, then 20, a switch on 16
+November for 1 February leaves December and January at 61 and makes February 119. `addOnsHeld` in
+`retirementSwitch` names each such add-on with the price held, its last day, and the price and the
+first day after it; an add-on that moves to another version before the date has two entries, one for
+each price. The dialog says a sentence for each, and a page of your own does too. The switch, the
+add-ons it ends and that contract are written on one transaction, and it is refused as a plan change
+made at once is ([The Subscriber's Account](#the-subscribers-account)). Where such an add-on is paid
+to a day your renewal has not moved on from yet, the switch charges its period first and credits the
+rest: with DMS at 15 paid to 1 December, a switch on 21 December charges 15.00 and credits 5.32, as
+when your renewal came first. The dialog names the 15.00 before the tenant confirms, from
+`openPeriods` in `retirementSwitch` (`SC-CHG-053`). The switch opens after a trial and not while a
+change is scheduled, nor, onto another plan, while an add-on has a price held by its own early
+switch, and it ends the right to cancel without notice, which rests on the version being retired. It
+is the one way to the replacement while the retirement reaches the subscription: the version offer
+leaves the replacement to it, and offers nothing that takes something away until the move has been
+made; a newer version that applies at once is offered beside the notice (`SC-SUB-040`). In a trial
+the replacement waits for the trial to end, as the switch does.
 
 **Ending the replacement.** A version subscriptions still move onto cannot be terminated before the
 day after the last of their dates; the catalogue refuses with
@@ -5089,7 +5283,9 @@ A `SubscriptionBundleRepository` of your own needs `listOfVersion` and `moveToVe
 `SubscriptionUsagePort` of your own `listByIds` — both shipped adapters have them — or a start with
 confirmed terms is refused, naming the method. With `versionNotices.includeCron: false`, call
 `BundleVersionRetirementService.sendUndelivered(new Date())` and
-`BundleRetirementMoveService.moveDue(new Date())` from your scheduler as well.
+`BundleRetirementMoveService.moveDue(new Date())` from your scheduler as well. It passes over a
+booking whose own switch is due on an earlier day than its move: `switchDue`, called after it
+([Offering a Newer Add-on Version](#offering-a-newer-add-on-version)), makes that one.
 
 **What the operator does.** On the add-ons page, the status of a version no longer on sale offers
 "Retire…". There is nothing to choose: the replacement is the add-on's version on sale. The preview
@@ -5142,40 +5338,60 @@ replacement whatever its sale by then (`SC-BUN-080`, `SC-BUN-051`) — unless th
 add-ons include the replacement whole on that date, where the booking ends instead (below). The move
 writes the contract with the booking's line on the replacement, marked with the retirement, and the
 charge journal charges the booking's periods from the date from that line only, however late the
-move came; where that contract cannot be written, the booking goes back and the next run makes both
-(`SC-BUN-050`). A booking that has ended by the time a run comes, or whose subscription has, is not
-moved, even past its date: it ran on the retired version until it ended, its periods from the date
-are charged at that version, and the run asks the journal for them once. Each move is audited as
+move came. The two are written on one transaction under the lock on the subscription, or neither is
+(`SC-BUN-109`): where the contract cannot be written, the next run tries again, and where the
+subscription, an add-on or a contract moved meanwhile, the same run decides the move again. A
+booking that has ended by the time a run comes, or whose subscription has, is not moved, even past
+its date: it ran on the retired version until it ended, its periods from the date are charged at
+that version, and the run asks the journal for them once. Each move is audited as
 `BUNDLE_VERSION_RETIREMENT_MOVE` by the actor `job:platform:add-on-retirement-moves`, and one that
 cannot be made once as `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` — with the reason `no-contract` where
 the subscription has no contract in force on the date: the contract the move writes names the plan
-as well, and nobody agreed to its price (`SC-BUN-092`). Your
-`ContractFreezeSourcePort.loadBookedBundles` sees the moved booking on the replacement and prices
-that version for the plan, as it does any booking; a contract it hands no line for the replacement
-is refused, and the booking goes back.
+as well, and nobody agreed to its price (`SC-BUN-092`). The other reasons are `contract-refused`,
+with the refusal's `code` and `params`; `contract-not-written`, `add-on-not-ended` and `failed`,
+with the store's `error`; `held-not-read` (below); and `subscription-moved`, where what the move
+stood on moved before each of `BOOKING_ATTEMPTS` decisions. The contract takes the price of every
+add-on for the plan from its version, `pricingOverrides` included, and not from your
+`ContractFreezeSourcePort.loadBookedBundles`; one without a price beside the plan leaves the move
+due as `contract-refused` with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`.
 
 **Switching early.** Until its date, the add-on's notice — in the plan section and on
-`MySubscriptionBundlesPage` — offers the switch to the replacement (`SC-BUN-054`,
+`MySubscriptionBundlesPage` — offers the switch to the replacement (`SC-BUN-106`,
 `POST /billing/subscription-bundles/:id/retirement/switch`, for the tenant's administrators, naming
 the version the page showed). It takes effect at once and keeps the booking, its period, its terms
 and its rhythm; its contract marks the add-on's line as the move's does, so the run at the date
 finds nothing left to do. Where the replacement costs more for the plan the add-on runs beside, in
 the booking's rhythm, the subscription goes on paying what it paid until the date: the contract
 records the difference as a discount line "Preis von … gehalten bis … / Price of … held until …",
-taken off each of the booking's periods before the date (`SC-BUN-096`). The difference is priced
-from the catalogue for the plan the subscription is on, so the switch opens only while neither that
-plan nor its rhythm changes before the date — by a scheduled change, or by a told retirement onto
-another plan — and refuses otherwise with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`. Once agreed, the
-difference stays: a change of plan after the switch prices the add-on anew and takes the same
-difference off. It opens after a trial, for a booking that runs past the date, and it ends the
-cancellation without the minimum term, which rests on the booking being on the version retired.
-Where the plan the subscription is bound to, together with the other add-ons running that no
-cancellation is declared for, holds every feature of the replacement already — the tenant booked one
-that brings the rest after the notice, say —, the switch is refused with
+taken off each of the booking's periods before the date (`SC-BUN-096`). The switch and that contract
+are written on one transaction: a store that fails answers `503 BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`,
+and a subscription, an add-on or a contract that moved meanwhile `409 SUBSCRIPTION_CHANGED`, with
+nothing written either way. The difference is priced from the catalogue for the plan the
+subscription is on, so the switch opens only while neither that plan nor its rhythm changes before
+the date — by a scheduled change, or by a told retirement onto another plan — and refuses otherwise
+with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`. It refuses the same way while such a step is due and
+not made yet, whichever version of the plan it leads to: the plan may include the add-on from that
+day, and the replacement would be paid for beside it. And it refuses so while the early switch of
+the plan holds the price of this add-on (`SC-BUN-116`), until the date the subscriber was told.
+While a switch of the booking itself is due and not made, it refuses with
+`RETIREMENT_SWITCH_NOT_PENDING`. It opens again, where there is still something to switch, once a
+run has made the step; one that no run ever makes — your application passes no
+`pendingPlanQueryPort`, or the tenant's cancellation settles it — closes nothing, and the switch is
+priced beside the plan and in the rhythm the subscription keeps. A change your
+`pendingPlanQueryPort` does not name keeps the switch closed until it does: with the port in place,
+a change that is due is one a run is about to make. Where contracts are kept and the tenant has none
+in force, a change of the plan that is due closes the switch all the same, since its run makes it
+without one; a retirement's move and a switch of the booking wait for a contract, and close nothing.
+Once agreed, the difference stays: a change of plan after the switch prices the add-on anew and
+takes the same difference off. It opens after a trial, for a booking that runs past the date, and it
+ends the cancellation without the minimum term, which rests on the booking being on the version
+retired. Where the plan the subscription is bound to, together with the other add-ons running that
+no cancellation is declared for, holds every feature of the replacement already — the tenant booked
+one that brings the rest after the notice, say —, the switch is refused with
 `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` (422), whose `bundleName`, `coveredBy` — the plan by
 its name in the catalogue first, then each add-on — and `date`, a day, say what holds it, and that
 the booking is weighed again on that day and ends then instead of moving where the plan and the
-other add-ons still hold it (`SC-BUN-076`, `SC-BUN-095`); for a replacement that adds to a quota,
+other add-ons still hold it (`SC-BUN-076`, `SC-BUN-113`); for a replacement that adds to a quota,
 `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same values, says that it moves
 on that day all the same. The booking list's `retirementSwitch` is null then. The booking list
 carries `retirementSwitch` — what switching now costs, in the rhythm the booking is billed in now —
@@ -5227,12 +5443,13 @@ cancellation, whose subscription ends by the date, or whose notice reached nobod
 one whose subscription ends after the date can still cancel or switch, and is; an answer with no
 recipients counts as sent, and the reminder is not tried again. The add-on page counts the bookings
 reminded beside each retired version. An application that runs the steps from a scheduler of its own
-calls `BundleRetirementReminderService.remindDue` beside the others.
+calls `BundleRetirementReminderService.remindDue` last, after the moves and the switches: it names
+what the tenant can still do on the plan and the add-ons they have then.
 
 **At the date, a version the tenant already has.** Both runs that move a booking onto another
 version of its add-on at a date — the move at a retirement's date, and the switch taken for the end
 of the term (below) — ask on that date whether the plan and the other add-ons hold that version
-whole, as an offer is asked (`SC-BUN-095`). The plan asked is the one of that day: a change
+whole, as an offer is asked (`SC-BUN-113`). The plan asked is the one of that day: a change
 scheduled for it, or a plan retirement told for it, counts whether the run that makes it came first
 or not. The add-ons asked are those running that no cancellation is declared for, each on the
 version it runs on that day: a switch of its own, or a retirement it was told of
@@ -5240,7 +5457,7 @@ version it runs on that day: a switch of its own, or a retirement it was told of
 holds only what it keeps past that day
 ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)),
 and one whose version that day cannot be read holds nothing. The bookings due to move by that day are
-weighed together, as a change of plan weighs the add-ons it includes (`SC-CHG-039`): of two whose
+weighed together, as a change of plan weighs the add-ons it includes (`SC-CHG-054`): of two whose
 versions that day hold each other with the plan, the dearer per month ends and the other moves, the
 older ending where they cost the same, whichever run asks first. A booking with no step of its own
 by then never ends here and holds for those due — unless a change of plan scheduled for that very
@@ -5268,20 +5485,19 @@ the run counts it as failed, logs those bookings once per run, audits `…_FAILE
 booking the tenant moves onto another version, or gives another switch, between the run's read and
 its end is not ended: `cancel` and `endNow` write the end only while the booking stands on the
 version and the switch the run read (`whileOn`). Nothing is credited, no contract is written, the
-run neither counts it as failed nor audits it, no end is recorded, and the next run decides afresh
-(`SC-BUN-090`). Where the booking cannot be ended (`add-on-not-ended`), it is not, nothing is
-recorded, and the step stays due; where the contract of its end cannot be written
-(`contract-not-written`, with `ended: true`), the booking is put back and the step stays due; where
-it cannot be put back either, it stays ended, its end recorded, and the charge journal writes the
-contract that names the end. The add-on page counts a booking ended at its date as ended, and it no
-longer keeps the add-on from being deleted; one left on the retired version because it could not be
-read counts as overdue, and does (`SC-BUN-053`, `SC-BUN-051`). Both runs end a booking through
-`CoveredAddOnEndService` and read the version through `BUNDLE_REPOSITORY_TOKEN`, the switch run the
-plan retirements told through `SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN` too; `TenantBillingModule`
-provides them wherever it runs these steps. The plan version a change binds is read through
-`PLAN_REPOSITORY_TOKEN` and `PLAN_CATALOG_SOURCE_TOKEN`, both optional; without the repository, a
-booking whose plan changes by its date stays due, logged. A run built by hand without the first two
-— or, for the switch, the notices — moves every booking as before.
+run neither counts it as failed nor audits it, no end is recorded (`SC-BUN-115`), and it is decided
+afresh, by the same run or the next. Where the booking cannot be ended (`add-on-not-ended`), it is
+not, nothing is recorded, and the step stays due. The end and its contract are written on one
+transaction, so where the contract cannot be written, the booking runs on. That contract keeps the
+notice period and the terms the tenant agreed to (`SC-BUN-113`). The add-on page counts a booking
+ended at its date as ended, and it no longer keeps the add-on from being deleted; one left on the
+retired version because it could not be read counts as overdue, and does (`SC-BUN-053`,
+`SC-BUN-051`). Both runs end a booking through `CoveredAddOnEndService` and read the version through
+`BUNDLE_REPOSITORY_TOKEN`, the switch run the plan retirements told through
+`SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN` too; `TenantBillingModule` provides them wherever it runs
+these steps. The plan version a change binds is read through `PLAN_REPOSITORY_TOKEN` and
+`PLAN_CATALOG_SOURCE_TOKEN`, both optional; without the repository, a booking whose plan changes by
+its date stays due, logged. A run built by hand without the first two moves every booking as before.
 
 A retirement's announcement still refuses a replacement held at its date, and a notice to a booking
 that comes to be held still waits, though the end at the date would keep that booking from paying
@@ -5297,40 +5513,47 @@ switch taken now would take effect. The kind follows the plan's rule, judged wit
 rhythm the booking is billed in and no other. Nothing is configured for it: tenant billing offers it
 wherever it reads the bookings (`persistence.entitlement.subscriptionBundleRepository`), and the
 booking list carries it as `offer`, null where there is none the booking could take — while the plan
-or its rhythm is set to change, while a switch is scheduled, for an add-on in
-`selfServiceBlockedBundles`, where the version cannot run beside the plan in the booking's rhythm,
-or where the plan and the other add-ons already hold every feature of it (`SC-BUN-076`). That plan
-is the one the subscription is on when the switch would take effect — the one a change scheduled by
-then, or a retirement of its plan version, moves it onto, and in a trial the plan booked —, and the
-add-ons are those running beside the booking that no cancellation is declared for; a version held
-only in part, or one that grants no feature, is offered as before. Where that plan cannot be read,
-the booking is offered nothing and the log names the subscription — once per run for the notices.
-Beside a retirement told for the version booked, the replacement is left to the early switch, which
-holds the price, and nothing that takes something away is offered until the move has been made; a
-newer version that applies at once stands beside the notice. A booking that ends by the retirement's
-date is not reached by it and is offered as any other; in a trial, the replacement waits for the
-trial to end, as the early switch does.
+or its rhythm is set to change, unless that change is due and nobody makes it, while a switch is
+scheduled, for an add-on in `selfServiceBlockedBundles`, where the version cannot run beside the
+plan in the booking's rhythm, or where the plan and the other add-ons already hold every feature of
+it (`SC-BUN-076`). That plan is the one the subscription is on when the switch would take effect —
+the one a change scheduled by then, or a retirement of its plan version, moves it onto, and in a
+trial the plan booked —, and the add-ons are those running beside the booking that no cancellation
+is declared for; a version held only in part, or one that grants no feature, is offered as before.
+Where that plan cannot be read, the booking is offered nothing and the log names the subscription —
+once per run for the notices. Beside a retirement told for the version booked, the replacement is
+left to the early switch, which holds the price, and nothing that takes something away is offered
+until the move has been made; a newer version that applies at once stands beside the notice. While a
+change or a move of the plan is due that a run is still to make, and the plan it leads to, together
+with the add-ons that stay, holds every feature of the add-on, nothing is offered beside it, since
+the add-on ends with that step (`SC-BUN-107`); one that adds to a quota runs on, and its offer
+stands. A booking that ends by the retirement's date is not reached by it and is offered as any
+other; in a trial, the replacement waits for the trial to end, as the early switch does.
 
 **Taking it.** `POST /billing/subscription-bundles/:id/version-offer/accept` with the version the
 page showed and the kind of offer it was (`{ bundleVersionId, class }`), for the tenant's
 administrators, audited as `SWITCH_ADD_ON_VERSION` or `SCHEDULE_ADD_ON_VERSION_SWITCH`
-(`SC-BUN-058`). `class` may be left out; then the kind is not compared. An improvement and more for
+(`SC-BUN-107`). `class` may be left out; then the kind is not compared. An improvement and more for
 more apply at once and keep the booking's period, terms, rhythm and minimum term; the contract the
 switch writes marks the booking's new line (`metadata.addOnSwitch`), and where the new version is
 dearer in the booking's rhythm the journal charges the prorated difference for the rest of the
-booking's period, as an entry of origin `bundleChange`, and nothing where it is not. A switch whose
-contract cannot be written is put back and refused. In a trial the booking moves and nothing is
-charged; a contract concluded to begin later names the new version from its first day
-(`SC-BUN-094`). A version that takes something away is scheduled for the end of the booking's
-running term — the later of its period end and its minimum term, never after the subscription ends —
-and the booking carries it as `pendingBundleVersionId`, `pendingVersionEffectiveAt` and, in the
-list, `pendingVersion`. A version named that is no longer the one offered, or a `class` that is no
-longer its kind, is refused with `BUNDLE_VERSION_OFFER_CHANGED` (409) and the offer as it stands —
-`offer: null` where none is left, such as for a version the plan and the add-ons came to hold whole
-since the page was shown; nothing moves and nothing is written.
+booking's period, as an entry of origin `bundleChange`, and nothing where it is not. The switch and
+that contract are written on one transaction: where a store fails, the switch is refused with
+`503 BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`, and the booking stays on its version with nothing charged.
+Where the subscription, an add-on or a contract moved while it was made, it is refused with the
+offer as it then stands, or with `409 SUBSCRIPTION_CHANGED` where that is still the one shown. In a
+trial the booking moves and nothing is charged; a contract concluded to begin later names the new
+version from its first day (`SC-BUN-108`). A version that takes something away is scheduled for the
+end of the booking's running term — the later of its period end and its minimum term, never after
+the subscription ends — and the booking carries it as `pendingBundleVersionId`,
+`pendingVersionEffectiveAt` and, in the list, `pendingVersion`. A version named that is no longer
+the one offered, or a `class` that is no longer its kind, is refused with
+`BUNDLE_VERSION_OFFER_CHANGED` (409) and the offer as it stands — `offer: null` where none is left,
+such as for a version the plan and the add-ons came to hold whole since the page was shown; nothing
+moves and nothing is written.
 
 **A booking that ends meanwhile.** A switch, at once or for the end of the term, is written only
-while the booking's cancellation stands as the request read it (`SC-BUN-091`): the platform hands it
+while the booking's cancellation stands as the request read it (`SC-BUN-112`): the platform hands it
 to `moveToVersion` and `scheduleVersion` as `whileCancellation`. A booking that another tab or a run
 ended in between stays ended on its version, its credit stands, and the request is answered with
 `BUNDLE_VERSION_OFFER_CHANGED` and `offer: null`. Where its cancellation moved in another way and
@@ -5341,18 +5564,25 @@ cancellation a condition of the same write, both moments of it, as the shipped o
 ignores it moves a booking that has ended.
 
 **The switch at the end of the term.** The quarter-hour run makes every scheduled switch whose
-moment has come (`SC-BUN-081`): it moves the booking, writes its contract, clears the schedule and
-audits `BUNDLE_VERSION_SWITCH` by the actor `job:platform:add-on-version-switches` — unless the plan
-and the other add-ons include the version taken whole at that moment, where the booking ends
-instead, as at a retirement's date ([At the date, a version the tenant already
+moment has come (`SC-BUN-110`): it moves the booking, clears the schedule and writes the contract on
+one transaction under the lock on the subscription, or none of it, and audits
+`BUNDLE_VERSION_SWITCH` by the actor `job:platform:add-on-version-switches` — unless the plan and
+the other add-ons include the version taken whole at that moment, where the booking ends instead, as
+at a retirement's date ([At the date, a version the tenant already
 has](#retiring-an-add-on-version)). Until then the journal charges no period of the booking from
-that moment; a switch whose contract cannot be written is put back and recorded once as
-`BUNDLE_VERSION_SWITCH_FAILED`; one due for a subscription without a contract in force is recorded
-the same way with the reason `no-contract` and made once one is, since the contract it writes names
-the plan as well (`SC-BUN-092`); and one whose booking or subscription has ended by the time a run
-comes is cleared as `BUNDLE_VERSION_SWITCH_LAPSED` — after the run has asked the journal for the
-periods the booking ran on past the moment, at the version it ran on; where the journal cannot
-record them, the switch stays for the next run to ask again. It needs the migration
+that moment; a switch that cannot be made stays scheduled and is recorded once as
+`BUNDLE_VERSION_SWITCH_FAILED`, with the reasons and values of a retirement's move, and the next run
+tries again. The contract records what the tenant agreed to as they took the version. Where a
+retirement's move of the booking is due by the same day, the run makes it first; where that cannot
+be made, the switch waits with the reason `retirement-move-not-made`, since the add-on would cost
+nothing in between. A switch due before the move is made before it. A tenant who takes a newer
+version while that switch is due and not made has it made first and is asked again with the version
+then offered (`SC-CHG-055`). One due for a subscription without a contract in force is recorded the
+same way with the reason `no-contract` and made once one is, since the contract it writes names the
+plan as well (`SC-BUN-092`). One whose booking or subscription has ended by the time a run comes is
+cleared as `BUNDLE_VERSION_SWITCH_LAPSED` — after the run has asked the journal for the periods the
+booking ran on past the moment, at the version it ran on; where the journal cannot record them, the
+switch stays for the next run to ask again. It needs the migration
 `sql/1.0-an-add-on-switch-waits-for-its-term.postgres.sql`, fragments 05 and 11 as they stand,
 `constraints.postgres.sql` applied after it, and version notices on, whose run makes the switch:
 without version notices — or with a `SubscriptionBundleRepository` of your own that lacks
@@ -5459,9 +5689,13 @@ is written to the subscriber's account, and paying it out is yours — SaaSiCat 
 
 **What the tenant sees.** `TenantPlanSection` shows each withdrawal beside the plan: why, from when,
 what each line is reduced by, and — for the tenant's administrators — "End subscription now" and,
-where an add-on grants the feature, "End … now" for that booking, each with what ends and what is
-credited read before the click — and, where the subscription ends, the last day its data can be read
-and the day it is deleted (`SC-CANC-024`, `SC-BUN-062`, `SC-CANC-029`). `MySubscriptionBundlesPage`
+where an add-on grants the feature, "End … now" for that booking, each with what ends, what is still
+charged for the time before (`openPeriods`, `SC-CHG-053`) and what is credited read before the click
+— and, where the subscription ends, the last day its data can be read and the day it is deleted
+(`SC-CANC-024`, `SC-BUN-062`, `SC-CANC-029`). What is still charged does not count the days that
+wait for a step a run still makes, because that run charges them, also after the end (`SC-CHG-051`):
+those from a scheduled change that is due, unless the end settles it (`SC-CANC-043`), and of a
+booking also those from the date of a retirement whose move is to come. `MySubscriptionBundlesPage`
 shows the same notices above the add-ons. The routes are `GET /billing/feature-withdrawals` and
 `GET`/`POST /billing/feature-withdrawals/:id/end` and `…/:id/bookings/:subscriptionBundleId/end`,
 audited as `END_SUBSCRIPTION_AT_ONCE` and `END_ADD_ON_AT_ONCE`. Wherever the section names a feature

@@ -1,4 +1,4 @@
-// The free switch an add-on retirement offers (`SC-BUN-054`): a booking told
+// The free switch an add-on retirement offers (`SC-BUN-106`): a booking told
 // that its add-on version is being retired may move to the named replacement at
 // once, rather than wait for the date.
 //
@@ -20,15 +20,32 @@
 // alone. The difference is priced from the catalogue for the plan the
 // subscription is on, not from the notice, whose prices are those of the plan
 // it was told for, and it stays as agreed: a change of plan after the switch
-// prices the add-on anew and takes the same difference off. It is not open in a
-// trial, which has no contract to hold a price on, nor for a booking that does
-// not run past the date, which has nothing to move to; nor where the plan the
-// subscription is bound to and the add-ons that stay hold every feature of the
-// replacement already, since from the switch on they would be paid for twice
-// (the plan may have come to hold it after the notice). The write is claimed only
-// while the booking is still on the version retired and its cancellation stands
-// as it was read, and the switch and the contract it writes are one: where the
-// contract cannot be written, the switch is put back and refused.
+// prices the add-on anew and takes the same difference off.
+//
+// It is closed too while the early switch of the plan holds the price of this
+// add-on (`SC-BUN-116`): what that one holds hangs on the plan the subscription
+// left, and is worked out anew for the replacement when the retirement moves
+// the booking on its date. The two would hold one price against two plans.
+//
+// It is closed as well while a step that is due has not been made and a run is
+// still to make it. One of the plan (`PlanStepsWaitedForService`) closes it
+// whichever version it leads to: that plan may include the add-on, which then
+// ends on the date of the step, and the replacement taken in the meantime would
+// be paid for beside it. One of the booking itself, a switch its subscriber
+// scheduled, takes it off the version retired from a day that has passed. The
+// early switch takes the place of neither, so it can wait for the run; what no
+// run makes closes nothing, or it would stay closed for good, and the switch is
+// priced beside the plan and in the rhythm the subscription keeps.
+//
+// It is not open in a trial, which has no contract to hold a price on, nor for a
+// booking that does not run past the date, which has nothing to move to; nor
+// where the plan the subscription is bound to and the add-ons that stay hold
+// every feature of the replacement already, since from the switch on they would
+// be paid for twice (the plan may have come to hold it after the notice). It is
+// decided before the lock on the subscription and written under it
+// (`BookingLock.writeAsDecided`), claimed only while the booking is still on the
+// version retired and its cancellation stands as it was read. The switch and its
+// contract are written on one transaction or not at all.
 
 import {
     ConflictException,
@@ -54,9 +71,11 @@ import {
     type PlanCatalogSettings,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
+    type SubscriptionContractRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
     type PlatformErrorCode,
+    type TransactionContext,
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
@@ -65,8 +84,9 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
-import { addOnMisfits, misfitRefusal } from './add-on-fits-plan.js';
-import { decidedAlike, subscriptionChanged, takeBackTheSwitch } from './booking-move-guards.js';
+import { addOnMisfits, misfitRefusal, type PlanInRhythm } from './add-on-fits-plan.js';
+import { holdsAnAddOnPrice } from './add-on-prices-held.js';
+import { BookingLock, StandingMoved } from './booking-lock.js';
 import { bundleVersionSide } from './bundle-version-sides.js';
 import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
 import { BundleVersionRetirementService } from './bundle-version-retirement.service.js';
@@ -74,17 +94,41 @@ import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-c
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
-import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
-import { intendedContractOf } from './freeze-contract-after.js';
+import {
+    CONTRACT_FREEZE_PORT_TOKEN,
+    type ContractFreezePort,
+    type ContractOfAChange,
+    type RetirementContractTerms,
+} from './contract-freeze.tokens.js';
+import {
+    composeTheContract,
+    writeTheContract,
+    writeWithItsContract,
+} from './contract-of-a-change.js';
+import { intendedContractOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
 import type { PlansAhead } from './plans-ahead.js';
+import { plansStillAheadOf } from './plan-steps-waited-for.js';
+import { PlanStepsWaitedForService, type DuePlanSteps } from './plan-steps-waited-for.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { PLANS_AHEAD_TOKEN, SUBSCRIPTION_USAGE_PORT_TOKEN } from './tenant-billing.tokens.js';
+import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 
-/** The switch a booking could take now, or why it cannot. */
-type Decided =
-    | { readonly notice: BundleVersionRetiredNotice; readonly terms: BundleRetirementSwitchTerms }
-    | { readonly refusal: UnprocessableEntityException };
+/** The switch a booking could take now: the retirement it answers, and what it costs. */
+interface OpenSwitch {
+    readonly notice: BundleVersionRetiredNotice;
+    readonly terms: BundleRetirementSwitchTerms;
+}
+
+/**
+ * A switch decided before the lock: the booking and the retirement as read,
+ * its terms, and the contract it ends in — null where the installation keeps
+ * none.
+ */
+interface SwitchDecided extends OpenSwitch {
+    readonly booking: SubscriptionBundleRecord;
+    readonly contract: ContractOfAChange | null;
+}
 
 @Injectable()
 export class BundleRetirementSwitchService {
@@ -119,6 +163,18 @@ export class BundleRetirementSwitchService {
         @Optional()
         @Inject(PLAN_CATALOG_SOURCE_TOKEN)
         private readonly catalogs: PlanCatalogSource | null = null,
+        // The lock a switch is written under; the module always provides it.
+        @Inject(BookingLock)
+        private readonly lock: BookingLock,
+        // Whether a step of the plan is due that a run still makes; the module
+        // always provides it.
+        @Inject(PlanStepsWaitedForService)
+        private readonly planSteps: Pick<PlanStepsWaitedForService, 'dueStepsOf'>,
+        // Says which add-on prices the contract in force holds. Without it no
+        // contract is kept, and nothing is held.
+        @Optional()
+        @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
+        private readonly contracts: SubscriptionContractRepository | null = null,
     ) {}
 
     /** What switching the booking now would cost, or null where it cannot switch. */
@@ -127,13 +183,19 @@ export class BundleRetirementSwitchService {
         booking: SubscriptionBundleRecord,
         now: Date,
     ): Promise<BundleRetirementSwitchTerms | null> {
-        const decided = await this.decide(sub, booking, now);
-        return 'terms' in decided ? decided.terms : null;
+        const open = await this.openOrRefused(sub, booking, now);
+        return 'terms' in open ? open.terms : null;
     }
 
     /**
      * Switches the booking `subscriptionBundleId` to `bundleVersionId`,
      * provided it is still the replacement the retirement names.
+     *
+     * Decided before the lock on the subscription and written under it with the
+     * contract that names the replacement, while the subscription, the add-ons
+     * running and the contracts are as the decision read them
+     * (`BookingLock.writeAsDecided`); otherwise refused with
+     * `SUBSCRIPTION_CHANGED`, nothing written.
      */
     async switchNow(
         tenantId: string,
@@ -141,6 +203,40 @@ export class BundleRetirementSwitchService {
         bundleVersionId: string,
         now = new Date(),
     ): Promise<BundleRetirementSwitchResult> {
+        const { decided } = await writeWithItsContract(
+            {
+                lock: this.lock,
+                logger: this.logger,
+                what: 'an add-on retirement switch',
+                notWritten: BILLING_ERROR_CODES.BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN,
+            },
+            tenantId,
+            now,
+            () => this.decide(tenantId, subscriptionBundleId, bundleVersionId, now),
+            (decision, tx) => this.write(decision, tx),
+        );
+        await recordChargesAfter(
+            this.charges,
+            tenantId,
+            'an add-on retirement switch',
+            this.logger,
+        );
+        const { booking, notice, terms } = decided;
+        return {
+            subscriptionBundleId: booking.id,
+            fromBundleVersionId: notice.retired.bundleVersionId,
+            bundleVersionId: notice.replacement.bundleVersionId,
+            heldUntilDay: terms.held?.lastDay ?? null,
+        };
+    }
+
+    /** The switch to `bundleVersionId` decided at `now`, before the lock, or its refusal, thrown. */
+    private async decide(
+        tenantId: string,
+        subscriptionBundleId: string,
+        bundleVersionId: string,
+        now: Date,
+    ): Promise<SwitchDecided> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub?.id) throw subscriptionNotFound(tenantId);
         const booking = await this.bookings.findById(subscriptionBundleId);
@@ -153,9 +249,9 @@ export class BundleRetirementSwitchService {
                 }),
             );
         }
-        const decided = await this.decide(sub, booking, now);
-        if ('refusal' in decided) throw decided.refusal;
-        const { notice, terms } = decided;
+        const open = await this.openOrRefused(sub, booking, now);
+        if ('refusal' in open) throw open.refusal;
+        const { notice, terms } = open;
         if (notice.replacement.bundleVersionId !== bundleVersionId) {
             throw new ConflictException({
                 code: BILLING_ERROR_CODES.RETIREMENT_SWITCH_CHANGED,
@@ -165,82 +261,58 @@ export class BundleRetirementSwitchService {
                 retirement: notice,
             });
         }
-        // Where contracts are frozen, the switch ends in one naming the
-        // subscriber: refused here, while nothing has moved.
-        await this.contractFreeze?.assertPartyFor(tenantId, intendedContractOf(sub, now));
+        // Where contracts are frozen, the switch ends in one: composed whole
+        // here, to be written with it, and refused while nothing has moved
+        // where it cannot name the subscriber.
+        const contract = await composeTheContract(
+            this.contractFreeze,
+            tenantId,
+            {
+                plan: sub.planVersion.planId,
+                // The version bound stays: only the add-on moves.
+                planVersionId: null,
+                boundAt: now,
+                addOnsEnding: [],
+                addOnsEndAt: now,
+                addOnMoved: {
+                    subscriptionBundleId: booking.id,
+                    to: notice.replacement.bundleVersionId,
+                },
+                terms: contractTermsOf(notice, terms, booking.id),
+                onlyAsSuccessor: false,
+            },
+            intendedContractOf(sub, now),
+        );
+        return { booking, notice, terms, contract };
+    }
+
+    /**
+     * Moves the booking onto the replacement on the lock's transaction and
+     * writes the contract the switch ends in. A write that claims nothing is
+     * refused as changed, and the switch rolls back.
+     */
+    private async write(
+        { booking, notice, contract }: SwitchDecided,
+        tx: TransactionContext,
+    ): Promise<void> {
         // `moveToVersion` is required where add-on versions are retired.
         const moved = await this.bookings.moveToVersion!(
             booking.id,
             notice.retired.bundleVersionId,
             notice.replacement.bundleVersionId,
             { whileCancellation: booking },
+            tx,
         );
-        if (!moved) throw subscriptionChanged();
-        this.entitlements.invalidateTenant(tenantId);
-        try {
-            // Decided on the subscription read before the claim: a
-            // cancellation declared or a change of plan scheduled in between
-            // would leave the contract an end, and the hold a price, the
-            // subscription no longer has. Read again, and refused where it
-            // changed.
-            const reread = await this.subscriptions.findForTenant(tenantId);
-            if (!reread || !decidedAlike(sub, reread)) throw subscriptionChanged();
-            await this.contractFreeze?.freezeOnPlanChange(
-                tenantId,
-                sub.planVersion.planId,
-                sub.billingCycle as BillingCycle,
-                now,
-                cancellationLandsAt(sub),
-                {
-                    retirementId: notice.retirementId,
-                    kind: 'switch',
-                    addOn: {
-                        bundleVersionId: notice.replacement.bundleVersionId,
-                        subscriptionBundleId: booking.id,
-                    },
-                    priceHold: terms.held
-                        ? {
-                              amountNet: terms.held.amountNet,
-                              until: new Date(notice.effectiveAt),
-                              lastDay: terms.held.lastDay,
-                          }
-                        : null,
-                },
-            );
-        } catch (error) {
-            // Without its contract the switch would hold no price, and from the
-            // date nothing would charge it: whatever stopped it between the
-            // claim and the contract, put back, and refused as it came — or,
-            // where the booking ended meanwhile, as one that changed.
-            const outcome = await takeBackTheSwitch(this.bookings, this.entitlements, this.logger, {
-                tenantId,
-                subscriptionBundleId: booking.id,
-                from: notice.retired.bundleVersionId,
-                to: notice.replacement.bundleVersionId,
-                error,
-            });
-            throw outcome === 'ended' ? subscriptionChanged() : error;
-        }
-        await recordChargesAfter(
-            this.charges,
-            tenantId,
-            'an add-on retirement switch',
-            this.logger,
-        );
-        return {
-            subscriptionBundleId: booking.id,
-            fromBundleVersionId: notice.retired.bundleVersionId,
-            bundleVersionId: notice.replacement.bundleVersionId,
-            heldUntilDay: terms.held?.lastDay ?? null,
-        };
+        if (!moved) throw new StandingMoved();
+        await writeTheContract(this.contractFreeze, contract, tx);
     }
 
     /** Whether the booking can switch at `now`, and what it then costs; or why it cannot. */
-    private async decide(
+    private async openOrRefused(
         sub: SubscriptionUsageRecord,
         booking: SubscriptionBundleRecord,
         now: Date,
-    ): Promise<Decided> {
+    ): Promise<OpenSwitch | { readonly refusal: UnprocessableEntityException }> {
         const notice = sub.id
             ? await this.retirements.pendingForBooking(sub.id, booking.id, now)
             : null;
@@ -261,6 +333,11 @@ export class BundleRetirementSwitchService {
                 refusal: refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_IN_TRIAL),
             };
         }
+        if (await this.isDueToSwitchItself(notice.tenantId, sub, booking, now)) {
+            return {
+                refusal: refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_NOT_PENDING),
+            };
+        }
         const [retired, replacement] = await Promise.all([
             this.versionNamed(notice.retired.bundleVersionId),
             this.versionNamed(notice.replacement.bundleVersionId),
@@ -268,14 +345,16 @@ export class BundleRetirementSwitchService {
         const bundleName = replacement.label;
         const date = new Date(notice.effectiveAt);
         const movesOn = dayInZone(date, installationZoneOf(this.settings));
-        // Key and rhythm are all it asks of the plans ahead, so it reads no
-        // plan version.
-        const ahead = await this.plansAhead.inRhythmOf(sub);
+        const due = await this.planSteps.dueStepsOf(notice.tenantId, sub, now);
         // The plan for every moment the price would be held: the last one
         // before the date included, a change landing on the date not.
-        const plan = planAt(sub, now, ahead);
-        const lastBefore = planAt(sub, new Date(date.getTime() - 1), ahead);
-        if (plan.planKey !== lastBefore.planKey || plan.billingCycle !== lastBefore.billingCycle) {
+        const { plan, lastBefore } = await this.plansUntil(date, sub, now, due);
+        if (
+            due.waitedForSince !== null ||
+            plan.planKey !== lastBefore.planKey ||
+            plan.billingCycle !== lastBefore.billingCycle ||
+            (await holdsAnAddOnPrice(this.contracts, notice.tenantId, [booking], 'plan', now))
+        ) {
             return {
                 refusal: new UnprocessableEntityException({
                     code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES,
@@ -339,6 +418,45 @@ export class BundleRetirementSwitchService {
     }
 
     /**
+     * The plan `sub` is on now and the one it is on at the last moment before
+     * `date`, a step that is due counted as made where one still makes it.
+     */
+    private async plansUntil(
+        date: Date,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+        due: DuePlanSteps,
+    ): Promise<{ readonly plan: PlanInRhythm; readonly lastBefore: PlanInRhythm }> {
+        // Key and rhythm are all that is asked of the plans ahead, so no plan
+        // version is read.
+        const { subscription, ahead } = await plansStillAheadOf(
+            (one) => this.plansAhead.inRhythmOf(one),
+            sub,
+            now,
+            due,
+        );
+        return {
+            plan: planAt(subscription, now, ahead),
+            lastBefore: planAt(subscription, new Date(date.getTime() - 1), ahead),
+        };
+    }
+
+    /**
+     * Whether a switch `booking` has scheduled itself is due at `now` and its run
+     * still makes it: not while the subscription is without a contract, since
+     * that run waits until one is in force.
+     */
+    private async isDueToSwitchItself(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        { pendingVersionEffectiveAt: switchesAt }: SubscriptionBundleRecord,
+        now: Date,
+    ): Promise<boolean> {
+        if (!switchesAt || switchesAt > now) return false;
+        return !(await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now));
+    }
+
+    /**
      * A version a retirement names. Versions are not deleted, so a missing one
      * is a catalogue that lost a row the retirement was announced with: said,
      * rather than answered for.
@@ -350,6 +468,31 @@ export class BundleRetirementSwitchService {
         }
         return version;
     }
+}
+
+/**
+ * What the contract of the switch of `subscriptionBundleId` records of the
+ * retirement: which one it answers, the booking's line, and the price held
+ * until its date where the replacement costs more.
+ */
+function contractTermsOf(
+    notice: BundleVersionRetiredNotice,
+    { held }: BundleRetirementSwitchTerms,
+    subscriptionBundleId: string,
+): RetirementContractTerms {
+    return {
+        retirementId: notice.retirementId,
+        kind: 'switch',
+        addOn: {
+            bundleVersionId: notice.replacement.bundleVersionId,
+            subscriptionBundleId,
+        },
+        priceHold: held && {
+            amountNet: held.amountNet,
+            until: new Date(notice.effectiveAt),
+            lastDay: held.lastDay,
+        },
+    };
 }
 
 /**

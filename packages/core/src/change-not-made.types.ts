@@ -1,5 +1,7 @@
 // What the operator is told of a change of plan that is due and was not made
-// (`SC-ADM-076`): on the tenant's page, for as long as it stays due.
+// (`SC-ADM-078`): on the tenant's page, for as long as it stays due.
+
+import { BILLING_ERROR_CODES } from './error-codes.js';
 
 /**
  * The manifest capability that announces which changes of a tenant's plan are
@@ -7,6 +9,20 @@
  * tenant's page asks only where it is set.
  */
 export const CHANGES_NOT_MADE_CAPABILITY = 'subscriptions.changesNotMade';
+
+/**
+ * The codes a contract is refused with for the terms of a version that is
+ * published: what an add-on or a plan is sold beside, in which rhythm and at
+ * which price. The administration edits none of them any more, and an add-on ran
+ * on the date of a change whenever its booking ends, so from that date on only
+ * the application itself moves them.
+ */
+export const REFUSED_FOR_PUBLISHED_TERMS: ReadonlySet<string> = new Set([
+    BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN,
+    BILLING_ERROR_CODES.BUNDLE_NOT_PRICED_FOR_THIS_PLAN,
+    BILLING_ERROR_CODES.BUNDLE_CYCLE_EXCEEDS_PLAN,
+    BILLING_ERROR_CODES.PLAN_NOT_SOLD_IN_CYCLE,
+]);
 
 /** Why a run could not make a change, as its entry in the audit log names it. */
 export const RECORDED_CHANGE_FAILURES = [
@@ -21,6 +37,8 @@ export const RECORDED_CHANGE_FAILURES = [
     'tax-not-supported',
     'replacement-not-bookable',
     'no-contract',
+    'retirement-move-not-made',
+    'add-on-step-not-made',
 ] as const;
 
 export type RecordedChangeFailure = (typeof RECORDED_CHANGE_FAILURES)[number];
@@ -46,17 +64,14 @@ export type ChangeNotMadeKind = 'scheduled-change' | 'retirement-move';
 /**
  * What the change being due and not made means for what is charged.
  *
- * - `nothing`: nothing is charged from its date until it is made.
- * - `not-the-plan`: the plan is not, from its date until the move is made.
+ * - `nothing`: nothing is charged from its date until it is made, the add-ons
+ *   included — also once the subscription has ended, up to that end.
  * - `old-price`: the plan it leaves goes on being charged.
- * - `never`: the subscription ended, no run makes the move any more, and the
- *   plan stays uncharged from its date to that end.
  * - `no-contract`: no contract is in force, so nothing is charged.
  * - `never-charged`: the tenant never had a contract, so nothing ever was; a
  *   run that makes the change writes the first.
  */
-export type ChangeNotMadeCharging =
-    'nothing' | 'not-the-plan' | 'old-price' | 'never' | 'no-contract' | 'never-charged';
+export type ChangeNotMadeCharging = 'nothing' | 'old-price' | 'no-contract' | 'never-charged';
 
 /** One reason, and when a run recorded it. */
 export interface AdminChangeNotMadeReason {

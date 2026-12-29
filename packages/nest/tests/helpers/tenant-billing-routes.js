@@ -15,7 +15,9 @@ import { bookingLockOver } from './subscription-bundle-routes.js';
  * A port left out is absent, as where the application wires none;
  * `noticeDays` left out is no notice period. Declared under
  * `ports.bookingLock`, or the lock `bookingLockOver(ports)` builds;
- * `ports.dueChanges` is the run that makes scheduled changes.
+ * `ports.dueChanges` is the run that makes scheduled changes, `ports.dueMoves`
+ * the one that makes the moves of retired versions, and `ports.dueAddOnSteps` the
+ * one that makes what is due on the add-ons.
  */
 export function cancellationsOver(ports) {
     return new SubscriptionCancellationService(
@@ -32,6 +34,8 @@ export function cancellationsOver(ports) {
         ports.dueChanges,
         ports.bookings,
         ports.charges,
+        ports.dueMoves,
+        ports.dueAddOnSteps,
     );
 }
 
@@ -58,8 +62,9 @@ export function onboardingAddOnsOver(ports) {
  * test holds the service it projects and declares through. Its changes of
  * plan are written under `ports.bookingLock`, or the lock
  * `bookingLockOver(ports)` builds; `ports.contracts` is the contract store an
- * activation reads, `ports.dueChanges` the run that makes scheduled changes, and
- * `ports.dueMoves` the one that makes the moves of retirements.
+ * activation reads, `ports.dueChanges` the run that makes scheduled changes,
+ * `ports.dueMoves` the one that makes the moves of retirements, and
+ * `ports.dueAddOnSteps` the one that makes what is due on the add-ons.
  */
 export function tenantBillingRoutes(ports) {
     const cancellations = ports.cancellations ?? cancellationsOver(ports);
@@ -90,5 +95,6 @@ export function tenantBillingRoutes(ports) {
         ports.contracts,
         ports.dueChanges,
         ports.dueMoves,
+        ports.dueAddOnSteps,
     );
 }

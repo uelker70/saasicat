@@ -48,7 +48,7 @@ import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
-// Each change of the tenant's plan that is due and was not made (`SC-ADM-076`),
+// Each change of the tenant's plan that is due and was not made (`SC-ADM-078`),
 // and nothing at all where none is: a tenant whose changes are made has nothing
 // to be told of. Pure presentation: worded in `client/change-not-made-lines`.
 const props = defineProps<{

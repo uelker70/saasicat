@@ -37,7 +37,7 @@ const holders = (coverage) => [
     ...coverage.byBundles.map((bundle) => bundle.label),
 ];
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('a change of plan ends the add-ons the new plan holds whole', () => {
     test('an add-on the new plan holds whole ends, named against the plan', () => {
         const dms = running('DMS', ['DMS'], 15);
@@ -290,7 +290,7 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
     });
 });
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('a change of plan keeps an add-on for its quota, though the new plan holds its features', () => {
     const keptFor = (running, target = BUSINESS) =>
         addOnsAChangeKeepsForTheirQuota({ target, keepsVersion: false, running });
@@ -574,7 +574,7 @@ describe('concluding an offer ends the running add-ons its plan and add-ons hold
     });
 });
 
-// @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+// @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
 describe('the bookings due to move on one date end where the plan of that day and the others hold them whole', () => {
     // Every booking due is weighed on the version it moves onto; the plan of
     // the day brings DMS.

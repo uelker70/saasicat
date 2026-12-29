@@ -12,7 +12,7 @@ import {
 
 import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
 import { addOnDiscountKeyOf, addOnOfPromotion } from '../promotion-target.js';
-import { isRecord, numberOr0, priceHoldKeyOf } from './charge-entries.js';
+import { isRecord, keyOfAHold, numberOr0 } from './charge-entries.js';
 
 const CENTS = 100;
 
@@ -217,7 +217,7 @@ function snapshotsByKey(
             ? { key: named(promoCodeSnapshot.code), snapshot: promoCodeSnapshot }
             : null,
         hold: isRecord(priceHold)
-            ? { key: priceHoldKeyOf(named(priceHold.retirementId)), snapshot: priceHold }
+            ? { key: keyOfAHold(named(priceHold.retirementId), priceHold), snapshot: priceHold }
             : null,
     };
 }

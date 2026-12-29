@@ -1,9 +1,9 @@
 // A scheduled plan change made after its date, by the platform an application
 // starts: the renewal ran first, a run could not write the change, or the
-// tenant cancelled before any run came. That the account waits meanwhile and
-// holds the price shown from the date on, with the subscription, its add-on and
-// its contract beside it, is read from the rows, so these run over both shipped
-// adapters against PostgreSQL in theirs.
+// tenant cancelled or booked an add-on before any run came. That the account
+// waits meanwhile and holds the price shown from the date on, with the
+// subscription, its add-ons and its contract beside it, is read from the rows,
+// so these run over both shipped adapters against PostgreSQL in theirs.
 //
 // `installation` is what `a-trial-in-the-database.js` takes, on an empty
 // database.
@@ -19,6 +19,7 @@ import {
 import {
     TENANT,
     aTrialInTheDatabase,
+    bookingOf,
     charged,
     contractsOf,
     day,
@@ -27,9 +28,11 @@ import {
 } from './a-trial-in-the-database.js';
 import { PLANS } from './a-trial-to-convert.js';
 import { utc } from './charge-journal.js';
-import { ADD_ONS } from './covered-add-ons.js';
+import { ADD_ONS, addOn, refusedWith } from './covered-add-ons.js';
 
 const { calendar: CALENDAR } = ADD_ONS;
+/** 20 a month, and holds everything the calendar does. */
+const PLANNER = addOn('bv-planner', 'Planner', ['CALENDAR', 'PLAN'], 20);
 const { standard: STANDARD, business: BUSINESS } = PLANS;
 /** The end of the trial, from which BUSINESS is paid by the month. */
 const PAID_FROM = '2026-11-16';
@@ -40,6 +43,8 @@ const A_MONTH_LATER = '2027-01-16';
 const TWO_MONTHS_LATER = '2027-02-16';
 const MADE_ON = '2027-01-20';
 const CANCELLED_ON = '2026-12-20';
+const BOOKED_ON = '2026-12-20';
+const MADE_BEFORE_THE_MONTH_ENDS = '2027-01-05';
 
 const movedTo = (moment, columns) =>
     Object.fromEntries(columns.map((column) => [column, storedMoment(moment[column])]));
@@ -57,6 +62,29 @@ async function windowWritten(pool, table, id, window) {
     );
 }
 
+/** The renewal of an application at `now`, as the guide writes it: every window that is over, then the account. */
+export async function renewedAt(world, now) {
+    const [row] = await world.rows('subscriptions', TENANT);
+    const subscription = {
+        ...row,
+        ...movedTo(row, [...WINDOW, ...ENDS, 'pendingEffectiveAt']),
+    };
+    const plan = {
+        ...subscription,
+        endsAt: subscription.canceledEffectiveAt ?? subscription.canceledAt,
+    };
+    await windowWritten(world.pool, 'subscriptions', row.id, computeNextPeriod(subscription, now));
+    for (const booked of await world.rows('subscription_bundles', TENANT)) {
+        const booking = {
+            ...booked,
+            ...movedTo(booked, [...WINDOW, ...ENDS, 'startedAt', 'minimumTermEndsAt']),
+        };
+        const next = computeNextBundlePeriod(booking, plan, now);
+        await windowWritten(world.pool, 'subscription_bundles', booked.id, next);
+    }
+    return world.provided(SubscriberChargeService).recordDueCharges(TENANT, now);
+}
+
 /**
  * A tenant paying BUSINESS and the calendar by the month since 16 November, who
  * chose on 1 December to move to STANDARD, which is scheduled for the 16th; and
@@ -67,13 +95,13 @@ async function aChangeScheduled(t, installation) {
         subscription: { plan: BUSINESS.key, planVersionId: BUSINESS.id },
         addOns: [[CALENDAR]],
         makesScheduledChanges: true,
+        alsoSold: [PLANNER],
     });
     await world.convert();
     const at = (moment) => {
         t.mock.timers.setTime(utc(moment).getTime());
         return utc(moment);
     };
-    const charges = world.provided(SubscriberChargeService);
     const changes = world.provided(PendingPlanMaterializationService);
 
     at(CHOSEN_ON);
@@ -87,34 +115,19 @@ async function aChangeScheduled(t, installation) {
     return {
         ...world,
         cancelOn: (moment) => world.cancel(at(moment)),
-        /** The application's renewal, as the guide writes it: every window that is over, then the account. */
-        async renewOn(moment) {
-            const now = at(moment);
-            const [row] = await world.rows('subscriptions', TENANT);
-            const subscription = {
-                ...row,
-                ...movedTo(row, [...WINDOW, ...ENDS, 'pendingEffectiveAt']),
-            };
-            const plan = {
-                ...subscription,
-                endsAt: subscription.canceledEffectiveAt ?? subscription.canceledAt,
-            };
-            await windowWritten(
-                world.pool,
-                'subscriptions',
-                row.id,
-                computeNextPeriod(subscription, now),
-            );
-            for (const booked of await world.rows('subscription_bundles', TENANT)) {
-                const booking = {
-                    ...booked,
-                    ...movedTo(booked, [...WINDOW, ...ENDS, 'startedAt', 'minimumTermEndsAt']),
-                };
-                const next = computeNextBundlePeriod(booking, plan, now);
-                await windowWritten(world.pool, 'subscription_bundles', booked.id, next);
-            }
-            return charges.recordDueCharges(TENANT, now);
+        bookOn: (moment, version) => {
+            at(moment);
+            return world.book(version);
         },
+        chooseOn: (moment, { key, id }) => {
+            at(moment);
+            return world.routes('TenantBillingController').changePlan(world.request, {
+                plan: key,
+                billingCycle: 'MONTHLY',
+                planVersionId: id,
+            });
+        },
+        renewOn: (moment) => renewedAt(world, at(moment)),
         makeDueOn: (moment) => changes.materializeDuePlanChanges(at(moment)),
     };
 }
@@ -204,6 +217,40 @@ export async function assertARunThatFailedIsMadeUpFor(t, installation) {
     ]);
 }
 
+/**
+ * The database refuses the contract of the change as the tenant chooses BUSINESS
+ * after all: the choice is refused with nothing written. Asked again, the change
+ * is made and the month charged at its price, and BUSINESS begins at once.
+ */
+export async function assertAChoiceIsRefusedWithTheChange(t, installation) {
+    const world = await aChangeScheduled(t, installation);
+    await world.renewOn(DUE_ON);
+    const stands = async () => [
+        await world.rows('subscriptions', TENANT),
+        await world.rows('subscription_bundles', TENANT),
+        await contractsOf(world),
+        await charged(world),
+    ];
+    const before = await stands();
+
+    await withEveryRowRefused(world, 'contract_line_items', () =>
+        assert.rejects(
+            world.chooseOn(CANCELLED_ON, BUSINESS),
+            refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'),
+        ),
+    );
+    assert.deepEqual(await stands(), before);
+
+    await assert.rejects(
+        world.chooseOn(CANCELLED_ON, BUSINESS),
+        refusedWith('SUBSCRIPTION_CHANGED'),
+    );
+    await assertOnStandardIn(world, DUE_ON, A_MONTH_LATER);
+    await assertAccountHolds(world, [...PAID_ON_BUSINESS, ...FROM_THE_DATE]);
+    const { immediate } = await world.chooseOn(CANCELLED_ON, BUSINESS);
+    assert.equal(immediate, true);
+}
+
 /** No run came, and the tenant cancels: the change is made first, and the cancellation lands on its month. */
 export async function assertACancellationMakesTheDueChangeFirst(t, installation) {
     const world = await aChangeScheduled(t, installation);
@@ -216,4 +263,31 @@ export async function assertACancellationMakesTheDueChangeFirst(t, installation)
     assert.equal(day(subscription.canceledEffectiveAt), A_MONTH_LATER);
     assert.deepEqual(await world.makeDueOn(MADE_ON), { applied: 0 });
     await assertAccountHolds(world, [...PAID_ON_BUSINESS, ...FROM_THE_DATE]);
+}
+
+/**
+ * No run came by the 20th, and the tenant books Planner, which ends the calendar
+ * it holds then: the change is made first, and the tenant is asked again. The run
+ * after finds nothing left to make, and the calendar is credited from Planner's
+ * booking on.
+ */
+export async function assertAnAddOnBookedSinceCountsFromItsBooking(t, installation) {
+    const world = await aChangeScheduled(t, installation);
+    await world.renewOn(DUE_ON);
+    await assert.rejects(world.bookOn(BOOKED_ON, PLANNER), refusedWith('SUBSCRIPTION_CHANGED'));
+    await assertOnStandardIn(world, DUE_ON, A_MONTH_LATER);
+    await world.bookOn(BOOKED_ON, PLANNER);
+
+    assert.deepEqual(await world.makeDueOn(MADE_BEFORE_THE_MONTH_ENDS), { applied: 0 });
+
+    const bookings = await world.rows('subscription_bundles', TENANT);
+    const calendar = bookings.find(({ id }) => id === bookingOf(CALENDAR));
+    assert.equal(day(calendar.canceledEffectiveAt), BOOKED_ON);
+    // 27 of 31 days: Planner at 20 for them, and the calendar's 10 back.
+    await assertAccountHolds(world, [
+        ...PAID_ON_BUSINESS,
+        ...FROM_THE_DATE,
+        month('bundle', 17.42, BOOKED_ON, A_MONTH_LATER),
+        month('bundle', -8.71, BOOKED_ON, A_MONTH_LATER),
+    ]);
 }

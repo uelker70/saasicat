@@ -976,7 +976,7 @@ describe('a contract a retirement writes', () => {
     const SWITCHED_AT = new Date('2026-03-20T10:00:00.000Z');
     const DATE = new Date('2026-07-01T00:00:00.000Z');
 
-    // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+    // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
     test('marks its plan line with the retirement, and adds nothing to the move', async () => {
         const { calls, service } = makeService();
 
@@ -1021,7 +1021,7 @@ describe('a contract a retirement writes', () => {
         assert.equal(data.priceSnapshot.totalNet, 46);
     });
 
-    // @requirement SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
+    // @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
     test('an add-on retirement marks the line of the version it moves a booking onto, and only that one', async () => {
         const { calls, service } = makeService({
             bundles: {
@@ -1136,7 +1136,7 @@ describe('a contract a retirement writes', () => {
     });
 });
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('a contract a switch to a newer add-on version writes', () => {
     const SWITCHED_AT = new Date('2026-10-15T09:00:00.000Z');
     const addOnSwitch = {

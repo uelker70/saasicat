@@ -21,6 +21,7 @@ import { cancellationStandsAsRead } from '@saasicat/core';
 import { AdminAuditService, RLS_BYPASS_PORT_TOKEN } from '../dist/admin/index.js';
 import {
     AddOnsBesideAChangeService,
+    BookingLock,
     BundleRetirementMoveService,
     BundleVersionSwitchRunService,
     CONTRACT_FREEZE_PORT_TOKEN,
@@ -59,6 +60,7 @@ import { NAMES_AS_WRITTEN, namesWhere } from './helpers/features-of-the-code.js'
 import { answersEverything, bootable, everythingOnOptions } from './helpers/operator-routes.js';
 import { version } from './helpers/version-offers.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 
 const JANUARY = utc('2027-01-01');
 /** The date the booking moves at: the end of its January period. */
@@ -329,15 +331,18 @@ async function aTenant(
     const entitlements = entitlementsOf(account, plans);
     const freeze = contractFreezeOver(account, store, entitlements, plans, freezeOptions);
     freezeOfJournal.freeze = freeze;
-    // `whenFrozen` acts once, as the first contract of the run is frozen.
+    // `whenFrozen` acts once, as the first contract of the run is frozen, or
+    // composed to be written with the step.
     let frozen = whenFrozen;
-    const freezeOnPlanChange = freeze.freezeOnPlanChange.bind(freeze);
-    freeze.freezeOnPlanChange = async (...args) => {
-        const act = frozen;
-        frozen = null;
-        await act?.(account);
-        return freezeOnPlanChange(...args);
-    };
+    for (const method of ['freezeOnPlanChange', 'composeForAChange']) {
+        const freezes = freeze[method].bind(freeze);
+        freeze[method] = async (...args) => {
+            const act = frozen;
+            frozen = null;
+            await act?.(account);
+            return freezes(...args);
+        };
+    }
     const notices = noticeStoreOver(account);
     const withFeatures = () => ({
         ...account.subscription,
@@ -348,8 +353,8 @@ async function aTenant(
     });
     let readAgain = whenReadAgain;
     const usage = {
-        // The run lists the subscription, and reads it again once it has
-        // claimed the booking: `whenReadAgain` acts in between, once.
+        // The run lists the subscription, and reads it again as it makes the
+        // step: `whenReadAgain` acts in between, once.
         async findForTenant() {
             const act = readAgain;
             readAgain = null;
@@ -362,10 +367,32 @@ async function aTenant(
     const audited = [];
     const bundles = { findVersionById: async (id) => versionOf(id) };
     const transactions = transactionsOver(account);
-    const ending = new CoveredAddOnEndService(transactions, store, notices);
+    const ending = new CoveredAddOnEndService(store, notices);
     const catalogs = givenPlanCatalogSource(CATALOG);
     const audit = auditLogFailing(audited, 0);
     const toldAhead = addOnsAheadOf(account);
+    const lock = bookingLockOver({
+        subscriptionUsage: { findForTenant: async () => withFeatures() },
+        bookings: store,
+        contracts: account.contracts,
+        transactions,
+    });
+    const move = new BundleRetirementMoveService(
+        store,
+        usage,
+        notices,
+        entitlements,
+        null,
+        freeze,
+        account.service,
+        audit,
+        ending,
+        bundles,
+        plans.repository,
+        catalogs,
+        toldAhead,
+        lock,
+    );
     const handBuilt = {
         switch: () =>
             new BundleVersionSwitchRunService(
@@ -382,23 +409,10 @@ async function aTenant(
                 plans.repository,
                 catalogs,
                 toldAhead,
+                move,
+                lock,
             ),
-        move: () =>
-            new BundleRetirementMoveService(
-                store,
-                usage,
-                notices,
-                entitlements,
-                null,
-                freeze,
-                account.service,
-                audit,
-                ending,
-                bundles,
-                plans.repository,
-                catalogs,
-                toldAhead,
-            ),
+        move: () => move,
         plan: () =>
             scheduledChangeRun({
                 query: dueChangesOf(account),
@@ -437,6 +451,7 @@ async function aTenant(
               [AdminAuditService, audit],
               [RLS_BYPASS_PORT_TOKEN, { runWithBypass: (work) => work() }],
               [TRANSACTION_RUNNER_TOKEN, transactions],
+              [BookingLock, lock],
           ])
         : { switch: handBuilt.switch(), move: handBuilt.move(), plan: handBuilt.plan() };
     /** Runs `kind` at `now`: the add-on switches, the add-on moves, or the plan changes due. */
@@ -567,7 +582,7 @@ for (const way of ['switch', 'move']) {
     const what =
         way === 'switch' ? 'a switch taken for the end of the term' : 'a retirement’s move';
 
-    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+    // @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
     describe(`${what}, onto a version the plan of its date and the other add-ons hold whole`, () => {
         test('ends the booking on the date instead, recorded, named in the contract, and nothing of it charged from the date', async (t) => {
             const world = await aTenant(t, { way });
@@ -728,7 +743,7 @@ for (const way of ['switch', 'move']) {
         });
     });
 
-    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+    // @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
     describe(`${what}, onto a version not held whole at its date`, () => {
         test('moves the booking as before where the plan holds only part of it', async (t) => {
             const world = await aTenant(t, { way, to: ARCHIVE_2_CALENDAR });
@@ -797,7 +812,7 @@ for (const way of ['switch', 'move']) {
         });
     });
 
-    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+    // @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
     describe(`${what} whose end at the date cannot be made`, () => {
         test('leaves the booking as it was where whether the plan holds the version cannot be read, says so once a run, and the next run ends it', async (t) => {
             const world = await aTenant(t, {
@@ -861,7 +876,7 @@ for (const way of ['switch', 'move']) {
             assert.deepEqual(ends(world.account), [[world.booking.id, THE_DATE.toISOString()]]);
         });
 
-        test('puts the booking back where the contract that names the end cannot be written, and the next run makes both', async (t) => {
+        test('leaves it as it was where the contract that names the end cannot be written, and the next run makes both', async (t) => {
             const world = await aTenant(t, { way, freeze: { fails: 1 } });
             const contracts = (await world.account.contracts.list({ tenantId: 't1' })).length;
 
@@ -878,28 +893,9 @@ for (const way of ['switch', 'move']) {
             assert.ok(namesTheEnd(await contractNow(world.account), world.booking));
             assert.deepEqual(ends(world.account), [[world.booking.id, THE_DATE.toISOString()]]);
         });
-
-        test('leaves it ended and recorded where it cannot be put back either, and the account writes the contract that names the end', async (t) => {
-            const world = await aTenant(t, {
-                way,
-                freeze: { fails: 1 },
-                store: { restore: false },
-            });
-
-            assert.deepEqual(await world.run(), madeNone(way, 1));
-
-            endsAtTheDate(world.booking);
-            assert.deepEqual(ends(world.account), [[world.booking.id, THE_DATE.toISOString()]]);
-            assert.ok(!namesTheEnd(await contractNow(world.account), world.booking));
-
-            await world.charge(at('2027-02-01T00:30:00.000Z'));
-            const contract = await contractNow(world.account);
-            assert.ok(namesTheEnd(contract, world.booking), 'the account wrote no such contract');
-            assert.ok(!contract.lineItems.some((item) => item.kind === 'bundle'));
-        });
     });
 
-    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+    // @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
     describe(`${what}, beside another add-on weighed on the version it runs on at the date`, () => {
         test('moves the booking where the add-on that holds the rest today switches on the same date onto a version without it', async (t) => {
             const world = await aTenant(t, {
@@ -1057,7 +1053,7 @@ for (const way of ['switch', 'move']) {
         });
     });
 
-    // @requirement SC-BUN-090 — A run ends an add-on on a date only on the version and the switch it decided for
+    // @requirement SC-BUN-115 — A run ends an add-on on a date only on the version and the switch it decided for
     describe(`${what}, moved by the tenant while the run decides`, () => {
         test('ends nothing where the tenant moves the booking onto another version after the run read it, and the next run decides afresh', async (t) => {
             const world = await aTenant(t, { way });
@@ -1096,7 +1092,7 @@ for (const way of ['switch', 'move']) {
             ['cancel', {}],
             ['endNow', { canceledAt: JANUARY, canceledEffectiveAt: MARCH }],
         ]) {
-            // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+            // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
             test(`ends nothing and credits nothing where the tenant moves the booking onto another version as the run writes its end (${writes}), and the next run decides afresh`, async (t) => {
                 const world = await aTenant(t, { way, archive });
                 const { account, booking } = world;
@@ -1334,7 +1330,7 @@ describe('an add-on of a subscription that runs without a contract on the date',
     }
 });
 
-// @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+// @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
 describe('two add-ons moving on one date onto versions that hold each other with the plan', () => {
     for (const order of ordersOf(['switch', 'move'])) {
         test(`ends the dearer and moves the other, the tenant keeping every feature: the ${order.join(' run, then the ')} run`, async (t) => {
@@ -1418,7 +1414,7 @@ describe('two add-ons moving on one date onto versions that hold each other with
     });
 });
 
-// @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+// @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
 describe('the plan change, the add-on moves and the add-on switches of one date', () => {
     /** The end state each order of the three runs leaves, beside `other`, told the retirements `told`. */
     const statesOfEachOrder = async (t, other, told) => {

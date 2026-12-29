@@ -317,15 +317,28 @@ export const BILLING_ERROR_CODES = {
      */
     VERSION_ENDS_BEFORE_SWITCH: 'VERSION_ENDS_BEFORE_SWITCH',
     /**
-     * A plan change, or a switch to a newer version, is written with the
-     * contract it ends in on one transaction, and a store failed composing or
-     * writing them, or no version of the plan could be read for the contract
-     * to name: nothing changed and nothing is charged; the caller may try
-     * again (`SC-CHG-036`). A contract refused for a reason of its own — the
-     * subscriber, the tax, the rhythm — is answered with that reason's code
-     * instead.
+     * A plan change, a switch to a newer version or the early switch to a
+     * retirement's replacement is written with the contract it ends in on one
+     * transaction, and a store failed composing or writing them, or no version
+     * of the plan could be read for the contract to name: nothing changed and
+     * nothing is charged; the caller may try again (`SC-CHG-048`). A contract
+     * refused for a reason of its own — the subscriber, the tax, the rhythm —
+     * is answered with that reason's code instead. A plan chosen, or a return
+     * after an end, is refused in the same two ways where the change the tenant
+     * scheduled before it is due and cannot be made, or waits for a
+     * retirement's move that cannot (`SC-CHG-051`).
      */
     PLAN_CHANGE_CONTRACT_NOT_WRITTEN: 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN',
+    /**
+     * A newer version of an add-on taken, at once or for the end of its term,
+     * or the early switch to a retired add-on version's replacement is written
+     * on one transaction with the contract it ends in, and a store failed
+     * composing or writing them: the booking stays on its version, no switch is
+     * scheduled and nothing is charged; the caller may try again
+     * (`SC-BUN-106`, `SC-BUN-107`). A contract refused for a reason of its own
+     * is answered with that reason's code instead.
+     */
+    BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN: 'BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN',
 
     // ── retiring a version for running subscriptions ──
     /**
@@ -376,7 +389,12 @@ export const BILLING_ERROR_CODES = {
      * the preview the operator confirmed. Carries the preview as it stands.
      */
     RETIREMENT_PREVIEW_CHANGED: 'RETIREMENT_PREVIEW_CHANGED',
-    /** No retirement of the subscription's version waits for its date: there is nothing to switch to. */
+    /**
+     * No retirement of the version of the subscription, or of the add-on's
+     * booking, waits for its date: there is nothing to switch to. For an add-on
+     * also while a switch its booking has scheduled is due and not made, which
+     * takes it off that version.
+     */
     RETIREMENT_SWITCH_NOT_PENDING: 'RETIREMENT_SWITCH_NOT_PENDING',
     /** The switch opens once the trial has converted: a trial has no contract to hold the price on. */
     RETIREMENT_SWITCH_IN_TRIAL: 'RETIREMENT_SWITCH_IN_TRIAL',
@@ -401,7 +419,9 @@ export const BILLING_ERROR_CODES = {
         'RETIREMENT_SWITCH_BUNDLE_REPLACEMENT_CANNOT_FOLLOW',
     /**
      * The subscription takes no switch now: a change is scheduled, it has
-     * ended, or its plan is held for a special contract.
+     * ended, its plan is held for a special contract, or the replacement is
+     * another plan and the early switch of an add-on holds that add-on's price
+     * beside the plan it is on (`SC-BUN-116`).
      */
     RETIREMENT_SWITCH_NOT_OPEN: 'RETIREMENT_SWITCH_NOT_OPEN',
     /**
@@ -488,8 +508,11 @@ export const BILLING_ERROR_CODES = {
      * before the date the booking was told — by a change scheduled, or by a
      * retirement told that moves the subscription to another plan — so the
      * price a switch now would hold is not the one the booking pays until
-     * then. Switching once the plan has changed, or waiting for the
-     * date, is the way. Carries the add-on and the date.
+     * then. Also while a change or a move of the plan, whichever version it
+     * leads to, is due and a run is still to make it: the plan may include the
+     * add-on from that day. And while the early switch of the plan holds the
+     * price of the add-on (`SC-BUN-116`). Switching once the plan has changed, or
+     * waiting for the date, is the way. Carries the add-on and the date.
      */
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES: 'BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES',
     /**
@@ -497,7 +520,7 @@ export const BILLING_ERROR_CODES = {
      * stay, holds every feature of the replacement already, so switching to
      * it early would mean paying for them twice. Nothing is for the subscriber
      * to do: the date asks again, and the add-on ends then instead of moving
-     * where the plan and the other add-ons still hold it (`SC-BUN-095`); it
+     * where the plan and the other add-ons still hold it (`SC-BUN-113`); it
      * may be cancelled sooner. Carries the add-on's name, what holds it — the
      * plan first, then each add-on — and the date (a day).
      */
@@ -699,6 +722,21 @@ export const BILLING_ERROR_CODES = {
      * keep. Carries the add-on and what includes it.
      */
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT: 'ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT',
+    /**
+     * A hint, not a refusal: the replacement of the plan version a change leaves
+     * was to include every feature of an add-on from the date the subscriber was
+     * told, and nobody made that move, so the add-on ends as of that day and the
+     * unused rest of what was charged for it is credited. The plan the change
+     * binds need not include it. Carries the add-on, what was to include it, the
+     * day, and the credit with its currency.
+     */
+    ADD_ON_ENDED_AT_RETIREMENT: 'ADD_ON_ENDED_AT_RETIREMENT',
+    /**
+     * A hint, as `ADD_ON_ENDED_AT_RETIREMENT`, where nothing charged for the
+     * add-on is left to credit. Carries the add-on, what was to include it and
+     * the day.
+     */
+    ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT: 'ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT',
     /**
      * A hint, not a refusal: the add-on a booking made now books includes,
      * with the plan and the add-ons that stay, every feature of an add-on
@@ -1649,10 +1687,11 @@ export const TENANT_ACCESS_ERROR_CODES = {
      */
     TENANT_RETURN_DUE_CHANGED: 'TENANT_RETURN_DUE_CHANGED',
     /**
-     * A plan change that was due before the end and that no run had made was
-     * made as the return was confirmed (`409`), and the time from its date on
-     * costs another amount than the page named beside the first invoice.
-     * Nothing of the return was written; the change and what it charged stay.
+     * A plan change, or the move to the replacement of a retired version, that
+     * was due before the end and that no run had made was made as the return was
+     * confirmed (`409`), and the time from its date on costs another amount than
+     * the page named beside the first invoice. Nothing of the return was
+     * written; what was made and what it charged stay.
      * The preview as it stands now is beside the code, `preview`; confirm that.
      */
     TENANT_RETURN_PLAN_CHANGE_MADE: 'TENANT_RETURN_PLAN_CHANGE_MADE',
@@ -1917,4 +1956,12 @@ export interface PlatformErrorBody {
      * (`writeMoneyParams`, `SC-UI-033`).
      */
     moneyParams?: readonly string[];
+    /**
+     * Set where a plan chosen, or a return after an end, is refused because the
+     * change the tenant scheduled before it is due and its contract is refused,
+     * or that of a retirement's move the change waits for: the plan that change
+     * leads to. `code` and `params` are then the contract's, and say what has to
+     * be put right first.
+     */
+    scheduledChange?: { readonly planKey: string };
 }

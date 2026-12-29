@@ -11,7 +11,7 @@ import type { SubscriberChargeService } from './subscriber-charge.service.js';
  * job at the latest.
  */
 export async function recordChargesAfter(
-    charges: SubscriberChargeService | null,
+    charges: Pick<SubscriberChargeService, 'recordDueCharges'> | null,
     tenantId: string,
     change: string,
     logger: Logger,

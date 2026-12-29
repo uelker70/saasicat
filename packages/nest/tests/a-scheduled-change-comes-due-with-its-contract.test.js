@@ -107,9 +107,9 @@ const storeDown = () => {
  */
 function theRun(
     byTenant,
-    { check, freeze, audit, usage, inForceAt, lines, charges, names = (due) => due } = {},
+    { check, freeze, audit, usage, inForceAt, beganAt, lines, charges, names = (due) => due } = {},
 ) {
-    const contractFreeze = freezeOfAChange({ check, write: freeze, inForceAt, lines });
+    const contractFreeze = freezeOfAChange({ check, write: freeze, inForceAt, beganAt, lines });
     const calls = {
         composed: contractFreeze.calls.composed,
         frozen: contractFreeze.calls.written,
@@ -172,7 +172,16 @@ describe('a scheduled change whose contract is written', () => {
 
         assert.deepEqual(calls.composed[0], [
             't1',
-            { plan: 'STARTER', planVersionId: 'pv-starter-2', boundAt: NOW, addOnsEnding: [] },
+            {
+                plan: 'STARTER',
+                planVersionId: 'pv-starter-2',
+                boundAt: NOW,
+                addOnsEnding: [],
+                addOnsEndAt: NOW,
+                addOnMoved: null,
+                terms: null,
+                onlyAsSuccessor: false,
+            },
             { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: null },
         ]);
     });
@@ -185,19 +194,19 @@ describe('from when the contract of a change prices', () => {
         { kind: 'bundle', metadata: { storage: 'kept' } },
         { kind: 'plan', metadata: { note: 'of the port' } },
     ];
-    /** The lines written by a port that says nothing of it, a contract in force where `inForceAt` answers. */
-    async function linesWritten(inForceAt) {
+    /** The lines written by a port that says nothing of it, the contract in force since `beganAt`. */
+    async function linesWritten(beganAt) {
         let written = null;
         const { calls, run } = theRun(
             { t1: standardDowngrading() },
-            { inForceAt, lines: LINES, freeze: async ({ next }) => (written = next.lineItems) },
+            { beganAt, lines: LINES, freeze: async ({ next }) => (written = next.lineItems) },
         );
         await run.materializeDuePlanChanges(LATER);
         return { from: calls.frozen[0][3], written };
     }
 
     test('one that has to begin later says on its plan line that it prices from the date, whatever the freeze port says', async () => {
-        const { from, written } = await linesWritten((moment) => moment > NOW);
+        const { from, written } = await linesWritten(NOW);
 
         assert.ok(from >= LATER, 'the contract begins when the run writes it');
         assert.deepEqual(written, [
@@ -207,7 +216,7 @@ describe('from when the contract of a change prices', () => {
     });
 
     test('one that begins on the date is written as the port composed it', async () => {
-        const { from, written } = await linesWritten(() => true);
+        const { from, written } = await linesWritten();
 
         assert.deepEqual(from, NOW);
         assert.deepEqual(written, LINES);

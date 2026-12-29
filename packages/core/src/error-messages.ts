@@ -202,6 +202,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'This version stops being sold before it would take effect, so it cannot be switched to.',
     PLAN_CHANGE_CONTRACT_NOT_WRITTEN:
         'The contract for this change could not be written, so nothing was changed. Please try again later.',
+    BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN:
+        'The add-on was not changed because its contract could not be saved. Please try again.',
     RETIREMENT_TERMS_NOT_CONFIRMED:
         'Retiring a version for running subscriptions needs a clause in your terms. Set tenantBilling.orderlyRetirement.termsConfirmed in config/saas.yaml once they carry it.',
     RETIREMENT_VERSION_ON_SALE:
@@ -322,6 +324,10 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} for the time after that.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} is included in {coveredBy}, so your add-on ends with this change.',
+    ADD_ON_ENDED_AT_RETIREMENT:
+        '{bundleName} was to be included in {coveredBy} from {date}, as your current version is retired. Your add-on therefore ends as of that day, and we credit you {creditNet} {currency} for the time after that. If your new choice does not include it, you can book it again afterwards.',
+    ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT:
+        '{bundleName} was to be included in {coveredBy} from {date}, as your current version is retired. Your add-on therefore ends as of that day. If your new choice does not include it, you can book it again afterwards.',
     ADD_ON_ENDS_WITH_BOOKING:
         '{coveredBy} includes every feature of {bundleName}. {bundleName} ends with this booking, and {creditNet} {currency} of what you paid for it is credited.',
     ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT:
@@ -674,7 +680,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     TENANT_RETURN_DUE_CHANGED:
         'The amount due has changed since this page showed it. Please look at it again before you subscribe.',
     TENANT_RETURN_PLAN_CHANGE_MADE:
-        'A plan change that was due before your subscription ended has just been made. The time from its date to that end is charged at its price, which this page did not show yet. Please look at it again before you subscribe.',
+        'Your plan has just been changed, because that change was due before your subscription ended. The time from its date to that end is charged at the new price, which this page did not show yet. Please look at it again before you subscribe.',
     // ── the operator's deletion of a tenant ──
     TENANT_DELETION_NO_END:
         "No end of this tenant's subscription is recorded, so no deletion day has been announced. Its subscription has to end first; an end that landed is recorded within a quarter of an hour.",

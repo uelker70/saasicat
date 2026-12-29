@@ -97,6 +97,7 @@ export function plansAheadOf(
         ahead.push({
             ...retirementAhead(subscription, retirement),
             features: retirement.replacement.features,
+            version: retirement.replacement.version,
         });
     }
     return ahead;

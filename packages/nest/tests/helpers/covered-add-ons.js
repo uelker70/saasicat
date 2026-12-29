@@ -10,6 +10,7 @@ import {
     bookingIsStillInPeriod,
     bookingIsStillOn,
     columnsOfPeriodOpened,
+    scheduledChangeAfterWrite,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
@@ -270,7 +271,8 @@ export function bookingStore(
  * writes stands once it returns, and is undone where it throws — the
  * subscription is as it was read, a booking added is gone, a booking changed
  * is as it was read, a contract written is gone and the one it took the place
- * of in force, a notice recorded is forgotten. `beside(write)` runs `write` as
+ * of in force, a notice recorded is forgotten, a charge written on it is gone
+ * from the journal. `beside(write)` runs `write` as
  * another request's transaction, committed while one of these is open: what it
  * writes to the subscription, a booking or a contract outlives that one's
  * rollback. `failToCommit(error)` fails the commit of the next one whose work
@@ -289,6 +291,7 @@ export function transactionsOver(account) {
         },
         async run(work) {
             runner.runs += 1;
+            const turn = runner.runs;
             const read = {
                 subscription: account.subscription ? { ...account.subscription } : null,
                 bookings: account.bookings.map((one) => [one, { ...one }]),
@@ -297,7 +300,7 @@ export function transactionsOver(account) {
             };
             open.push(read);
             try {
-                const written = await work({ over: 'the account' });
+                const written = await work({ over: 'the account', turn });
                 const error = failsToCommit;
                 failsToCommit = null;
                 if (error) throw error;
@@ -308,11 +311,12 @@ export function transactionsOver(account) {
                 account.bookings.splice(
                     0,
                     account.bookings.length,
-                    ...read.bookings.map(([one, was]) => Object.assign(one, was)),
+                    ...read.bookings.map(([one, was]) => putBackAsRead(one, was)),
                 );
                 contracts.clear();
                 for (const [id, was] of read.contracts) contracts.set(id, was);
                 account.told?.splice(read.told);
+                account.ledger?.takeBack?.(turn);
                 throw error;
             } finally {
                 open.splice(open.indexOf(read), 1);
@@ -357,7 +361,7 @@ const changedKeys = (row, was) =>
 /** `row` back to `was`, the same object. */
 function putBackAsRead(row, was) {
     for (const key of Object.keys(row)) if (!(key in was)) delete row[key];
-    Object.assign(row, was);
+    return Object.assign(row, was);
 }
 
 /**
@@ -533,14 +537,11 @@ function soldFrom(plans) {
  * What the subscription store writes: the plan, its version and, where the
  * change opens one, its window. The clock moves on by a millisecond with every
  * write, as it does between two statements, so a second reading of it is a
- * different moment. `takeBackFails` fails every write that puts a move back
- * (`restoresQuotedVersion`), as a store that is down does; `versionIdOf` names
- * the version a write binds; left out, it is the one quoted. A change scheduled
- * sets the pending fields, and claims nothing where `scheduleUnclaimed`, as a
- * row moved meanwhile does; a change made now claims nothing where
- * `changeUnclaimed`, or where the subscription is no longer bound to the
- * version it expects
- * (`expectedPlanVersionId`).
+ * different moment. `versionIdOf` names the version a write binds; left out,
+ * it is the one quoted. A change scheduled sets the pending fields, and claims
+ * nothing where `scheduleUnclaimed`, as a row moved meanwhile does; a change
+ * made now claims nothing where `changeUnclaimed`, or where the subscription is
+ * no longer bound to the version it expects (`expectedPlanVersionId`).
  *
  * A write handed a transaction of `transactions` (`transactionsOver`) goes on
  * it, and is undone with it; one handed none is written beside it, as on
@@ -551,7 +552,6 @@ export function subscriptionStore(
     account,
     t,
     {
-        takeBackFails = false,
         scheduleUnclaimed = false,
         changeUnclaimed = false,
         versionIdOf = (input) => input.quotedPlanVersionId ?? `pv-${input.planId.toLowerCase()}`,
@@ -591,7 +591,6 @@ export function subscriptionStore(
         if (changeUnclaimed || movedOff) {
             return { plan: account.subscription.plan, billingCycle: input.cycle, claimed: false };
         }
-        if (input.restoresQuotedVersion && takeBackFails) throw new Error('connection reset');
         calls.changes.push(input);
         Object.assign(account.subscription, {
             plan: input.planId,
@@ -640,22 +639,20 @@ export function dueChangesOf(account) {
 }
 
 /**
- * The subscription store, which clears the scheduled change when it makes it
- * and keeps it where the write says so (`keepsPendingChange`), as the adapters
- * do.
+ * The subscription store, which clears the scheduled change when it makes it,
+ * and where the write says to keep it (`keepsPendingChange`) keeps it or takes
+ * it over to the new plan, by the rule the adapters write it by.
  */
 export function clearingTheChange(account, writes) {
     const changePlanImmediate = writes.changePlanImmediate;
     writes.changePlanImmediate = async (tenantId, input, tx) => {
+        const before = { pendingChangeVersionId: null, ...account.subscription };
         const result = await changePlanImmediate(tenantId, input, tx);
-        if (input.keepsPendingChange) return result;
-        Object.assign(account.subscription, {
-            pendingPlan: null,
-            pendingBillingCycle: null,
-            pendingEffectiveAt: null,
-            pendingChangeVersionId: null,
-            pendingAgreement: null,
-        });
+        Object.assign(
+            account.subscription,
+            scheduledChangeAfterWrite(before, input),
+            input.keepsPendingChange ? {} : { pendingAgreement: null },
+        );
         return result;
     };
     return writes;
@@ -670,7 +667,8 @@ export function noticeStoreOver(account) {
         [record.tenantId, record.subscriptionId, record.kind, record.subject].join('|');
     return {
         listForSubscription: account.notices.listForSubscription,
-        listOfKindSince: async (kind) => account.told.filter((record) => record.kind === kind),
+        listOfKindSince: async (kind) =>
+            account.told.filter((record) => record.kind === kind).reverse(),
         async record(records) {
             const kept = new Set(account.told.map(keyOf));
             const fresh = records.filter((record) => !kept.has(keyOf(record)));

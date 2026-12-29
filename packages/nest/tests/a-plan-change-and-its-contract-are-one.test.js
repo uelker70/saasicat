@@ -1,4 +1,4 @@
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 
 // A plan change made at once, and a switch to a newer version made at once,
 // end in the contract that records them, or nothing changes. The contract is
@@ -158,6 +158,10 @@ function theRoute(subscription, { freeze, check } = {}) {
             },
             async recordChargesBefore(tenantId) {
                 calls.charged.push(tenantId);
+                return [];
+            },
+            // Nothing waits: these plans are not retired.
+            async recordWaitedOn() {
                 return [];
             },
             // No add-on runs beside these plans.
@@ -350,6 +354,7 @@ function aSwitch({ freeze } = {}) {
         {
             recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
             recordChargesOfAddOnsBefore: async () => [],
+            recordWaitedOn: async () => [],
         },
         null,
         null,

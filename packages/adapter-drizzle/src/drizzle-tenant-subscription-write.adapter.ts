@@ -521,10 +521,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
      * begun, and it has not ended (`SC-PLAN-016`). Null otherwise, and the
      * version in effect is bound. A window closed by a successor's publication
      * does not count against it — that is the version quoted before the
-     * successor. Where the write puts a binding back (`restoresQuotedVersion`),
-     * belonging to the plan is enough: putting a subscription back on a version
-     * ended is no booking. On the caller's transaction, for the reason given
-     * below.
+     * successor. On the caller's transaction, for the reason given below.
      */
     private async quotedToBind(
         input: ImmediatePlanChangeInput,
@@ -535,7 +532,6 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
         if (!quotedVersionId) return null;
         const quoted = await this.plans.findVersionById(quotedVersionId, tx);
         if (!quoted || quoted.planId !== input.planId) return null;
-        if (input.restoresQuotedVersion) return quotedVersionId;
         return takesBookingsAt(quoted, asOf) ? quotedVersionId : null;
     }
 }

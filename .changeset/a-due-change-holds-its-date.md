@@ -13,7 +13,7 @@ A scheduled plan change costs what was shown, however late it is made
 
 From the date a plan change was scheduled for, the subscription and its add-ons
 cost what the tenant was shown, whether the renewal or the run that makes the
-change comes first, and however late that run is (`SC-PRIC-147`). A tenant
+change comes first, and however late that run is (`SC-PRIC-155`). A tenant
 moving from 99 to 49 a month on 1 December, whose change was made on 5 January,
 was charged 99 for December; they are now charged 49 for each month since the
 date. While a change is due and not made, the account charges nothing from its

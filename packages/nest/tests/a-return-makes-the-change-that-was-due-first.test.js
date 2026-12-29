@@ -50,7 +50,7 @@ const cancelledInDecember = (at = '2027-01-02T10:00') => ({
     until: '2027-01-03',
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a return beside a change that is due', () => {
     costsInEveryOrder(
         'from one month to another: December costs what was shown',
@@ -99,22 +99,26 @@ describe('a return beside a change that is due', () => {
     const failingOnTheWayBack = () => {
         const { steps, until } = cancelledInDecember();
         const [at, comesBack] = steps.at(-1);
-        const beside = (tenant) => {
+        const failing = async (tenant) => {
             tenant.failAt('change', new Error('the store is down'));
-            return comesBack(tenant);
+            const before = await tenant.stands();
+            await assert.rejects(
+                comesBack(tenant),
+                ({ response }) => response?.code === 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN',
+            );
+            assert.deepEqual(await tenant.stands(), before);
         };
-        return { steps: [...steps.slice(0, -1), [at, beside]], until };
+        return { steps: [...steps.slice(0, -1), [at, failing], [at, comesBack]], until };
     };
 
-    test('a change that cannot be made does not keep the tenant out: December costs the plan they were on', async (t) => {
+    test('a change that cannot be made refuses the return, and tried again December costs what was shown', async (t) => {
         const tenant = await throughTheNights(t, {
             tenant: onBusiness(),
             ...failingOnTheWayBack(),
             order: LATE,
         });
         assert.equal(tenant.account.subscription.canceledEffectiveAt, null);
-        assert.deepEqual(tenant.answers.at(-1), { shown: [COMES_BACK], open: [99], wrote: 0 });
-        assert.deepEqual(chargedFor(tenant.account), { plan: 2 * 99 + COMES_BACK });
+        assert.deepEqual(chargedFor(tenant.account), { plan: 99 + 49 + COMES_BACK });
         assert.ok(
             tenant.audited.some(({ action }) => action === 'SCHEDULED_PLAN_CHANGE_FAILED'),
             'the failure is on record',

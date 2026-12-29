@@ -73,13 +73,13 @@ export interface DeletionHoldInputs {
     /**
      * Whether a change of the tenant's plan is due and not made, where a run
      * makes such changes and the tenant has or had a contract to be charged
-     * under (`SC-PRIV-033`): until it is made, nothing is charged from its date
+     * under (`SC-PRIV-034`): until it is made, nothing is charged from its date
      * on.
      */
     readonly planChangeDue: boolean;
     /**
      * Whether what the tenant still owes cannot be worked out from its account
-     * (`SC-PRIV-033`), so that the deletion would lose it unseen.
+     * (`SC-PRIV-034`), so that the deletion would lose it unseen.
      */
     readonly accountUnreadable: boolean;
 }
@@ -147,7 +147,7 @@ export function deletionHeldByTheMark(
 
 /**
  * What the platform itself holds a deletion for that has not begun
- * (`SC-PRIV-030`, `SC-PRIV-033`); empty where nothing does. The run and the
+ * (`SC-PRIV-030`, `SC-PRIV-034`); empty where nothing does. The run and the
  * operator's page ask here.
  */
 export function deletionHeldByThePlatform(
@@ -171,7 +171,7 @@ export function deletionHeldByThePlatform(
  * pilot, or may be one, or the operator suspended it. The day would not come.
  *
  * A change of plan that is due and not made, and an account that cannot be read
- * (`SC-PRIV-033`), are not among them. A run finds either gone and deletes, with
+ * (`SC-PRIV-034`), are not among them. A run finds either gone and deletes, with
  * nobody deciding anything in between: a tenant whose day was withheld for it
  * would be deleted without ever having been told one.
  */

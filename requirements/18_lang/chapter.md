@@ -539,6 +539,7 @@ _Tested by:_
         - names the plan, and each plan of a list
         - names the quota
         - names the features of a list, beside the values as well as among them
+        - about the change scheduled before says which one, and that nothing was changed
         - names a billing cycle and a reason in the language of the page
         - writes a day as a day beside the plan it names
         - reads the same as a blocker, and where a hook of the application was refused
@@ -686,6 +687,7 @@ _Tested by:_
         - names the plan, and each plan of a list
         - names the quota
         - names the features of a list, beside the values as well as among them
+        - about the change scheduled before says which one, and that nothing was changed
         - names a billing cycle and a reason in the language of the page
         - writes a day as a day beside the plan it names
         - reads the same as a blocker, and where a hook of the application was refused

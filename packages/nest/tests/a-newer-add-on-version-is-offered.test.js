@@ -376,6 +376,7 @@ describe('no offer', () => {
         const sub = await world.usage.findForTenant('t1');
 
         const offer = await world.offers.offerFor(
+            't1',
             { ...sub, id: 'sub-someone-else' },
             world.store.rows[0],
             NOW,
@@ -721,6 +722,76 @@ describe('a newer version held whole by the plan on the day it would take effect
         });
 
         assert.equal(await offerOf(world), null);
+    });
+});
+
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
+describe('a newer version beside a change of the plan that is due', () => {
+    /** What becomes of it, and how often that was asked. */
+    const dueSteps = (areStillToCome) => {
+        const planSteps = {
+            asked: 0,
+            async dueStepsOf() {
+                planSteps.asked += 1;
+                return { waitedForSince: null, areStillToCome };
+            },
+        };
+        return planSteps;
+    };
+    /** t1, whose change to a version nothing can read lands on `at`. */
+    const changingOn = (at, planSteps, { status = 'ACTIVE', told = [], ...more } = {}) =>
+        offering({
+            subscriptions: [
+                subscriptionOf('t1', {
+                    pendingPlan: 'STANDARD',
+                    pendingBillingCycle: 'YEARLY',
+                    pendingEffectiveAt: at,
+                    status,
+                    pendingChangeVersionId: 'pv-nobody-reads',
+                }),
+            ],
+            plansAhead: new PlansAheadService({ toldRetirementsOf: async () => told }, null, null),
+            planSteps,
+            ...more,
+        });
+
+    for (const [what, status, areStillToCome, offered] of [
+        ['is offered beside the plan that stays where nobody makes it', 'ACTIVE', false, 'bv-2'],
+        ['is not offered where it is still to come and cannot be read', 'ACTIVE', true, undefined],
+        ['is not offered in a trial, whose conversion makes it', 'TRIAL', false, undefined],
+    ]) {
+        test(what, async () => {
+            const offer = await offerOf(changingOn(NOW, dueSteps(areStillToCome), { status }));
+
+            assert.equal(offer?.offered.bundleVersionId, offered);
+        });
+    }
+
+    test('is judged by the plan of its day without the change nobody makes', async () => {
+        const retiredOnto = (features) => [
+            { effectiveAt: PERIOD_END, replacement: { planKey: 'STANDARD', features } },
+        ];
+        const offeredBeside = (features) =>
+            offerOf(
+                changingOn(NOW, dueSteps(false), {
+                    told: retiredOnto(features),
+                    versions: [BOOKED, TAKES_AWAY],
+                }),
+            );
+
+        assert.equal((await offeredBeside(['STANDARD_FEATURE']))?.takesEffectAt, PERIOD_END);
+        assert.equal(await offeredBeside(['STANDARD_FEATURE', 'REPORTS']), null);
+    });
+
+    test('asks what becomes of it only once it is due', async () => {
+        const planSteps = dueSteps(false);
+
+        await offerOf(changingOn(new Date(NOW.getTime() + 1), planSteps));
+        await offerOf(offering({ planSteps }));
+        assert.equal(planSteps.asked, 0);
+
+        await offerOf(changingOn(NOW, planSteps));
+        assert.equal(planSteps.asked, 1);
     });
 });
 

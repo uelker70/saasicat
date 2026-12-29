@@ -23,7 +23,7 @@ later survives the move.
 - **What a moved subscription pays.** A plan line of the retired version prices
   no period that starts on or after the date the subscriber was told: the period
   waits for the contract the move writes and is charged at the replacement's
-  price, however late that contract comes (`SC-PRIC-062`). A contract a
+  price, however late that contract comes (`SC-PRIC-156`). A contract a
   retirement writes adds no prorated difference.
 - **Switching early.** Until the date, a subscriber may switch to the
   replacement at once from the plan section — `POST /billing/retirement/switch`,
@@ -49,11 +49,8 @@ later survives the move.
 - **`TenantSubscriptionWritePort.changePlanImmediate`** takes
   `keepsPendingChange`: the scheduled change survives the write, and one that
   only moves the rhythm on the plan being left follows the subscription to its
-  new plan (`scheduledChangeAfterWrite` in `@saasicat/core`). It also takes
-  `restoresQuotedVersion`, which binds the version named whether or not it
-  still takes bookings: a move or a switch whose contract cannot be written is
-  put back with it, onto the retired version, which is off sale. Both shipped
-  adapters honour both and the persistence contract holds them to it; a port of
+  new plan (`scheduledChangeAfterWrite` in `@saasicat/core`). Both shipped
+  adapters honour it and the persistence contract holds them to it; a port of
   your own has to.
 - **The plan cockpit** shows beside a retired version how many of its
   subscriptions moved, wait for their date, are overdue or ended

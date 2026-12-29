@@ -93,6 +93,7 @@ export * from './proration.js';
 export * from './plan-change-preview.service.js';
 export type { CycleDirection, PlanDirection } from './plan-change-direction.js';
 export { PlansAheadService, type PlansAhead, type PlansAheadSubject } from './plans-ahead.js';
+export { PlanStepsWaitedForService, type DuePlanSteps } from './plan-steps-waited-for.service.js';
 export type { PlanAhead, PlanBeside, PlanInRhythm, PlanInRhythmAhead } from './add-on-fits-plan.js';
 export * from './version-offer.service.js';
 export * from './version-switch.service.js';
@@ -198,6 +199,7 @@ export {
     SubscriptionsWithoutContractModule,
     type SubscriptionsWithoutContractModuleOptions,
 } from './subscriptions-without-contract.module.js';
+export { AnnouncedMoveService } from './announced-move.service.js';
 export { RetirementMoveService } from './retirement-move.service.js';
 export { RetirementReminderService } from './retirement-reminder.service.js';
 export { RetirementSwitchService, type OpenRetirementSwitch } from './retirement-switch.service.js';

@@ -55,10 +55,7 @@ export const tenantsMessages = defineMessages(
                 charging: {
                     nothing:
                         'Seitdem wird nichts berechnet. Sobald der Wechsel ausgeführt ist, wird das Ausstehende zum neuen Preis berechnet.',
-                    'not-the-plan':
-                        'Seitdem wird der Plan nicht berechnet. Sobald die Umstellung ausgeführt ist, wird das Ausstehende zum Preis der neuen Version berechnet.',
                     'old-price': 'Berechnet wird weiter der bisherige Plan.',
-                    never: 'Das Abonnement ist beendet, und die Umstellung wird nicht mehr ausgeführt. Der Plan wurde von diesem Tag bis zum Ende nicht berechnet.',
                     'never-charged':
                         'Für diesen Mandanten galt noch nie ein Vertrag, deshalb wurde ihm nie etwas berechnet. Den ersten Vertrag schreibt dieser Wechsel, sobald er ausgeführt ist.',
                 },
@@ -80,6 +77,10 @@ export const tenantsMessages = defineMessages(
                         'Für diesen Vertragspartner lässt sich der Steuersatz nicht bestimmen. Prüfen Sie Land und USt-IdNr.',
                     'replacement-not-bookable': 'Die neue Planversion lässt sich nicht buchen.',
                     'no-contract': 'Beim letzten Versuch galt kein Vertrag.',
+                    'retirement-move-not-made':
+                        'Die Umstellung auf die neue Planversion war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel folgen.',
+                    'add-on-step-not-made':
+                        'Die Umstellung eines Zusatzpakets auf seine neue Version war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel des Plans folgen. Warum sie nicht gelang, nennt das Protokoll.',
                     'not-recorded':
                         'Es ist kein Versuch festgehalten. Prüfen Sie, ob der Lauf, der fällige Wechsel ausführt, eingerichtet ist und diesen Mandanten findet.',
                     'log-not-read':
@@ -99,9 +100,13 @@ export const tenantsMessages = defineMessages(
                         'Das Zusatzpaket „{bundleName}“ wird jährlich abgerechnet und passt nicht zu einem monatlich abgerechneten Plan: Es liefe noch, wenn der Plan schon enden kann.',
                 },
                 // What still helps once the date of the change has come, said once
-                // after all the reasons: while the subscription runs its tenant
-                // can choose again, and once it has ended nobody can.
+                // after all the reasons. Beside a move the tenant can choose their
+                // plan again while the subscription runs. The change they scheduled
+                // themselves refuses that until it is made, and once the
+                // subscription has ended nobody chooses.
                 whatHelps: {
+                    makingTheChange:
+                        'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Bis der Wechsel ausgeführt ist, kann der Mandant kündigen, aber keinen anderen Plan wählen. Berichtigen Sie die Daten in der Anwendung selbst.',
                     choosingAgain:
                         'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Der Mandant kann seinen Plan neu wählen. Sonst müssen die Daten in der Anwendung selbst berichtigt werden.',
                     onceEnded:
@@ -369,10 +374,7 @@ export const tenantsMessages = defineMessages(
                 charging: {
                     nothing:
                         'Nothing has been charged since. Once the change is made, what is outstanding is charged at the new price.',
-                    'not-the-plan':
-                        'The plan has not been charged since. Once the move is made, what is outstanding is charged at the new version’s price.',
                     'old-price': 'The previous plan is still being charged.',
-                    never: 'The subscription has ended, and the move will not be made any more. The plan was not charged from that day to the end.',
                     'never-charged':
                         'This tenant never had a contract, so it was never charged anything. This change writes the first one as soon as it is made.',
                 },
@@ -393,6 +395,10 @@ export const tenantsMessages = defineMessages(
                         'The tax rate cannot be determined for this subscriber. Check country and VAT number.',
                     'replacement-not-bookable': 'The new plan version cannot be booked.',
                     'no-contract': 'No contract was in force at the last attempt.',
+                    'retirement-move-not-made':
+                        'The move to the new plan version was due first and was not made. The change can only follow it.',
+                    'add-on-step-not-made':
+                        'The move of an add-on to its new version was due first and was not made. The change of the plan can only follow it. The audit log names why it was not made.',
                     'not-recorded':
                         'No attempt is on record. Check that the job which makes due changes is running and finds this tenant.',
                     'log-not-read':
@@ -409,6 +415,8 @@ export const tenantsMessages = defineMessages(
                         'The add-on “{bundleName}” is billed yearly and cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
                 },
                 whatHelps: {
+                    makingTheChange:
+                        'Neither the catalogue nor ending a booking helps any more. Until the change is made, the tenant can cancel but not choose another plan. Correct the data in the application itself.',
                     choosingAgain:
                         'Neither the catalogue nor ending a booking helps any more. The tenant can choose their plan again. Otherwise the data has to be corrected in the application itself.',
                     onceEnded:

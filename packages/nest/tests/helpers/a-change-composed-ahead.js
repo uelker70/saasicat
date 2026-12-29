@@ -11,6 +11,7 @@
 import { columnsOfPeriodOpened } from '@saasicat/core';
 
 import {
+    AnnouncedMoveService,
     BookingLock,
     CoveredAddOnEndService,
     SubscriptionContractFreezeService,
@@ -69,6 +70,7 @@ const versionRow = (id, of, { version = 1, ...window } = {}) => ({
  * dearer than version 1 and with a feature and two users more; version 2 is
  * the cheaper one offered to those on version 1, and holds DMS. The fourth
  * ended before December. The fifth costs what version 3 does and holds DMS.
+ * The sixth is version 3 at 55.
  * ECO is the plan below STANDARD.
  */
 const PLAN_VERSIONS = Object.fromEntries(
@@ -88,6 +90,11 @@ const PLAN_VERSIONS = Object.fromEntries(
             'pv-standard-5',
             plan('STANDARD', 'Standard', 52, ['BASIC', 'EXPORT', 'DMS'], 7),
             { version: 5 },
+        ),
+        versionRow(
+            'pv-standard-6',
+            plan('STANDARD', 'Standard', 55, ['BASIC', 'EXPORT', 'NEW'], 7),
+            { version: 6 },
         ),
         versionRow('pv-standard-ended', plan('STANDARD', 'Standard', 44, ['BASIC'], 4), {
             version: 4,
@@ -126,8 +133,8 @@ export const STORAGE_2 = addOn('bv-storage-2', 'Storage', [], 8, {
     version: 2,
     quotas: { storageGb: 60 },
 });
-export const addOnVersion = (id) =>
-    [WAREHOUSE, SIGNING, STORAGE_2, ...Object.values(ADD_ONS)].find(
+export const addOnVersion = (id, alsoSold = []) =>
+    [WAREHOUSE, SIGNING, STORAGE_2, ...Object.values(ADD_ONS), ...alsoSold].find(
         (version) => version.id === id,
     ) ?? null;
 
@@ -190,19 +197,19 @@ const entitledTo = ({ subscription }) => {
     };
 };
 
-/** The add-ons as a source of the freeze prices them: beside the plan the subscription has as it asks. */
-const sourceOver = (account, bookings) => ({
+/** The add-ons as a source of the freeze prices them, by `priceOf`: beside the plan the subscription has as it asks. */
+const sourceOver = (account, bookings, { alsoSold, priceOf }) => ({
     findBoundPlanVersion: async () => PLAN_VERSIONS[account.subscription.planVersion.id],
     async loadBookedBundles(_tenantId, cycle) {
         const running = await bookings.listActiveBySubscription('sub-1');
         return {
             bundleVersionIds: running.map((booking) => booking.bundleVersionId),
             lineItems: running.map((booking) => {
-                const version = addOnVersion(booking.bundleVersionId);
+                const version = addOnVersion(booking.bundleVersionId, alsoSold);
                 const rhythm = booking.billingCycle ?? cycle.toUpperCase();
                 return {
                     ...pricedLine(version, rhythm.toLowerCase()),
-                    priceNet: resolveBundlePriceNet(version, account.subscription.plan, rhythm),
+                    priceNet: priceOf(version, account.subscription.plan, rhythm),
                     minimumTermUntil: booking.minimumTermEndsAt,
                     quotaEffectsSnapshot: version.quotas,
                 };
@@ -218,7 +225,9 @@ const sourceOver = (account, bookings) => ({
  * false` a journal nothing was written to yet. `redeemed` is a promo code no
  * contract records, and `unnamed` are add-ons booked whose contract could not
  * be written; `unreadable` is an add-on whose version the store cannot read.
- * `onSale` names the version of each plan on sale.
+ * `onSale` names the version of each plan on sale. `alsoSold` are add-on
+ * versions beside those of this file, and `sourcePriceOf` is how the source of
+ * the freeze prices one, by the version's own prices unless named.
  * It started at `startedAt` in the rhythm `cycle`, its add-ons by the month,
  * and `heals: true` has the account write a contract that is missing, as it
  * does where the platform composes both.
@@ -226,7 +235,8 @@ const sourceOver = (account, bookings) => ({
  * entitlements and the source still read. `saysWhatIsBound: false` is a
  * subscription record that does not say which version is bound, as the freeze
  * reads it after a change. `scheduledChangesAreMade: false` is an installation
- * without the run that makes scheduled changes. `timeZone` is the zone of the
+ * without the run that makes scheduled changes, `versionsAreRetired: false` one
+ * without the run that makes a retirement's moves. `timeZone` is the zone of the
  * installation, and `noticeDays` the notice its contract agreed. `discovery`
  * is what the code says of its features, none unless named; `plannedOnly` names
  * those the catalogue marks as without code, and `withdrawals` the features the
@@ -250,9 +260,12 @@ export async function aTenantAboutToChange(
         readsBookings = true,
         taxAdapter = false,
         onSale = ON_SALE,
+        alsoSold = [],
+        sourcePriceOf = resolveBundlePriceNet,
         unreadable = null,
         saysWhatIsBound = true,
         scheduledChangesAreMade = true,
+        versionsAreRetired = true,
         timeZone = 'UTC',
         noticeDays,
         discovery = null,
@@ -265,8 +278,10 @@ export async function aTenantAboutToChange(
     const { planId, monthlyNet, yearlyNet, features } = PLAN_VERSIONS[planVersionId];
     const window = initialPeriodWindow(startedAt, cycle, 'UTC');
     const month = initialPeriodWindow(startedAt, 'MONTHLY', 'UTC');
-    // The freeze and the reductions are composed over the account they heal.
+    // The freeze and the reductions are composed over the account they heal, and
+    // what a retirement's move had announced is read from the same stores.
     const healing = {};
+    const announced = {};
     const account = anAccount({
         subscription: {
             plan: planId,
@@ -286,6 +301,11 @@ export async function aTenantAboutToChange(
             ? { recordReductions: (...given) => healing.reductions.recordReductions(...given) }
             : null,
         scheduledChangesAreMade,
+        versionsAreRetired,
+        announcedMoves: {
+            pricesOf: (...given) => announced.moves.pricesOf(...given),
+            endedBy: (...given) => announced.moves.endedBy(...given),
+        },
         timeZone,
     });
     for (const version of [...addOns, ...unnamed]) {
@@ -327,13 +347,10 @@ export async function aTenantAboutToChange(
     const transactions = transactionsOver(account);
     const bookings = bookingStore(account);
     const bundles = {
-        findVersionById: async (id) => (id === unreadable?.id ? null : addOnVersion(id)),
+        findVersionById: async (id) => (id === unreadable?.id ? null : addOnVersion(id, alsoSold)),
     };
     const recorded = noticeStoreOver(account);
-    // The latest recorded first, as the port says.
-    const notices = keepsRecords
-        ? { ...recorded, listForSubscription: async () => [...account.told].reverse() }
-        : null;
+    const notices = keepsRecords ? recorded : null;
     const gone = new Set();
     const plans = {
         findVersionById: async (id) => (gone.has(id) ? null : (PLAN_VERSIONS[id] ?? null)),
@@ -357,6 +374,15 @@ export async function aTenantAboutToChange(
         { list: async () => withdrawals },
         { timeZone },
     );
+    announced.moves = new AnnouncedMoveService(
+        { findForTenant: async () => ({ ...account.subscription }) },
+        notices,
+        bookings,
+        bundles,
+        catalogs,
+        entitlements,
+        { timeZone },
+    );
     const { contracts, subscribers, subscriberService } = await contractServiceOver(
         account,
         transactions,
@@ -369,7 +395,7 @@ export async function aTenantAboutToChange(
         catalogs,
         entitlements,
         contracts,
-        sourceOver(account, bookings),
+        sourceOver(account, bookings, { alsoSold, priceOf: sourcePriceOf }),
         discountsOverAccount(contracts, account, ledger),
         undefined,
         { findForTenant: async () => ({ ...account.subscription }) },
@@ -413,6 +439,7 @@ export async function aTenantAboutToChange(
             plans,
             subscribers,
             subscriberService,
+            announcedMoves: announced.moves,
         },
         /** The version of `planKey` on sale, as a change that names none binds it. */
         onSale: (planKey) => onSale[planKey],
@@ -441,11 +468,19 @@ export async function aTenantAboutToChange(
                     planVersionId: change.names ?? null,
                     boundAt: change.effectiveFrom,
                     addOnsEnding: change.ends,
+                    addOnsEndAt: endsAddOnsAt(change),
+                    addOnMoved: change.moves ?? null,
+                    terms: change.terms ?? null,
+                    onlyAsSuccessor: change.isMadeByARun ?? false,
                 },
                 intendedBy(change),
             ),
-        /** Writes `change` as the stores do: the plan, its window, and the ends with their records. */
-        async make(change) {
+        /**
+         * Writes `change` as the stores do: the plan, its window, the booking it
+         * moves and the ends with their records; then `beside(tx)`, on the same
+         * transaction.
+         */
+        async make(change, beside = async () => {}) {
             await transactions.run(async (tx) => {
                 Object.assign(account.subscription, {
                     plan: change.plan,
@@ -453,18 +488,55 @@ export async function aTenantAboutToChange(
                     billingCycle: change.cycle,
                     ...columnsOfPeriodOpened(change.effectiveFrom, change.opens ?? null, 'UTC'),
                 });
-                await new CoveredAddOnEndService(transactions, bookings, notices).end(
+                if (change.moves) {
+                    const { subscriptionBundleId, to } = change.moves;
+                    const moved = account.bookings.find((one) => one.id === subscriptionBundleId);
+                    moved.bundleVersionId = to;
+                }
+                await new CoveredAddOnEndService(bookings, notices).end(
                     {
                         tenantId: 't1',
                         subscriptionId: 'sub-1',
                         addOns: change.ends,
-                        at: change.effectiveFrom,
+                        at: endsAddOnsAt(change),
                         by: { kind: 'plan-change', planKey: change.plan },
                         recorded: true,
                     },
                     tx,
                 );
+                await beside(tx);
             });
+        },
+        /** The contract of `change` in the store, composed before the change and written with it. */
+        async madeWithItsContract(change) {
+            const composed = await tenant.ahead(change);
+            await tenant.make(change, async (tx) => {
+                const isWritten = await freeze.writeOfAChange(composed, tx, change.agreed);
+                if (!isWritten) throw new Error('what the contract was composed from moved');
+            });
+            return account.contracts.findActiveByTenantId('t1', change.effectiveFrom);
+        },
+        /** The contract of `change` in the store, written by the freeze once the change was made. */
+        async madeBeforeItsContract(change) {
+            await tenant.make(change);
+            const { effectiveFrom, cycle, endsAt } = intendedBy(change);
+            await freeze.freezeOnPlanChange(
+                't1',
+                change.plan,
+                cycle,
+                effectiveFrom,
+                endsAt,
+                change.isMadeByARun
+                    ? {
+                          ...change.terms,
+                          // A retirement's move keeps what was agreed on its own.
+                          ...(typeof change.agreed === 'object' && { agreed: change.agreed }),
+                          endsAddOns: change.ends.map((one) => one.subscriptionBundleId),
+                          onlyAsSuccessor: true,
+                      }
+                    : change.terms,
+            );
+            return account.contracts.findActiveByTenantId('t1', effectiveFrom);
         },
         /** What the freeze writes once `change` is made, and the contract it takes the place of. */
         async written(change) {
@@ -484,4 +556,6 @@ export async function aTenantAboutToChange(
     return tenant;
 }
 
+/** When the add-ons of a change end: as it takes effect, unless it is made after that. */
+const endsAddOnsAt = ({ endsAddOnsAt: at, effectiveFrom }) => at ?? effectiveFrom;
 export const intendedBy = ({ effectiveFrom, cycle, endsAt }) => ({ effectiveFrom, cycle, endsAt });

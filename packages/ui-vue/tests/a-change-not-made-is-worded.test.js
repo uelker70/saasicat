@@ -4,7 +4,7 @@
 // only word it, so what matters here is that every answer has a sentence, that
 // no key reaches the operator, and that nothing is said twice.
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,15 +24,7 @@ import {
 const LANGUAGES = ['de', 'en'];
 const REASONS = [...RECORDED_CHANGE_FAILURES, 'not-recorded', 'log-not-read', 'no-run'];
 const KINDS = ['scheduled-change', 'retirement-move'];
-const CHARGING = [
-    'nothing',
-    'not-the-plan',
-    'old-price',
-    'never',
-    'no-contract',
-    'never-charged',
-    null,
-];
+const CHARGING = ['nothing', 'old-price', 'no-contract', 'never-charged', null];
 const SINCE = '2026-07-01T00:00:00.000Z';
 const TRIED = '2026-07-03T06:00:00.000Z';
 
@@ -118,7 +110,38 @@ describe('every answer has its sentence', () => {
     }
 });
 
-/** What helps from the date of the change on, where neither the catalogue nor a booking does. */
+// @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+test('a change that waits for the move to a new version says which of the two comes first', () => {
+    const waiting = (language) =>
+        textsOf(worded(language, { reasons: [recorded('retirement-move-not-made')] }));
+    assert.deepEqual(waiting('de'), [
+        'Die Umstellung auf die neue Planversion war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel folgen.',
+    ]);
+    assert.deepEqual(waiting('en'), [
+        'The move to the new plan version was due first and was not made. The change can only follow it.',
+    ]);
+});
+
+// @requirement SC-CHG-055 — What is due on the plan and on an add-on is made in the order of its dates
+test('a change of the plan that waits for an add-on says so, whichever change it is', () => {
+    for (const kind of ['scheduled-change', 'retirement-move']) {
+        const waiting = (language) =>
+            textsOf(worded(language, { kind, reasons: [recorded('add-on-step-not-made')] }));
+        assert.deepEqual(waiting('de'), [
+            'Die Umstellung eines Zusatzpakets auf seine neue Version war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel des Plans folgen. Warum sie nicht gelang, nennt das Protokoll.',
+        ]);
+        assert.deepEqual(waiting('en'), [
+            'The move of an add-on to its new version was due first and was not made. The change of the plan can only follow it. The audit log names why it was not made.',
+        ]);
+    }
+});
+
+/** What helps from the date of a change they scheduled on, which refuses every other choice until it is made. */
+const MAKING_THE_CHANGE = {
+    de: 'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Bis der Wechsel ausgeführt ist, kann der Mandant kündigen, aber keinen anderen Plan wählen. Berichtigen Sie die Daten in der Anwendung selbst.',
+    en: 'Neither the catalogue nor ending a booking helps any more. Until the change is made, the tenant can cancel but not choose another plan. Correct the data in the application itself.',
+};
+/** What helps from the date of a move on, where neither the catalogue nor a booking does. */
 const CHOOSING_AGAIN = {
     de: 'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Der Mandant kann seinen Plan neu wählen. Sonst müssen die Daten in der Anwendung selbst berichtigt werden.',
     en: 'Neither the catalogue nor ending a booking helps any more. The tenant can choose their plan again. Otherwise the data has to be corrected in the application itself.',
@@ -172,7 +195,7 @@ describe('a contract that was refused', () => {
             };
             for (const language of LANGUAGES) {
                 for (const [subscriptionEnded, helps] of [
-                    [false, CHOOSING_AGAIN],
+                    [false, MAKING_THE_CHANGE],
                     [true, ONCE_ENDED],
                 ]) {
                     const wording = worded(language, {
@@ -194,7 +217,7 @@ describe('a contract that was refused', () => {
             textsOf(wording).map((text) => text.match(/“\w+”/)?.[0]),
             ['“Shipping”', '“Archive”'],
         );
-        assert.deepEqual(wording.whatHelps, [CHOOSING_AGAIN.en]);
+        assert.deepEqual(wording.whatHelps, [MAKING_THE_CHANGE.en]);
     });
 
     test('a refusal of the catalogue beside one of the application: each has its own way out', () => {
@@ -209,7 +232,7 @@ describe('a contract that was refused', () => {
             ],
         });
         assert.deepEqual(whatHelps, [
-            CHOOSING_AGAIN.en,
+            MAKING_THE_CHANGE.en,
             'If it stays that way, it has to be put right in the application.',
         ]);
     });
@@ -220,7 +243,7 @@ describe('a contract that was refused', () => {
         assert.deepEqual(textsOf(wording), [
             `The contract for the new plan was refused: This add-on has no price for the STARTER plan in this billing cycle, so it cannot be booked here.`,
         ]);
-        assert.deepEqual(wording.whatHelps, [CHOOSING_AGAIN.en]);
+        assert.deepEqual(wording.whatHelps, [MAKING_THE_CHANGE.en]);
     });
 
     test('any other refusal is told in its own words, and sends nobody to the catalogue or the tenant', () => {
@@ -245,25 +268,23 @@ describe('a contract that was refused', () => {
         }
     });
 
-    test('a move whose new version takes no bookings has the same way out, and none once no run makes it', () => {
+    test('a move whose new version takes no bookings: the tenant can choose again while it runs, and the data or a deletion is left once it ended', () => {
         const TEXT = {
             de: 'Die neue Planversion lässt sich nicht buchen.',
             en: 'The new plan version cannot be booked.',
         };
         for (const language of LANGUAGES) {
-            for (const [charging, subscriptionEnded, helps] of [
-                ['not-the-plan', false, [CHOOSING_AGAIN[language]]],
-                ['not-the-plan', true, [ONCE_ENDED[language]]],
-                ['never', true, []],
+            for (const [subscriptionEnded, helps] of [
+                [false, CHOOSING_AGAIN[language]],
+                [true, ONCE_ENDED[language]],
             ]) {
                 const wording = worded(language, {
                     kind: 'retirement-move',
-                    charging,
                     subscriptionEnded,
                     reasons: [recorded('replacement-not-bookable')],
                 });
                 assert.deepEqual(textsOf(wording), [TEXT[language]]);
-                assert.deepEqual(wording.whatHelps, helps);
+                assert.deepEqual(wording.whatHelps, [helps]);
             }
         }
     });
@@ -339,15 +360,22 @@ describe('nothing is said twice, and nothing that is not known', () => {
         assert.match(en, /If an attempt failed, .* If none is there, no run has tried/);
     });
 
-    test('a move no run makes any more names no attempt that is missing, and keeps the others', () => {
-        const never = (...reasons) => worded('en', { charging: 'never', reasons });
+    test('a move that failed after the subscription ended names its reason and is charged once made: a run still makes it', () => {
+        for (const [language, once] of [
+            ['de', /Sobald der Wechsel ausgeführt ist/],
+            ['en', /Once the change is made/i],
+        ]) {
+            const wording = worded(language, {
+                kind: 'retirement-move',
+                charging: 'nothing',
+                subscriptionEnded: true,
+                reasons: [recorded('no-party')],
+            });
 
-        assert.deepEqual(never(unrecorded('not-recorded')).reasons, []);
-        assert.deepEqual(never(unrecorded('log-not-read')).reasons, []);
-        assert.deepEqual(textsOf(never(recorded('no-party'), recorded('no-contract'))), [
-            'The tenant has no subscriber. Add one.',
-        ]);
-        assert.equal(never(recorded('no-party')).nextRun, null, 'and no run tries again');
+            assert.match(wording.charging, once);
+            assert.equal(wording.reasons.length, 1);
+            assert.notEqual(wording.nextRun, null);
+        }
     });
 
     test('a tenant never charged is not told that charging stopped, nor what is outstanding', () => {
@@ -364,6 +392,8 @@ describe('nothing is said twice, and nothing that is not known', () => {
         { reasons: [recorded('no-party')], tries: true },
         { reasons: [NO_PRICE, recorded('query-disagrees')], tries: true },
         { reasons: [recorded('query-disagrees'), NO_PRICE], tries: false },
+        { reasons: [recorded('retirement-move-not-made')], tries: true },
+        { reasons: [recorded('add-on-step-not-made')], tries: true },
         { reasons: [unrecorded('not-recorded')], tries: false },
         { reasons: [unrecorded('no-run')], tries: false },
         { reasons: [unrecorded('log-not-read')], tries: false },

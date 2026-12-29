@@ -73,7 +73,7 @@ describe('a bundle booking row becomes a record', () => {
         assert.equal(record.currentPeriodEnd, null);
     });
 
-    // @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+    // @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
     test('a switch scheduled for the end of the term is carried over, version and moment', () => {
         const scheduled = row({
             pendingBundleVersionId: 'bundle-version-2',
@@ -108,7 +108,7 @@ describe('a bundle booking row becomes a record', () => {
         });
     });
 
-    // @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+    // @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
     test('a schema without the columns of a scheduled switch reads as none scheduled', () => {
         const {
             pendingBundleVersionId: _version,

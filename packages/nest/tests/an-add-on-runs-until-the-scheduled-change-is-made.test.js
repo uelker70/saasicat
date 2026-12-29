@@ -233,6 +233,8 @@ async function aTenant() {
             },
             writeOfAChange: (...args) => freeze.writeOfAChange(...args),
             hasContractInForce: (...args) => freeze.hasContractInForce(...args),
+            contractInForceSince: (...args) => freeze.contractInForceSince(...args),
+            underContractFrom: (...args) => freeze.underContractFrom(...args),
         },
         usage: { findForTenant: async () => ({ ...subscription }) },
         settings: { timeZone: 'UTC' },
@@ -244,7 +246,7 @@ async function aTenant() {
             null,
             entitlements,
         ),
-        addOnEnds: new CoveredAddOnEndService(transactions, store, null),
+        addOnEnds: new CoveredAddOnEndService(store, null),
         transactions,
         bookings: store,
     });

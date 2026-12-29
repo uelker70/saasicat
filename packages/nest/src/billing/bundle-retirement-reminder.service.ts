@@ -53,6 +53,8 @@ import { ContractsUnderRetirementService } from './contracts-under-retirement.se
 import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { NOTICE_DELIVERY_TIMEOUT_MS, NoticeSender, type NoticeOutcome } from './notice-sender.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+import { plansStillAheadOf } from './plan-steps-waited-for.js';
+import { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
 import type { PlansAhead } from './plans-ahead.js';
 import { bundleRetirementNoticesTold, groupByRetiredBundleVersion } from './retirement-notices.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -105,6 +107,10 @@ export class BundleRetirementReminderService {
         // wherever this module is; null only in a service constructed directly.
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements: NamesOfFeatures | null = null,
+        // Whether a step of the plan that is due is still made; the module
+        // always provides it.
+        @Inject(PlanStepsWaitedForService)
+        private readonly planSteps: Pick<PlanStepsWaitedForService, 'dueStepsOf'>,
     ) {
         this.sender = new NoticeSender(notices, port);
     }
@@ -177,8 +183,9 @@ export class BundleRetirementReminderService {
      * The reminder for the booking, or null where staying put costs it nothing:
      * both versions priced for the plan the add-on runs beside at the date, in
      * the rhythm the booking is billed in then — its own, or else that plan's.
-     * Null as well where its subscription runs without a contract by now and
-     * the booking is not moved (`SC-SUB-055`).
+     * A plan the subscription never gets to, because no run makes the step that
+     * was due, prices nothing. Null as well where its subscription runs without
+     * a contract by now and the booking is not moved (`SC-SUB-055`).
      */
     private async reminderOf(
         notice: BundleVersionRetiredNotice,
@@ -187,13 +194,16 @@ export class BundleRetirementReminderService {
         versions: Pick<BundleRepository, 'findVersionById'>,
         now: Date,
     ): Promise<BundleVersionRetirementReminder | null> {
-        // The plan by key and rhythm, which is all the prices ask: it reads no
-        // plan version.
-        const plan = planAt(
+        const due = await this.planSteps.dueStepsOf(notice.tenantId, sub, now);
+        // Key and rhythm are all the prices ask of the plans, so no plan version
+        // is read.
+        const { subscription, ahead } = await plansStillAheadOf(
+            (one) => this.plansAhead.inRhythmOf(one),
             sub,
-            new Date(notice.effectiveAt),
-            await this.plansAhead.inRhythmOf(sub),
+            now,
+            due,
         );
+        const plan = planAt(subscription, new Date(notice.effectiveAt), ahead);
         const billingCycle = (booking.billingCycle as BillingCycle | null) ?? plan.billingCycle;
         const [retired, replacement] = await Promise.all([
             versions.findVersionById(notice.retired.bundleVersionId),

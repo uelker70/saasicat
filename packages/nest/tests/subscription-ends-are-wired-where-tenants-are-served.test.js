@@ -545,7 +545,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
         };
     }
 
-    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
     test('a change of plan that is due holds the deletion where the application passes the port that names due changes', async (t) => {
         const { ports, run, charged, shown } = await aChangeDueUnder(t, {
             pendingPlanQueryPort: CHANGES_ARE_MADE_BY_A_RUN,
@@ -557,7 +557,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
         assert.equal(charged.mock.callCount(), 0);
     });
 
-    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
     test('and holds none where it does not, since nobody would make it: the tenant’s account is brought up to date and its deletion begins', async (t) => {
         const { ports, run, charged, shown } = await aChangeDueUnder(t, {});
         assert.deepEqual(shown, { status: [], preview: [] });
@@ -570,7 +570,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
         assert.ok(recordOf(ports, 't1'));
     });
 
-    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
     test('the page and the operator’s own deletion ask the wired account whether it can be read', async (t) => {
         const { shown } = await aChangeDueUnder(t, {}, async () => {
             throw new Error('a row of the account is unknown');

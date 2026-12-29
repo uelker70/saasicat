@@ -67,5 +67,9 @@ export function subscriptionBundleRoutes(ports) {
         ports.listTaxes,
         ports.bookingLock ?? bookingLockOver(ports),
         ports.contractsAhead,
+        ports.dueChanges,
+        ports.dueMoves,
+        ports.dueAddOnSteps,
+        ports.planSteps,
     );
 }

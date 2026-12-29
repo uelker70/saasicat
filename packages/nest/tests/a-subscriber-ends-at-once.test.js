@@ -130,6 +130,7 @@ async function ending({
     freeze = null,
     settings = null,
     ends = null,
+    openPeriods = null,
 } = {}) {
     const subscription = usageRecord({
         id: 'sub-t1',
@@ -258,9 +259,9 @@ async function ending({
             ...freezeFields,
         },
         {
-            creditOfEnding: async (tenantId, [subscriptionBundleId], at) => {
+            accountOfAnEndAtOnce: async (tenantId, addOn, at) => {
                 calls.push(['credit', at.toISOString()]);
-                return { creditNet: subscriptionBundleId ? 6.67 : 39.34, currency: 'EUR' };
+                return { creditNet: addOn ? 6.67 : 39.34, currency: 'EUR', openPeriods };
             },
             recordDueCharges: async (tenantId, at) => calls.push(['charge', at.toISOString()]),
         },
@@ -434,6 +435,7 @@ describe('ending a subscription at once', () => {
             endsDays: NOW_DAYS,
             creditNet: 39.34,
             currency: 'EUR',
+            openPeriods: null,
             deletion: null,
         });
         assert.equal(subscription.canceledEffectiveAt.toISOString(), NOW.toISOString());
@@ -655,6 +657,31 @@ describe('ending a subscription at once', () => {
         );
     });
 
+    // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+    test('names what it still charges for the time before, with its days, before and after', async () => {
+        const { service } = await ending({
+            openPeriods: {
+                net: 49,
+                from: new Date('2026-06-01T00:00:00.000Z'),
+                until: new Date('2026-07-01T00:00:00.000Z'),
+                addOns: null,
+            },
+        });
+        const june = {
+            net: 49,
+            from: '2026-06-01T00:00:00.000Z',
+            fromDays: { until: '2026-05-31', from: '2026-06-01' },
+            until: '2026-07-01T00:00:00.000Z',
+            untilDays: { until: '2026-06-30', from: '2026-07-01' },
+            addOns: null,
+        };
+
+        const shown = await service.preview('t1', 'fw-1', null, NOW);
+        const ended = await service.end('t1', 'fw-1', null, NOW, CONFIRMED);
+
+        assert.deepEqual([shown.openPeriods, ended.openPeriods], [june, june]);
+    });
+
     test('shows what it would credit first, refused as the end would be', async () => {
         const { service, calls } = await ending();
         assert.deepEqual(await service.preview('t1', 'fw-1', null, NOW), {
@@ -662,6 +689,7 @@ describe('ending a subscription at once', () => {
             endsDays: NOW_DAYS,
             creditNet: 39.34,
             currency: 'EUR',
+            openPeriods: null,
             deletion: null,
         });
         assert.deepEqual(kinds(calls), ['credit'], 'and changes nothing');

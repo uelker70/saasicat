@@ -63,9 +63,9 @@ const LOCKED = addOn('locked', {
     pricingOverrides: [{ planId: 'STANDARD', monthlyNet: '4.00', yearlyNet: '40.00' }],
 });
 
-function catalogue() {
+function catalogue(...more) {
     const bundles = new FakeBundleRepository();
-    for (const version of [REPORTS, EXPORTS, AUDITS, LOCKED]) {
+    for (const version of [REPORTS, EXPORTS, AUDITS, LOCKED, ...more]) {
         bundles.seedBundle({
             id: version.bundleId,
             bundleKey: version.bundleKey,
@@ -375,7 +375,7 @@ const OCTOBER = at('2026-10-01');
 
 /** A retirement of Standard v1 onto Basic, told for 1 October while the subscription was yearly. */
 const TOLD_FOR_OCTOBER = {
-    replacement: { planKey: 'BASIC', features: ['BASIC_FEATURE'] },
+    replacement: { planKey: 'BASIC', version: 4, features: ['BASIC_FEATURE'] },
     billingCycle: 'YEARLY',
     effectiveAt: OCTOBER.toISOString(),
 };
@@ -441,6 +441,7 @@ describe('the plans a subscription is set to move to', () => {
                 features: ['BASIC_FEATURE'],
                 from: OCTOBER,
                 by: 'retirement',
+                version: 4,
             },
         ]);
         assert.deepEqual(retirements.asked, ['sub-1']);
@@ -471,6 +472,7 @@ describe('the plans a subscription is set to move to', () => {
                 features: ['BASIC_FEATURE'],
                 from: OCTOBER,
                 by: 'retirement',
+                version: 4,
             },
         ]);
     });
@@ -501,6 +503,7 @@ describe('the plans a subscription is set to move to', () => {
                 features: ['BASIC_FEATURE'],
                 from: OCTOBER,
                 by: 'retirement',
+                version: 4,
             },
         ]);
     });
@@ -557,5 +560,137 @@ describe('the day a refusal about a plan ahead names', () => {
             () => book(REPORTS.id),
             (error) => error.getResponse().params.from === '2026-06-30',
         );
+    });
+});
+
+// @requirement SC-SUB-062 — A retirement names what each add-on costs from its date
+describe('the preview of a booking on a version being retired', () => {
+    /** 9.90 a month beside Standard, 3 beside Basic. */
+    const SCANS = addOn('scans', {
+        pricingOverrides: [{ planId: 'BASIC', monthlyNet: '3.00', yearlyNet: '30.00' }],
+    });
+    const RETIREMENT = {
+        planKey: 'BASIC',
+        version: 4,
+        billingCycle: 'MONTHLY',
+        features: [],
+        from: MOVE,
+        by: 'retirement',
+    };
+    const ON_STANDARD = {
+        id: 'sub-1',
+        plan: 'STANDARD',
+        status: 'ACTIVE',
+        billingCycle: 'MONTHLY',
+        trialEndsAt: null,
+        startedAt: at('2026-01-01'),
+        currentPeriodStart: at('2026-05-01'),
+        currentPeriodEnd: at('2026-06-01'),
+        billingAnchorDay: 1,
+        billingTimeZone: 'UTC',
+        canceledAt: null,
+        canceledEffectiveAt: null,
+        pendingPlan: null,
+        pendingBillingCycle: null,
+        pendingEffectiveAt: null,
+        pendingChangeVersionId: null,
+        planVersion: { id: 'pv-1' },
+    };
+    /** What the preview says of `version` booked at `now` beside the subscription `sub` describes. */
+    async function announced({ version = SCANS, sub = {}, ahead = RETIREMENT, now = NOW } = {}) {
+        const subscription = { ...ON_STANDARD, ...sub };
+        const preview = await new SubscriptionBundlePreviewService(
+            new FakeSubscriptionBundleRepository(),
+            catalogue(version),
+        ).previewAdd(
+            {
+                subscriptionId: 'sub-1',
+                currentPlanKey: 'STANDARD',
+                planFeatures: [],
+                billingCycle: subscription.billingCycle,
+                status: subscription.status,
+                startedAt: subscription.startedAt,
+                currentPeriodStart: subscription.currentPeriodStart,
+                currentPeriodEnd: subscription.currentPeriodEnd,
+                parentEndsAt: subscription.canceledEffectiveAt,
+                planCalendar: { timeZone: 'UTC', anchorDay: 1 },
+                plansAhead: ahead ? [ahead] : [],
+                subscription,
+            },
+            { bundleVersionId: version.id, billingCycle: 'MONTHLY' },
+            now,
+        );
+        return preview.priceAtRetirement;
+    }
+    const FROM_JULY = {
+        planDay: '2026-07-01',
+        planKey: 'BASIC',
+        planVersion: 4,
+        fromDay: '2026-07-01',
+        priceNet: 3,
+    };
+
+    test('names the plan and version it continues on, and what the add-on costs from then', async () => {
+        assert.deepEqual(await announced(), FROM_JULY);
+    });
+
+    test('names a dearer price as well', async () => {
+        const dearer = addOn('scans', {
+            pricingOverrides: [{ planId: 'BASIC', monthlyNet: '12.00' }],
+        });
+
+        assert.deepEqual(await announced({ version: dearer }), { ...FROM_JULY, priceNet: 12 });
+    });
+
+    test('names the date in a trial, whose periods begin once it ends', async () => {
+        const inATrial = {
+            status: 'TRIAL',
+            trialEndsAt: at('2026-06-01'),
+            currentPeriodStart: null,
+            currentPeriodEnd: null,
+        };
+
+        assert.deepEqual(await announced({ sub: inATrial }), FROM_JULY);
+    });
+
+    test('booked after the date, before the move is made: names the end of the first period, which costs what is shown', async () => {
+        const july = { currentPeriodStart: at('2026-07-01'), currentPeriodEnd: at('2026-08-01') };
+
+        assert.deepEqual(await announced({ sub: july, now: at('2026-07-10') }), {
+            ...FROM_JULY,
+            fromDay: '2026-08-01',
+        });
+    });
+
+    test('names nothing where nothing changes for the add-on', async () => {
+        const sameEverywhere = await announced({ version: EXPORTS });
+        const noRetirement = await announced({ ahead: null });
+        const ownChange = await announced({ ahead: { ...RETIREMENT, by: 'change' } });
+        const samePlan = await announced({ ahead: { ...RETIREMENT, planKey: 'STANDARD' } });
+
+        assert.deepEqual(
+            [sameEverywhere, noRetirement, ownChange, samePlan],
+            [null, null, null, null],
+        );
+    });
+
+    test('names nothing where the subscription ends, or leaves the version, by then', async () => {
+        const ends = { canceledAt: NOW, canceledEffectiveAt: MOVE };
+        const endsLater = { canceledAt: NOW, canceledEffectiveAt: at('2026-08-01') };
+        const leaves = {
+            pendingPlan: 'PREMIUM',
+            pendingBillingCycle: 'MONTHLY',
+            pendingEffectiveAt: MOVE,
+        };
+
+        assert.equal(await announced({ sub: ends }), null);
+        assert.deepEqual(await announced({ sub: endsLater }), FROM_JULY);
+        assert.equal(await announced({ sub: leaves }), null);
+    });
+
+    test('names nothing of a booking it refuses', async () => {
+        const holdsScans = { ...RETIREMENT, features: ['SCANS'] };
+
+        assert.equal(await announced({ ahead: holdsScans }), null);
     });
 });

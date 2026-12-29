@@ -246,6 +246,7 @@ describe('the preview of a retirement', () => {
             reachedRecently: false,
             addOnsEnding: [],
             addOnsOverlapping: [],
+            addOnsRepriced: [],
         });
         assert.deepEqual(idsOf(preview.reached), ['sub-t1', 'sub-t2']);
     });
@@ -677,7 +678,7 @@ describe('the preview of a retirement', () => {
     });
 });
 
-// @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
 // @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
 describe('the subscriptions that run without a contract', () => {
     const reasonsOf = (preview) => preview.skipped.map((row) => [row.subscriptionId, row.reason]);
@@ -1012,6 +1013,212 @@ describe('the add-ons the replacement includes whole', () => {
     });
 });
 
+// @requirement SC-SUB-062 — A retirement names what each add-on costs from its date
+describe('the add-ons that cost another amount beside the replacement', () => {
+    /** Another plan: an add-on may cost something else beside it. */
+    const PLUS = version({
+        id: 'pv-9',
+        planId: 'PLUS',
+        version: 3,
+        monthlyNet: '59.00',
+        features: ['DASHBOARD', 'EXPORT', 'DMS'],
+    });
+    const DATE = new Date('2027-02-01T00:00:00.000Z');
+    const beside = (plus) => (plus ? [{ planId: 'PLUS', ...plus }] : []);
+    /** 5 a month and 50 a year beside Standard; beside Plus what `plus` says. */
+    const addOnAt = (label, plus, features = [label.toUpperCase()]) => ({
+        label,
+        features,
+        quotas: {},
+        compatibility: { planIds: [] },
+        monthlyNet: '5.00',
+        yearlyNet: '50.00',
+        pricingOverrides: beside(plus),
+    });
+    const VERSIONS = {
+        'bv-warehouse': addOnAt('Warehouse', { monthlyNet: '3.00', yearlyNet: '30.00' }),
+        'bv-warehouse-2': addOnAt('Warehouse', { monthlyNet: '9.00' }),
+        'bv-signing': addOnAt('Signing', { monthlyNet: '12.00' }),
+        'bv-archive': addOnAt('Archive', null),
+        'bv-dms': addOnAt('DMS', { monthlyNet: '1.00' }),
+    };
+    const addOnVersions = {
+        findVersionById: async (id) => (VERSIONS[id] ? { id, ...VERSIONS[id] } : null),
+    };
+    const booked = (bundleVersionId, overrides = {}) => ({
+        id: `sb-${bundleVersionId}`,
+        subscriptionId: 'sub-t1',
+        bundleVersionId,
+        billingCycle: 'MONTHLY',
+        startedAt: new Date('2026-08-01T00:00:00.000Z'),
+        currentPeriodStart: new Date('2026-10-01T00:00:00.000Z'),
+        currentPeriodEnd: new Date('2026-11-01T00:00:00.000Z'),
+        canceledAt: null,
+        canceledEffectiveAt: null,
+        pendingBundleVersionId: null,
+        pendingVersionEffectiveAt: null,
+        ...overrides,
+    });
+    const cancelledFor = (day) => ({ canceledAt: NOW, canceledEffectiveAt: new Date(day) });
+    /** `t1` on version 1 of Standard holding `rows`, retired for `replacement`. */
+    function holding(rows, { sub = {}, replacement = PLUS, ...rest } = {}) {
+        const store = bookingsOf(...rows);
+        const parts = retiring({
+            bound: [boundTo('t1', sub)],
+            rows: [RETIRED, replacement],
+            bookings: store,
+            addOns: addOnVersions,
+            beside: new AddOnsBesideAChangeService(store, addOnVersions),
+            ...rest,
+        });
+        return {
+            ...parts,
+            /** What the operator is shown of `t1`. */
+            async repriced() {
+                const preview = await parts.service.preview(RETIRED.id, replacement.id, NOW);
+                return preview.reached[0].addOnsRepriced;
+            },
+            announce: () =>
+                parts.service.announce(RETIRED.id, replacement.id, ['sub-t1'], ACTOR, NOW),
+        };
+    }
+    const named = (repriced) =>
+        repriced.map(({ bundleName, heldNet, priceNet, fromDay }) => [
+            bundleName,
+            heldNet,
+            priceNet,
+            fromDay,
+        ]);
+
+    test('are named to the operator and to the subscriber, dearer and cheaper alike, with both prices, the rhythm and the day', async () => {
+        const { announce, repriced, port } = holding([
+            booked('bv-warehouse'),
+            booked('bv-signing'),
+            booked('bv-archive'),
+        ]);
+        const told = [
+            {
+                subscriptionBundleId: 'sb-bv-warehouse',
+                bundleName: 'Warehouse',
+                billingCycle: 'MONTHLY',
+                heldNet: 5,
+                priceNet: 3,
+                fromDay: '2027-02-01',
+            },
+            {
+                subscriptionBundleId: 'sb-bv-signing',
+                bundleName: 'Signing',
+                billingCycle: 'MONTHLY',
+                heldNet: 5,
+                priceNet: 12,
+                fromDay: '2027-02-01',
+            },
+        ];
+
+        assert.deepEqual(await repriced(), told, 'Archive costs the same, and is not named');
+        await announce();
+
+        assert.deepEqual(port.sent[0].addOnsRepriced, told);
+    });
+
+    test('are priced in the rhythm of the booking, not in the plan’s', async () => {
+        const yearly = {
+            billingCycle: 'YEARLY',
+            currentPeriodStart: new Date('2026-02-01T00:00:00.000Z'),
+            currentPeriodEnd: DATE,
+        };
+        const beside = await holding(
+            [booked('bv-warehouse'), booked('bv-signing', { ...yearly, id: 'sb-yearly' })],
+            { sub: yearly },
+        ).repriced();
+        const itsOwn = await holding([booked('bv-warehouse', yearly)], { sub: yearly }).repriced();
+
+        // Signing states no yearly price of its own beside Plus: the base price stands.
+        assert.deepEqual(named(beside), [['Warehouse', 5, 3, '2027-02-01']]);
+        assert.deepEqual(named(itsOwn), [['Warehouse', 50, 30, '2027-02-01']]);
+        assert.equal(itsOwn[0].billingCycle, 'YEARLY');
+    });
+
+    test('name the first day of the add-on’s own period, where that begins after the date', async () => {
+        // Paid to the 16th: the plan's day moved to the 1st while it ran.
+        const { repriced } = holding([
+            booked('bv-warehouse', { currentPeriodEnd: new Date('2027-02-16T00:00:00.000Z') }),
+        ]);
+
+        assert.deepEqual(named(await repriced()), [['Warehouse', 5, 3, '2027-02-16']]);
+    });
+
+    // @requirement SC-SUB-046 — A retirement's last day to cancel without notice is the installation's day
+    test('name that day in the installation’s zone', async () => {
+        const { repriced } = holding([booked('bv-warehouse')], { timeZone: 'America/New_York' });
+
+        assert.deepEqual(named(await repriced()), [['Warehouse', 5, 3, '2027-01-31']]);
+    });
+
+    test('are not named where they end with the move, or before a period of theirs begins at the new price', async () => {
+        const endsWithTheMove = holding([booked('bv-dms')]);
+        const endsBefore = holding([booked('bv-warehouse', cancelledFor('2027-01-01'))]);
+        const endsOnTheDate = holding([booked('bv-warehouse', cancelledFor('2027-02-01'))]);
+        const endsLater = holding([booked('bv-warehouse', cancelledFor('2027-03-01'))]);
+        const paidPastItsEnd = holding([
+            booked('bv-warehouse', {
+                ...cancelledFor('2027-02-16'),
+                currentPeriodEnd: new Date('2027-02-16T00:00:00.000Z'),
+            }),
+        ]);
+
+        assert.deepEqual(await endsWithTheMove.repriced(), []);
+        assert.deepEqual(await endsBefore.repriced(), []);
+        assert.deepEqual(await endsOnTheDate.repriced(), []);
+        assert.deepEqual(named(await endsLater.repriced()), [['Warehouse', 5, 3, '2027-02-01']]);
+        assert.deepEqual(await paidPastItsEnd.repriced(), []);
+    });
+
+    test('are not named beside a newer version of the same plan, which prices no add-on otherwise', async () => {
+        const { repriced } = holding(
+            [
+                booked('bv-signing', {
+                    pendingBundleVersionId: 'bv-warehouse-2',
+                    pendingVersionEffectiveAt: DATE,
+                }),
+            ],
+            { replacement: REPLACEMENT },
+        );
+
+        assert.deepEqual(await repriced(), []);
+    });
+
+    test('are priced on the version each runs on by then, and one that cannot be read is left out', async () => {
+        const { repriced } = holding([
+            booked('bv-warehouse', {
+                pendingBundleVersionId: 'bv-warehouse-2',
+                pendingVersionEffectiveAt: DATE,
+            }),
+            booked('bv-gone'),
+        ]);
+
+        assert.deepEqual(named(await repriced()), [['Warehouse', 5, 9, '2027-02-01']]);
+    });
+
+    test('are told as they stand when a notice that waited is sent', async () => {
+        let sending = false;
+        const port = sendingPort((notice) => {
+            if (!sending) throw new Error('mail server down');
+            return { recipients: [`${notice.tenantId}@example.com`], channel: 'email' };
+        });
+        const rows = [booked('bv-warehouse'), booked('bv-signing')];
+        const { service, announce } = holding(rows, { port });
+        await announce();
+        port.sent.length = 0;
+        Object.assign(rows[0], cancelledFor('2027-01-01'));
+        sending = true;
+
+        await service.sendUndelivered(new Date(NOW.getTime() + 60 * 60 * 1000));
+
+        assert.deepEqual(named(port.sent[0].addOnsRepriced), [['Signing', 5, 12, '2027-02-01']]);
+    });
+});
+
 // @requirement SC-SUB-028 — A subscription is reached by a retirement at most once in twelve months
 describe('a subscription is reached at most once in twelve months', () => {
     /** Marks every notice in `notices` as delivered to somebody at `at`. */
@@ -1270,6 +1477,7 @@ describe('announcing a retirement', () => {
             lastDayToCancel: '2027-01-31',
             addOnsEnding: [],
             addOnsOverlapping: [],
+            addOnsRepriced: [],
         });
         assert.deepEqual(idsOf(port.sent), shown);
         const [kept] = await notices.listForSubscription('sub-t2');

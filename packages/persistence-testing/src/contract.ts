@@ -1829,7 +1829,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 assert.deepEqual(beside, before, 'a read beside it saw what it had not committed');
             });
 
-            // @requirement SC-SUB-031
+            // @requirement SC-SUB-060
             describe('a write that keeps the change the subscription scheduled', () => {
                 /** A subscription on LOYAL's first version with `scheduled` waiting, moved to SUCCESSOR. */
                 async function moved(
@@ -1882,30 +1882,6 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     return { after, tenant, usage, successor: successor.planVersionId };
                 }
 
-                /** The move undone: from `successor` back onto `quoted`, as a version of `planId`. */
-                const putBack = (
-                    planId: string,
-                    quoted: string,
-                    successor: string,
-                    restoresQuotedVersion: boolean,
-                ): ImmediatePlanChangeInput => ({
-                    planId,
-                    cycle: 'MONTHLY',
-                    periodStart: null,
-                    periodEnd: null,
-                    periodsCountFrom: null,
-                    minimumTermUntil: null,
-                    timeZone: UTC_INSTALLATION,
-                    nextStatus: null,
-                    expectedCanceledAt: null,
-                    expectedPlanVersionId: successor,
-                    keepsBoundVersion: false,
-                    quotedPlanVersionId: quoted,
-                    quotedVersionOnly: true,
-                    keepsPendingChange: true,
-                    restoresQuotedVersion,
-                });
-
                 test('a change of rhythm on the plan it left follows it to the new plan', async (t) => {
                     const result = await moved(t, 'tenant-keeps-rhythm', () => ({
                         pendingPlan: 'LOYAL',
@@ -1940,41 +1916,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     assert.deepEqual(result.after?.pendingAgreement, SCHEDULED_AGREEMENT);
                 });
 
-                test('puts it back on the version it left, ended or not, with what it scheduled', async (t) => {
-                    const repository = harness.adapter.planRepository;
-                    const end = repository?.terminate?.bind(repository);
-                    if (!end) {
-                        t.skip('the plan repository ends no versions');
-                        return;
-                    }
-                    const result = await moved(t, 'tenant-put-back', () => ({
-                        pendingPlan: 'LOYAL',
-                        pendingChangeVersionId: null,
-                    }));
-                    if (!result) return;
-                    const { tenant, usage, successor } = result;
-                    // Taken off sale by its own end: no booking takes it any more.
-                    await end(tenant.bound, new Date('2026-04-15T00:00:00.000Z'));
-
-                    const asABooking = await tenant.writer.changePlanImmediate(
-                        'tenant-put-back',
-                        putBack('LOYAL', tenant.bound, successor, false),
-                    );
-                    const asAPutBack = await tenant.writer.changePlanImmediate(
-                        'tenant-put-back',
-                        putBack('LOYAL', tenant.bound, successor, true),
-                    );
-
-                    assert.deepEqual([asABooking.claimed, asAPutBack.claimed], [false, true]);
-                    const after = await usage.findForTenant('tenant-put-back');
-                    assert.equal(after?.planVersion?.id, tenant.bound, 'back on the version left');
-                    assert.equal(after?.plan, 'LOYAL');
-                    assert.equal(after?.pendingPlan, 'LOYAL', 'the change of rhythm came back too');
-                    assert.equal(after?.pendingBillingCycle, 'YEARLY');
-                });
-
-                test('puts back no version of another plan than the one it names', async (t) => {
-                    const result = await moved(t, 'tenant-put-back-elsewhere', () => ({
+                test('binds no version of another plan than the one it names', async (t) => {
+                    const result = await moved(t, 'tenant-moved-elsewhere', () => ({
                         pendingPlan: 'LOYAL',
                         pendingChangeVersionId: null,
                     }));
@@ -1982,12 +1925,27 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     const { tenant, usage, successor } = result;
 
                     const change = await tenant.writer.changePlanImmediate(
-                        'tenant-put-back-elsewhere',
-                        putBack('SUCCESSOR', tenant.bound, successor, true),
+                        'tenant-moved-elsewhere',
+                        {
+                            planId: 'SUCCESSOR',
+                            cycle: 'MONTHLY',
+                            periodStart: null,
+                            periodEnd: null,
+                            periodsCountFrom: null,
+                            minimumTermUntil: null,
+                            timeZone: UTC_INSTALLATION,
+                            nextStatus: null,
+                            expectedCanceledAt: null,
+                            expectedPlanVersionId: successor,
+                            keepsBoundVersion: false,
+                            quotedPlanVersionId: tenant.live,
+                            quotedVersionOnly: true,
+                            keepsPendingChange: true,
+                        },
                     );
 
                     assert.equal(change.claimed, false);
-                    const after = await usage.findForTenant('tenant-put-back-elsewhere');
+                    const after = await usage.findForTenant('tenant-moved-elsewhere');
                     assert.equal(after?.planVersion?.id, successor, 'nothing written');
                 });
             });
@@ -3564,7 +3522,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-098
+        // @requirement SC-BUN-114
         test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.tenantSubscriptionWrite) {
@@ -3775,7 +3733,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-098
+        // @requirement SC-BUN-114
         test('the record of a subscription carries the whole change it schedules, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             const writer = adapter.tenantSubscriptionWrite;
@@ -11282,7 +11240,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-094
+        // @requirement SC-BUN-108
         test('a contract superseded before it begins is due no confirmation any more, nor its mail once archived, and one superseded after it ran stays due its own', async (t) => {
             const tenantId = 'tenant-confirmation-replaced';
             const account = await confirmableContracts(t, tenantId, 2);
@@ -21707,7 +21665,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         )
                     )?.bundleVersionId,
                     retired.bundleVersionId,
-                    'and a put-back from where it now is takes it back',
+                    'and a move from where it now is moves it back',
                 );
                 assert.equal(
                     await repository.moveToVersion(
@@ -21925,6 +21883,15 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     bundleKey: 'LOCKED_ADD_ON',
                     features: ['REPORTS'],
                 });
+                const createBundleVersion = seed.createBundleVersion.bind(seed);
+                /** The version it books, and one more of an add-on a booking can move to. */
+                const withAnotherVersion = async () => {
+                    const another = await createBundleVersion({
+                        bundleKey: 'LOCKED_ADD_ON_NEXT',
+                        features: ['REPORTS'],
+                    });
+                    return { from: bundleVersionId, to: another.bundleVersionId };
+                };
                 const subscribe = async (tenantId: string) => {
                     const { subscriptionId } = await seed.createSubscription({
                         tenantId,
@@ -21944,6 +21911,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     repository,
                     subscribe,
                     bookingOn,
+                    withAnotherVersion,
                     run: adapter.transactionRunner.run.bind(adapter.transactionRunner),
                     lock: (tenantId: string, tx: TransactionContext) =>
                         adapter.subscriptionRepository.findByTenantIdLocked(tenantId, tx),
@@ -22059,41 +22027,72 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
 
             // @requirement SC-BUN-085
-            // @requirement SC-BUN-087
-            describe("an end written on the caller's transaction", () => {
+            // @requirement SC-BUN-111
+            describe("a write to a booking on the caller's transaction", () => {
                 /** A cancellation declared for a later date, as an end at once expects to find it. */
                 const DECLARED = {
                     canceledAt: new Date('2026-02-01T00:00:00.000Z'),
                     canceledEffectiveAt: new Date('2099-01-01T00:00:00.000Z'),
                 };
+                const NOT_CANCELLED = { canceledAt: null, canceledEffectiveAt: null };
                 /** The moment every end here ends a booking at. */
                 const ENDED_AT = new Date('2026-02-15T10:30:00.250Z');
-                const ENDING = { canceledAt: ENDED_AT, canceledEffectiveAt: ENDED_AT };
-                const ENDED = [ENDED_AT.toISOString(), ENDED_AT.toISOString()];
+                const ENDED = { canceledAt: ENDED_AT, canceledEffectiveAt: ENDED_AT };
+                /** The moment every switch here is scheduled for. */
+                const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
 
-                /** Both cancellation fields, as compared here. */
-                function cancellationOf(record: SubscriptionBundleRecord | null | undefined) {
-                    return [
-                        record?.canceledAt?.toISOString(),
-                        record?.canceledEffectiveAt?.toISOString(),
-                    ];
+                /** A booking without the moment it was last written, which a store sets by itself. */
+                function standing({ updatedAt: _written, ...rest }: SubscriptionBundleRecord) {
+                    return rest;
+                }
+
+                /** The version a booking is on, and one more it can move to. */
+                interface Versions {
+                    from: string;
+                    to: string;
                 }
 
                 /** What a scenario needs of the store beyond bookings, and how its booking starts. */
                 interface Readying {
-                    needsEndNow?: boolean;
+                    needs?: ContractGap;
                     /** Brings the booking to where the scenario expects to find it. */
                     ready: (
                         repository: SubscriptionBundleRepository,
                         id: string,
+                        versions: Versions,
                     ) => Promise<unknown>;
                 }
 
                 const RUNNING: Readying = { ready: async () => undefined };
                 const CANCELLED_FOR_LATER: Readying = {
-                    needsEndNow: true,
                     ready: (repository, id) => repository.cancel(id, DECLARED),
                 };
+
+                /** Schedules the switch from the version a booking is on to the other. */
+                async function schedule(
+                    repository: SubscriptionBundleRepository,
+                    id: string,
+                    { from, to }: Versions,
+                    {
+                        tx,
+                        whileCancellation,
+                    }: {
+                        tx?: TransactionContext;
+                        whileCancellation?: BookingCancellationRead;
+                    } = {},
+                ) {
+                    return repository.scheduleVersion?.(
+                        id,
+                        {
+                            from,
+                            to,
+                            effectiveAt: SWITCH_AT,
+                            agreement: SCHEDULED_AGREEMENT,
+                            whileCancellation,
+                        },
+                        tx,
+                    );
+                }
 
                 /**
                  * A booking committed and readied, and how it stands before
@@ -22103,45 +22102,59 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     const scenario = await bookable(t, { locking: false });
                     if (!scenario) return undefined;
                     const { repository, subscribe, bookingOn } = scenario;
-                    if (readying.needsEndNow && !repository.endNow) {
-                        missing(t, 'bookingsEndedNow');
+                    if (readying.needs && !CONTRACT_GAPS[readying.needs].present(harness)) {
+                        missing(t, readying.needs);
                         return undefined;
                     }
+                    const versions = await scenario.withAnotherVersion();
                     const subscriptionId = await subscribe(tenantId);
                     const { id } = await repository.add(bookingOn(subscriptionId));
-                    await readying.ready(repository, id);
+                    await readying.ready(repository, id, versions);
                     const read = async () => {
                         const found = await repository.findById(id);
                         assert.ok(found, 'the booking is there');
                         return found;
                     };
-                    return { ...scenario, subscriptionId, id, read, before: await read() };
+                    return {
+                        ...scenario,
+                        subscriptionId,
+                        id,
+                        versions,
+                        read,
+                        before: await read(),
+                    };
                 }
 
                 /**
-                 * The two ways a running booking is ended before its term, on
-                 * `tx`: a cancellation of one not cancelled, and an end at once
-                 * of one cancelled for later.
+                 * The writes a step makes to a running booking on `tx`: the
+                 * two ways it is ended before its term — a cancellation of one
+                 * not cancelled, an end at once of one cancelled for later —,
+                 * and the ones that take it to another version.
                  */
-                const ENDS: ReadonlyArray<
+                const WRITES: ReadonlyArray<
                     Readying & {
                         what: string;
-                        end: (
+                        write: (
                             repository: SubscriptionBundleRepository,
                             id: string,
                             tx: TransactionContext,
+                            versions: Versions,
                         ) => Promise<SubscriptionBundleRecord | null | undefined>;
+                        /** What it changes of the booking, and nothing else. */
+                        written: (versions: Versions) => Partial<SubscriptionBundleRecord>;
                     }
                 > = [
                     {
                         what: 'a cancellation',
                         ...RUNNING,
-                        end: (repository, id, tx) => repository.cancel(id, ENDING, tx),
+                        write: (repository, id, tx) => repository.cancel(id, ENDED, tx),
+                        written: () => ENDED,
                     },
                     {
                         what: 'an end at once',
+                        needs: 'bookingsEndedNow',
                         ...CANCELLED_FOR_LATER,
-                        end: async (repository, id, tx) =>
+                        write: async (repository, id, tx) =>
                             repository.endNow?.(
                                 id,
                                 {
@@ -22150,18 +22163,51 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                                 },
                                 tx,
                             ),
+                        written: () => ENDED,
+                    },
+                    {
+                        what: 'a move to another version',
+                        needs: 'bookingsMoved',
+                        ...RUNNING,
+                        write: async (repository, id, tx, { from, to }) =>
+                            repository.moveToVersion?.(id, from, to, undefined, tx),
+                        written: ({ to }) => ({ bundleVersionId: to }),
+                    },
+                    {
+                        what: 'the scheduling of a switch',
+                        needs: 'bookingsScheduled',
+                        ...RUNNING,
+                        write: (repository, id, tx, versions) =>
+                            schedule(repository, id, versions, { tx }),
+                        written: ({ to }) => ({
+                            pendingBundleVersionId: to,
+                            pendingVersionEffectiveAt: SWITCH_AT,
+                            pendingAgreement: SCHEDULED_AGREEMENT,
+                        }),
+                    },
+                    {
+                        what: 'the clearing of a switch',
+                        needs: 'bookingsScheduled',
+                        ready: schedule,
+                        write: async (repository, id, tx, { to }) =>
+                            repository.unscheduleVersion?.(id, to, tx),
+                        written: () => ({
+                            pendingBundleVersionId: null,
+                            pendingVersionEffectiveAt: null,
+                            pendingAgreement: null,
+                        }),
                     },
                 ];
 
-                for (const end of ENDS) {
-                    test(`${end.what} written on a transaction that rolls back is not written`, async (t) => {
-                        const booking = await readied(t, end, 'tenant-end-rolled-back');
+                for (const { what, write, written, ...readying } of WRITES) {
+                    test(`${what} written on a transaction that rolls back is not written`, async (t) => {
+                        const booking = await readied(t, readying, 'tenant-write-rolled-back');
                         if (!booking) return;
-                        const givenUp = new Error('the caller gives up after ending the booking');
+                        const givenUp = new Error('the caller gives up after writing');
 
                         await assert.rejects(
                             booking.run(async (tx) => {
-                                await end.end(booking.repository, booking.id, tx);
+                                await write(booking.repository, booking.id, tx, booking.versions);
                                 throw givenUp;
                             }),
                             (error) => error === givenUp,
@@ -22174,44 +22220,42 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         );
                     });
 
-                    test(`${end.what} written on a transaction is answered and seen on it, and elsewhere only once it commits`, async (t) => {
-                        const booking = await readied(t, end, 'tenant-end-on-its-transaction');
+                    test(`${what} written on a transaction is answered and seen on it, and elsewhere only once it commits`, async (t) => {
+                        const booking = await readied(t, readying, 'tenant-write-on-transaction');
                         if (!booking) return;
-                        const { repository, id } = booking;
+                        const { repository, id, versions } = booking;
+                        const after = standing({ ...booking.before, ...written(versions) });
 
                         const { answered, onIt, elsewhere } = await booking.run(async (tx) => ({
-                            answered: await end.end(repository, id, tx),
+                            answered: await write(repository, id, tx, versions),
                             onIt: await repository.findById(id, tx),
                             elsewhere: await repository.findById(id),
                         }));
 
-                        assert.deepEqual(
-                            cancellationOf(answered),
-                            ENDED,
-                            'answered as it now stands',
-                        );
-                        assert.deepEqual(cancellationOf(onIt), ENDED, 'seen on the transaction');
+                        assert.ok(answered && onIt, 'answered, and found on the transaction');
+                        assert.deepEqual(standing(answered), after, 'answered as it now stands');
+                        assert.deepEqual(standing(onIt), after, 'seen on the transaction');
                         assert.deepEqual(
                             elsewhere,
                             booking.before,
-                            'another connection saw the end before the commit',
+                            'another connection saw the write before the commit',
                         );
                         assert.deepEqual(
-                            cancellationOf(await booking.read()),
-                            ENDED,
+                            standing(await booking.read()),
+                            after,
                             'and sees it after',
                         );
                     });
 
-                    test(`a booking and ${end.what} of another, written on one transaction, stand together once it commits`, async (t) => {
-                        const booking = await readied(t, end, 'tenant-booking-and-end-committed');
+                    test(`a booking and ${what} of another, written on one transaction, stand together once it commits`, async (t) => {
+                        const booking = await readied(t, readying, 'tenant-two-writes-committed');
                         if (!booking) return;
-                        const { repository, subscriptionId, bookingOn, id } = booking;
+                        const { repository, subscriptionId, bookingOn, id, versions } = booking;
 
                         const booked = await booking.run(async (tx) => {
-                            const written = await repository.add(bookingOn(subscriptionId), tx);
-                            await end.end(repository, id, tx);
-                            return written;
+                            const added = await repository.add(bookingOn(subscriptionId), tx);
+                            await write(repository, id, tx, versions);
+                            return added;
                         });
 
                         assert.deepEqual(
@@ -22220,19 +22264,22 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                                 .sort(),
                             [id, booked.id].sort(),
                         );
-                        assert.deepEqual(cancellationOf(await booking.read()), ENDED);
+                        assert.deepEqual(
+                            standing(await booking.read()),
+                            standing({ ...booking.before, ...written(versions) }),
+                        );
                     });
 
-                    test(`a booking and ${end.what} of another, written on one transaction, are both undone where it rolls back`, async (t) => {
-                        const booking = await readied(t, end, 'tenant-booking-and-end-rolled-back');
+                    test(`a booking and ${what} of another, written on one transaction, are both undone where it rolls back`, async (t) => {
+                        const booking = await readied(t, readying, 'tenant-two-writes-rolled-back');
                         if (!booking) return;
-                        const { repository, subscriptionId, bookingOn, id } = booking;
-                        const givenUp = new Error('the caller gives up after booking and ending');
+                        const { repository, subscriptionId, bookingOn, id, versions } = booking;
+                        const givenUp = new Error('the caller gives up after both writes');
 
                         await assert.rejects(
                             booking.run(async (tx) => {
                                 await repository.add(bookingOn(subscriptionId), tx);
-                                await end.end(repository, id, tx);
+                                await write(repository, id, tx, versions);
                                 throw givenUp;
                             }),
                             (error) => error === givenUp,
@@ -22245,7 +22292,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
 
                 /**
-                 * Ends refused on a transaction by what the readied booking
+                 * Writes refused on a transaction by what the readied booking
                  * holds; `refuse` asserts the refusal.
                  */
                 const REFUSED: ReadonlyArray<
@@ -22255,6 +22302,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             repository: SubscriptionBundleRepository,
                             tx: TransactionContext,
                             booking: SubscriptionBundleRecord,
+                            versions: Versions,
                         ) => Promise<void>;
                     }
                 > = [
@@ -22263,7 +22311,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         ready: (repository, id) => repository.cancel(id, DECLARED),
                         refuse: (repository, tx, booking) =>
                             assert.rejects(
-                                repository.cancel(booking.id, ENDING, tx),
+                                repository.cancel(booking.id, ENDED, tx),
                                 refusedAs(
                                     BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED,
                                     {
@@ -22280,7 +22328,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                                 repository.cancel(
                                     booking.id,
                                     {
-                                        ...ENDING,
+                                        ...ENDED,
                                         // Read with a switch it does not have.
                                         whileOn: {
                                             bundleVersionId: booking.bundleVersionId,
@@ -22305,7 +22353,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                                 repository.cancel(
                                     booking.id,
                                     {
-                                        ...ENDING,
+                                        ...ENDED,
                                         // Read in a period it does not have.
                                         whilePeriod: {
                                             currentPeriodEnd: new Date('2026-09-01T00:00:00.000Z'),
@@ -22323,7 +22371,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         ...RUNNING,
                         refuse: (repository, tx) =>
                             assert.rejects(
-                                repository.cancel(NO_SUCH_BOOKING, ENDING, tx),
+                                repository.cancel(NO_SUCH_BOOKING, ENDED, tx),
                                 refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND, {
                                     subscriptionBundleId: NO_SUCH_BOOKING,
                                 }),
@@ -22331,6 +22379,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     },
                     {
                         what: 'an end at once of a booking whose cancellation moved',
+                        needs: 'bookingsEndedNow',
                         ...CANCELLED_FOR_LATER,
                         refuse: async (repository, tx, booking) => {
                             const moved = new Date('2098-01-01T00:00:00.000Z');
@@ -22344,6 +22393,62 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             );
                         },
                     },
+                    {
+                        what: 'a move of a booking on another version',
+                        needs: 'bookingsMoved',
+                        ...RUNNING,
+                        refuse: async (repository, tx, { id }, { from, to }) =>
+                            assert.equal(
+                                await repository.moveToVersion?.(id, to, from, undefined, tx),
+                                null,
+                            ),
+                    },
+                    {
+                        what: 'a move of a booking cancelled since it was read',
+                        needs: 'bookingsMoved',
+                        ...CANCELLED_FOR_LATER,
+                        refuse: async (repository, tx, { id }, { from, to }) =>
+                            assert.equal(
+                                await repository.moveToVersion?.(
+                                    id,
+                                    from,
+                                    to,
+                                    { whileCancellation: NOT_CANCELLED },
+                                    tx,
+                                ),
+                                null,
+                            ),
+                    },
+                    {
+                        what: 'a switch scheduled for a booking on another version',
+                        needs: 'bookingsScheduled',
+                        ...RUNNING,
+                        refuse: async (repository, tx, { id }, { from, to }) =>
+                            assert.equal(
+                                await schedule(repository, id, { from: to, to: from }, { tx }),
+                                null,
+                            ),
+                    },
+                    {
+                        what: 'a switch scheduled for a booking cancelled since it was read',
+                        needs: 'bookingsScheduled',
+                        ...CANCELLED_FOR_LATER,
+                        refuse: async (repository, tx, { id }, versions) =>
+                            assert.equal(
+                                await schedule(repository, id, versions, {
+                                    tx,
+                                    whileCancellation: NOT_CANCELLED,
+                                }),
+                                null,
+                            ),
+                    },
+                    {
+                        what: 'a clearing of another switch than the one scheduled',
+                        needs: 'bookingsScheduled',
+                        ready: schedule,
+                        refuse: async (repository, tx, { id }, { from }) =>
+                            assert.equal(await repository.unscheduleVersion?.(id, from, tx), null),
+                    },
                 ];
 
                 for (const refused of REFUSED) {
@@ -22351,13 +22456,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         const booking = await readied(
                             t,
                             refused,
-                            'tenant-end-refused-on-its-transaction',
+                            'tenant-write-refused-on-its-transaction',
                         );
                         if (!booking) return;
                         const { repository, subscriptionId, bookingOn, id } = booking;
 
                         const booked = await booking.run(async (tx) => {
-                            await refused.refuse(repository, tx, booking.before);
+                            await refused.refuse(repository, tx, booking.before, booking.versions);
                             return repository.add(bookingOn(subscriptionId), tx);
                         });
 
@@ -22371,7 +22476,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         assert.deepEqual(
                             await booking.read(),
                             booking.before,
-                            'the refused end wrote nothing',
+                            'the refused write wrote nothing',
                         );
                     });
                 }
@@ -22385,7 +22490,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     if (!booking) return;
                     const { repository, id } = booking;
                     const cancellation = {
-                        ...ENDING,
+                        ...ENDED,
                         whileOn: booking.before,
                         whilePeriod: booking.before,
                     };
@@ -22400,7 +22505,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         );
                     });
 
-                    assert.deepEqual(cancellationOf(await booking.read()), ENDED);
+                    assert.deepEqual(
+                        standing(await booking.read()),
+                        standing({ ...booking.before, ...ENDED }),
+                    );
                 });
             });
 
@@ -22837,7 +22945,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 describe(opening.what, () => openingAPeriod(opening));
             }
 
-            // @requirement SC-BUN-098
+            // @requirement SC-BUN-114
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22878,7 +22986,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-098
+            // @requirement SC-BUN-114
             test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22918,7 +23026,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-098
+            // @requirement SC-BUN-114
             test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -23054,7 +23162,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-098
+        // @requirement SC-BUN-114
         describe("a change of the subscription written on the caller's transaction", () => {
             /** What a write that does not land on its caller's transaction waits for. */
             const WAITS_FOR_ITS_CALLER =
@@ -23862,7 +23970,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
         type SwitchableBooking = NonNullable<Awaited<ReturnType<typeof switchableBooking>>>;
 
-        // @requirement SC-BUN-090
+        // @requirement SC-BUN-115
         describe('an end decided for where a booking was read', () => {
             const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
             const LATER_SWITCH_AT = new Date('2026-10-01T00:00:00.000Z');
@@ -24105,7 +24213,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             }
         });
 
-        // @requirement SC-BUN-091
+        // @requirement SC-BUN-112
         describe('a version switch written for the cancellation a booking was read with', () => {
             const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
             const DECLARED_AT = new Date('2026-05-10T08:15:30.123Z');
@@ -24349,8 +24457,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
 
             // A deletion waits for a change of plan that is due, and one left
-            // out of this read reads as none (`SC-PRIV-033`).
-            // @requirement SC-PRIV-033
+            // out of this read reads as none (`SC-PRIV-034`).
+            // @requirement SC-PRIV-034
             test('carry the change each has scheduled and its cancellation', async (t) => {
                 const { subscriptionUsage: usage, tenantSubscriptionWrite: writer } =
                     harness.adapter;

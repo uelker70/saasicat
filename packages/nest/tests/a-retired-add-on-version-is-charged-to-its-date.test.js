@@ -73,7 +73,7 @@ async function move(account, booking, when, lines = [standard(), replacement()])
 
 const addOnEntries = (account) => account.entries().filter(([, source]) => source === 'bundle');
 
-// @requirement SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
+// @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
 describe('a booking’s period from the date it was told', () => {
     test('waits while the booking is on the version retired, and is charged at the replacement from the move', async () => {
         const { account, booking } = await toldOfAnAddOnRetirement();

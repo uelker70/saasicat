@@ -1,4 +1,5 @@
-// `PrismaSubscriptionBundleRepository.endNow`, `openFirstPeriod` and
+// `PrismaSubscriptionBundleRepository.endNow`, `moveToVersion`,
+// `scheduleVersion`, `unscheduleVersion`, `openFirstPeriod` and
 // `openNextPeriod` answer the booking as the write left it, read on the client
 // it was written on.
 //
@@ -87,6 +88,53 @@ test('an end at once on a transaction answers the booking as the end left it, wh
         'the end was written beside its transaction',
     );
 });
+
+const SWITCHED = 'bv-dms-2';
+const SCHEDULED = { pendingBundleVersionId: SWITCHED, pendingVersionEffectiveAt: DECLARED };
+for (const [what, before, write, written] of [
+    [
+        'a move to another version',
+        {},
+        (store, tx) =>
+            store.moveToVersion(BOOKING.id, BOOKING.bundleVersionId, SWITCHED, undefined, tx),
+        { bundleVersionId: SWITCHED },
+    ],
+    [
+        'the scheduling of a switch',
+        {},
+        (store, tx) =>
+            store.scheduleVersion(
+                BOOKING.id,
+                {
+                    from: BOOKING.bundleVersionId,
+                    to: SWITCHED,
+                    effectiveAt: DECLARED,
+                    agreement: { termsVersion: null, cancellationNoticeDays: 14, agreedAt: NOW },
+                },
+                tx,
+            ),
+        SCHEDULED,
+    ],
+    [
+        'the clearing of a switch',
+        SCHEDULED,
+        (store, tx) => store.unscheduleVersion(BOOKING.id, SWITCHED, tx),
+        { pendingBundleVersionId: null, pendingVersionEffectiveAt: null },
+    ],
+]) {
+    test(`${what} on a transaction answers the booking as it left it, whatever \`findById\` answers`, async () => {
+        const read = { ...BOOKING, ...before };
+        const committed = { ...read };
+        const store = new ReadsBesideTheTransaction(clientOver(committed), committed);
+
+        const answered = await write(store, clientOver({ ...read }));
+
+        for (const [field, value] of Object.entries(written)) {
+            assert.deepEqual(answered[field], value, `${field} as it stood before the write`);
+        }
+        assert.deepEqual(committed, read, 'it was written beside its transaction');
+    });
+}
 
 const FIRST = { currentPeriodStart: null, currentPeriodEnd: null };
 const OVER = {

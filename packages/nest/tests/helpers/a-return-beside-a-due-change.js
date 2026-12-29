@@ -99,6 +99,7 @@ export async function theReturnOf(tenant) {
         null,
         null,
         ports.dueChanges,
+        ports.dueMoves,
     );
     return { service, audited };
 }

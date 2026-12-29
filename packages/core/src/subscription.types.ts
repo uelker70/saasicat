@@ -134,7 +134,7 @@ export interface VersionedEntityBase {
  *   version of the add-on does not change it by being published: an add-on
  *   retirement moves the booking onto its replacement at its date
  *   (`SC-BUN-080`), and the subscriber moves it by taking a newer version
- *   offered (`SC-BUN-058`).
+ *   offered (`SC-BUN-107`).
  * - `startedAt` is the contract start of this booking.
  * - `minimumTermEndsAt` = end of the minimum term; `null` = no minimum term
  *   (platform default = no commitment, set service-side).
@@ -169,7 +169,7 @@ export interface SubscriptionBundleRecord {
     currentPeriodEnd: Date | null;
     /**
      * A switch to another version of the add-on, taken for the end of the
-     * booking's running term because it takes something away (`SC-BUN-058`):
+     * booking's running term because it takes something away (`SC-BUN-107`):
      * the version the booking continues on, and from when. Both null where
      * none is scheduled. The run that makes the switch at that moment clears
      * them; until then the booking stays on `bundleVersionId`.

@@ -47,7 +47,7 @@ const theMovesRun = (moment) => [moment, (tenant) => tenant.runsTheMoves(at(mome
 const movesOf = ({ audited }) =>
     audited.map(({ action }) => action).filter((action) => action.includes('RETIREMENT_MOVE'));
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a change of plan between the date of a retirement and its run', () => {
     const TO_THE_MONTH = schedules('STANDARD', 'MONTHLY');
     const TO_THE_YEAR = schedules('STANDARD', 'YEARLY');
@@ -127,7 +127,8 @@ describe('a change of plan between the date of a retirement and its run', () => 
         assert.deepEqual([refused(tenant), movesOf(tenant)], [[], []]);
     });
 
-    test('a move that cannot be made and a change that can: asked again once, not forever', async (t) => {
+    // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+    test('a move that cannot be made and a change scheduled for its date: the change is made without it, and the tenant is asked again', async (t) => {
         const tenant = await throughTheNights(t, {
             tenant: sinceAYear(),
             steps: [
@@ -144,8 +145,13 @@ describe('a change of plan between the date of a retirement and its run', () => 
             order: ORDER,
         });
         assert.deepEqual(refused(tenant), ['SUBSCRIPTION_CHANGED']);
-        assert.deepEqual(movesOf(tenant), ['PLAN_VERSION_RETIREMENT_MOVE_FAILED']);
-        assert.equal(tenant.account.subscription.plan, 'BUSINESS');
+        assert.deepEqual(
+            tenant.audited.map(({ action, changes }) => [action, changes.reason]),
+            [['PLAN_VERSION_RETIREMENT_MOVE_FAILED', 'contract-not-written']],
+        );
+        // The year is over, so BUSINESS begins beside the month and at once.
+        const { plan, billingCycle, pendingPlan } = tenant.account.subscription;
+        assert.deepEqual([plan, billingCycle, pendingPlan], ['BUSINESS', 'MONTHLY', null]);
     });
 
     test('a move that cannot be made keeps nobody from changing, and is recorded as by the run', async (t) => {
@@ -161,7 +167,7 @@ describe('a change of plan between the date of a retirement and its run', () => 
     });
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a version offered, taken between the date of a retirement and its run', () => {
     // Version 1 is retired for version 2, at 47 a month; version 3 went on
     // sale since, with something more and something less than version 2 has:
@@ -191,4 +197,24 @@ describe('a version offered, taken between the date of a retirement and its run'
             assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-3');
         });
     }
+
+    test('where the move cannot be made, the version offered is taken all the same', async (t) => {
+        const tenant = await throughTheNights(t, {
+            tenant: byTheMonth({ onSale: { STANDARD: 'pv-standard-3' } }),
+            steps: [
+                isToldOfVersion2,
+                [
+                    '2026-12-03T10:09',
+                    (reached) => reached.failAt('change', new Error('the store is down')),
+                ],
+                takesTheOffer('2026-12-03T10:10'),
+            ],
+            until: '2026-12-04',
+            order: ORDER,
+        });
+
+        assert.deepEqual(refused(tenant), []);
+        assert.deepEqual(movesOf(tenant), ['PLAN_VERSION_RETIREMENT_MOVE_FAILED']);
+        assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-3');
+    });
 });

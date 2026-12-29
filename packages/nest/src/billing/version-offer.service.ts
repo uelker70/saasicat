@@ -75,6 +75,7 @@ import {
     periodRunningNow,
 } from './period-running-now.js';
 import { listPriceNet } from './plan-helpers.js';
+import { AnnouncedMoveService } from './announced-move.service.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeProration } from './proration.js';
 import {
@@ -149,6 +150,11 @@ export class VersionOfferService {
         // wherever this module is; null only in a service constructed directly.
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements: NamesOfFeatures | null = null,
+        // Where plan versions are retired: an offer taken in place of a move
+        // that was due costs the difference to the price told from its date.
+        @Optional()
+        @Inject(AnnouncedMoveService)
+        private readonly announcedMoves: Pick<AnnouncedMoveService, 'leftBehindOn'> | null = null,
     ) {}
 
     /**
@@ -176,9 +182,10 @@ export class VersionOfferService {
         return {
             ...offer,
             ...addOnsViewOf(addOns),
-            // The version changes inside the period that runs and opens none,
-            // so taking the offer charges of the time before it only what the
-            // add-ons it ends owe: the rest is the next run's to charge.
+            // The version changes inside the period that runs and opens none, so
+            // taking the offer charges of the time before it what the add-ons it
+            // ends owe, and all that waited for the move of a retirement it takes
+            // the place of. The rest is the next run's to charge.
             openPeriods: openPeriodsWithDays(addOns.openPeriods, installationZoneOf(this.settings)),
             ...(await this.taxOfTaking(tenantId, sub, offer, addOns, now)),
         };
@@ -347,8 +354,17 @@ export class VersionOfferService {
         if (sub.status === 'TRIAL' || period === null) return 0;
         const priceIn = (side: VersionOfferSide) =>
             cycle === 'YEARLY' ? side.yearlyNet : side.monthlyNet;
+        const leftBehind = await this.announcedMoves?.leftBehindOn(tenantId, now);
         const paid =
-            (await planPricePaid(this.contracts, tenantId, sub.plan, cycle, now)) ??
+            (await planPricePaid(
+                this.contracts,
+                { tenantId, plan: sub.plan, cycle, now },
+                {
+                    move: leftBehind?.missed ?? null,
+                    periodStart: period.start,
+                    targetVersionId: offer.offered.planVersionId,
+                },
+            )) ??
             priceIn(offer.bound) ??
             0;
         return computeProration({

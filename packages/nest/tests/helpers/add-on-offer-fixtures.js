@@ -14,6 +14,7 @@ import {
     BundleVersionSwitchService,
 } from '../../dist/billing/index.js';
 import {
+    NOTHING_DUE_ON_THE_PLAN,
     NOW,
     RETIRED,
     addOnVersion,
@@ -21,6 +22,7 @@ import {
     catalogueOf,
     subscriptionOf,
 } from './add-on-retirement-fixtures.js';
+import { lockOverBookings, recordingFreeze } from './an-add-on-switch-under-its-lock.js';
 import { auditLogFailing } from './audit-log.js';
 import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 
@@ -175,9 +177,10 @@ export function usageOf(subscriptions) {
  * of; `withRun: false` leaves the run out, as an installation without the
  * quarter-hourly steps has none; `journalFailures` is how many times the
  * journal fails to record before it records again, `auditFailures` how many
- * times the audit log fails to write. `whileFreezing(rows)` is what happens to
- * the bookings while a contract is being written; what it throws, the freeze
- * throws. `names` is what features go by today (`namesWhere`).
+ * times the audit log fails to write. `beforeTheLock(rows, attempt)` is what
+ * another request commits to the bookings once a switch is decided, before it is
+ * written. `names` is what features go by today (`namesWhere`), `planSteps`
+ * what becomes of the steps of the plan that are due: none unless given.
  */
 export function offering({
     versions = [BOOKED, IMPROVEMENT],
@@ -193,24 +196,27 @@ export function offering({
     noParty = [],
     partyRefusal = null,
     freezeFails = false,
-    whileFreezing = null,
+    beforeTheLock = null,
     journalFailures = 0,
     auditFailures = 0,
     settings = null,
     names = NAMES_AS_WRITTEN,
+    planSteps = NOTHING_DUE_ON_THE_PLAN,
 } = {}) {
     const catalogue = catalogueOf(versions, { deleted });
     const usage = usageOf(subscriptions);
     const frozen = [];
+    const agreements = [];
     const invalidated = [];
     const recorded = [];
     const asked = [];
     const askedWhileOn = [];
     const audited = [];
     const audit = auditLogFailing(audited, auditFailures);
-    const contractFreeze = {
-        hasContractInForce: async () => true,
-        async assertPartyFor(tenantId, intended) {
+    const contractFreeze = recordingFreeze({
+        frozen,
+        agreements,
+        asked(tenantId, intended) {
             asked.push({ tenantId, intended });
             askedWhileOn.push(
                 store.rows.find((row) => row.id === `sb-${tenantId}`)?.bundleVersionId,
@@ -219,12 +225,10 @@ export function offering({
             // As the platform refuses a party it has: `{ tenants, error }`.
             if (partyRefusal?.tenants.includes(tenantId)) throw partyRefusal.error;
         },
-        async freezeOnPlanChange(...args) {
+        async writes() {
             if (freezeFails) throw new Error('the contract store is down');
-            await whileFreezing?.(store.rows);
-            frozen.push(args);
         },
-    };
+    });
     const entitlements = { ...names, invalidateTenant: (tenantId) => invalidated.push(tenantId) };
     let failuresLeft = journalFailures;
     const charges = {
@@ -236,6 +240,13 @@ export function offering({
             recorded.push(tenantId);
         },
     };
+    const lock = lockOverBookings({
+        usage,
+        store,
+        rows: store.rows,
+        entitlements,
+        beforeTheLock: beforeTheLock && ((attempt) => beforeTheLock(store.rows, attempt)),
+    });
     const run = withRun
         ? new BundleVersionSwitchRunService(
               store,
@@ -245,6 +256,9 @@ export function offering({
               contractFreeze,
               charges,
               audit,
+              // Nothing that holds the version, and no retirement.
+              ...Array(7).fill(null),
+              lock,
           )
         : null;
     const offers = new BundleVersionOfferService(
@@ -256,25 +270,30 @@ export function offering({
         { of: async () => told },
         settings,
         entitlements,
+        planSteps,
     );
     const switches = new BundleVersionSwitchService(
         offers,
         usage,
         store,
-        entitlements,
         contractFreeze,
         charges,
         settings,
+        null,
+        null,
+        lock,
     );
     return {
         offers,
         switches,
         run,
+        lock,
         store,
         usage,
         catalogue,
         subscriptions,
         frozen,
+        agreements,
         invalidated,
         recorded,
         asked,
@@ -289,7 +308,7 @@ export const bookingIn = (world, id) => world.store.rows.find((row) => row.id ==
 /** What `offers.offerFor` answers for the booking of `tenantId` at `at`. */
 export async function offerOf(world, tenantId = 't1', at = NOW) {
     const sub = await world.usage.findForTenant(tenantId);
-    return world.offers.offerFor(sub, bookingIn(world, `sb-${tenantId}`), at);
+    return world.offers.offerFor(tenantId, sub, bookingIn(world, `sb-${tenantId}`), at);
 }
 
 /** The retirement of Reports v1 told to the booking of `tenantId`, onto `replacement` on 1 December. */

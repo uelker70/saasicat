@@ -141,7 +141,13 @@ export class BundleVersionNoticeService implements OnModuleInit {
                 if (cancellationHasLanded(booking, now)) continue;
                 // The offer decides, not this loop: a booking that could not
                 // take the version now is told when it can.
-                const offer = await this.offers.offerFor(owner.subscription, booking, now, unread);
+                const offer = await this.offers.offerFor(
+                    owner.tenantId,
+                    owner.subscription,
+                    booking,
+                    now,
+                    unread,
+                );
                 if (offer?.offered.bundleVersionId !== onSale.id) continue;
                 due.push({
                     kind: KIND,

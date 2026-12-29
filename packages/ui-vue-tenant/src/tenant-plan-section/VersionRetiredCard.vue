@@ -28,6 +28,13 @@
             :format-date="formatDate"
             :i18n="atTheDateI18n"
         />
+        <p
+            v-for="{ id, sentence } in addOnPrices"
+            :key="id"
+            class="sp-version-retired__text sp-version-retired__add-on-price"
+        >
+            {{ sentence }}
+        </p>
 
         <div v-if="switchTerms && mayChange" class="sp-version-retired__actions">
             <TenantButton variant="solid" tone="accent" :loading="busy" @click="confirming = true">
@@ -47,6 +54,13 @@
             "
         >
             <p class="sp-version-retired__text">{{ switchText }}</p>
+            <p
+                v-for="{ id, sentence } in addOnsHeld"
+                :key="id"
+                class="sp-version-retired__text sp-version-retired__add-on-held"
+            >
+                {{ sentence }}
+            </p>
             <AddOnCredits
                 v-if="switchTerms"
                 :change="switchTerms"
@@ -55,6 +69,7 @@
                 :i18n="i18n"
                 class="sp-version-retired__add-ons"
             />
+            <p v-if="chargedBefore" class="sp-version-retired__text">{{ chargedBefore }}</p>
             <TaxNote
                 v-if="switchTerms"
                 :view="switchTerms"
@@ -85,20 +100,16 @@
 // The version the tenant is on is being retired: when the subscription moves
 // to the replacement, what changes, and until when it may be cancelled without
 // notice. What it says is what the subscriber was told, read off the notice.
-// What the move on the date does to the add-ons beside the plan is said with
-// what happens if the tenant does nothing; where the subscription may switch
-// before the date, the card offers it and says, in its question, what it costs
-// and what it does to the add-ons now. Taking it is the section's, which owns
-// the request.
+// What the move on the date does to the add-ons beside the plan, and what each
+// costs from then, is said with what happens if the tenant does nothing; where
+// the subscription may switch before the date, the card offers it and says, in
+// its question, what it costs, until when each add-on keeps its price, what it
+// does to the add-ons now and what it still charges for the time before.
+// Taking it is the section's, which owns the request.
 
 import { computed, ref, useId } from 'vue';
-import type {
-    CalendarDay,
-    QuotedTaxBlockersView,
-    RetirementSwitchTerms,
-    VersionRetiredNoticeWithDays,
-} from '@saasicat/core';
-import type { AddOnsOfAChangeShape } from '@saasicat/ui-vue';
+import type { CalendarDay, VersionRetiredNoticeWithDays } from '@saasicat/core';
+import type { RetirementSwitchShape } from '@saasicat/ui-vue';
 
 import { addOnCreditsAtRetirementI18n } from '../default-i18n.js';
 import { useTenantI18n } from '../tenant-i18n.js';
@@ -108,7 +119,14 @@ import TenantDialog from '../ui/TenantDialog.vue';
 import AddOnCredits from '../plan/AddOnCredits.vue';
 import ConfirmBlockers from '../plan/ConfirmBlockers.vue';
 import TaxNote from '../plan/TaxNote.vue';
-import { addOnsAtRetirement } from './add-ons-at-retirement.js';
+import { openPeriodsSentence } from '../plan/open-periods.js';
+import {
+    addOnPricesAtRetirement,
+    addOnPricesHeld,
+    addOnsAtRetirement,
+    pricePerCycle,
+    type PriceWording,
+} from './add-ons-at-retirement.js';
 import VersionComparison from './VersionComparison.vue';
 import { writeDay } from '../day-as-instant.js';
 
@@ -117,10 +135,11 @@ const props = defineProps<{
     /** The display name of the plan the subscription continues on. */
     planName: string;
     /**
-     * What switching now costs, and what it does to the add-ons beside the
-     * plan, where the subscription may; null where it may not.
+     * What switching now costs, what it does to the add-ons beside the plan and
+     * holds of their prices, and what it still charges for the time before,
+     * where the subscription may; null where it may not.
      */
-    switchTerms?: (RetirementSwitchTerms & AddOnsOfAChangeShape & QuotedTaxBlockersView) | null;
+    switchTerms?: RetirementSwitchShape | null;
     /** While the switch is being written. */
     busy?: boolean;
     /** The rhythm the prices are paid in. */
@@ -153,8 +172,24 @@ const lastDayToCancel = computed(() =>
 /** What refuses the switch for the tax of the subscriber, as its terms state it. */
 const blockers = computed(() => props.switchTerms?.blockers ?? []);
 
+/** What the switch still charges for the time before, for the add-ons it ends. */
+const chargedBefore = computed(() =>
+    openPeriodsSentence(props.switchTerms?.openPeriods, i18n.value, {
+        formatCurrency: props.formatCurrency,
+        formatDate: props.formatDate,
+    }),
+);
+
 const atTheDate = computed(() => addOnsAtRetirement(props.retirement));
 const atTheDateI18n = computed(() => addOnCreditsAtRetirementI18n(i18n.value));
+
+const wording = computed<PriceWording>(() => ({
+    formatCurrency: props.formatCurrency,
+    formatDate: props.formatDate,
+    i18n: i18n.value,
+}));
+const addOnPrices = computed(() => addOnPricesAtRetirement(props.retirement, wording.value));
+const addOnsHeld = computed(() => addOnPricesHeld(props.switchTerms?.addOnsHeld, wording.value));
 
 const lead = computed(() =>
     i18n.value.versionRetiredLead
@@ -169,12 +204,7 @@ const replacementHeading = computed(() =>
         .replace('{version}', replacementVersion.value),
 );
 
-const unit = computed(() =>
-    props.billingCycle === 'YEARLY'
-        ? i18n.value.wizardPriceUnitYearly
-        : i18n.value.wizardPriceUnitMonthly,
-);
-const priced = (amount: number) => `${props.formatCurrency(amount)} ${unit.value}`;
+const priced = (amount: number) => pricePerCycle(amount, props.billingCycle, wording.value);
 
 const switchText = computed(() => {
     const terms = props.switchTerms;

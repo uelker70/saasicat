@@ -281,7 +281,7 @@ async function switchAndConfirm(wrapper: VueWrapper, i18n = DEFAULT_I18N_EN) {
     await flushPromises();
 }
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
 describe('the switch beside a retired add-on version', () => {
     test('says before it is taken what it holds until the day, and what it gives up', async () => {
         const wrapper = storeWith([switchable()]);
@@ -425,7 +425,7 @@ describe('the switch beside a retired add-on version', () => {
     };
 
     // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
-    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+    // @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
     test('is refused in the reader’s language where the plan and add-ons already include the replacement, with the day as the app writes it', async () => {
         const wrapper = mount(TenantPlanSection, {
             attachTo: document.body,
@@ -458,7 +458,7 @@ describe('the switch beside a retired add-on version', () => {
     });
 
     // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
-    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+    // @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
     test('is refused on the page of the tenant’s add-ons in its words too', async () => {
         const wrapper = mount(MySubscriptionBundlesPage, {
             attachTo: document.body,

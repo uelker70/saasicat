@@ -45,7 +45,7 @@ async function thatAfternoon(t, options = {}) {
 /** What a change into a year charges before it takes the lock. */
 const theChangeCharges = ({ account }) => account.service.recordChargesBefore('t1', THAT_AFTERNOON);
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 // @requirement SC-CANC-045 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 describe('a change that charges the next month while a cancellation is decided', () => {
     test('the tenant leaves at the end of the month charged', async (t) => {
@@ -148,7 +148,7 @@ async function anAccountInTurn(addOns = []) {
 const endedAtTwo = (row) =>
     Object.assign(row, { canceledAt: THAT_AFTERNOON, canceledEffectiveAt: DECEMBER });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a cancellation committed while a change waits for the account', () => {
     test('a change that opens a window charges nothing past the end declared', async () => {
         const { account, beside } = await anAccountInTurn([DMS]);
@@ -205,7 +205,7 @@ describe('a cancellation committed while a change waits for the account', () => 
     }
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 test('the bookings a change moves on are written in the order of their ids', async () => {
     for (const charges of [
         (service, told) => service.recordChargesBefore('t1', THAT_AFTERNOON, told),
@@ -241,7 +241,7 @@ const aLockOverOne = (ran) =>
         null,
     );
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('what a decision or a write finds moved that no row the lock compares says', () => {
     for (const where of ['the decision', 'the write']) {
         const once = () => {

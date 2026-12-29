@@ -1,6 +1,6 @@
 // What a subscription pays around a retirement: up to the date it was told, the
 // version it was on; from that date, the replacement — however late the move
-// to it is written — and, after a free switch to a dearer replacement, no more
+// to it is written, and nothing until it is — and, after a free switch to a dearer replacement, no more
 // than it paid before until that date.
 //
 // Every case goes through `SubscriberChargeService.recordDueCharges` over a
@@ -9,8 +9,12 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Logger } from '@nestjs/common';
 
 import { ARCHIVE, anAccount, line, utc } from './helpers/charge-journal.js';
+
+// Says that the account waits for the move.
+Logger.overrideLogger(false);
 
 const RETIRED = 'pv-standard';
 const REPLACEMENT = 'pv-next';
@@ -66,7 +70,7 @@ async function successor(account, from, lineItems) {
     return account.contract({ effectiveFrom: from, lineItems });
 }
 
-// @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
 describe('a period from the date the subscriber was told', () => {
     test('waits while the subscription is on the version retired, and is charged from the move', async () => {
         const account = await toldOfARetirement();
@@ -112,7 +116,7 @@ describe('a period from the date the subscriber was told', () => {
         assert.deepEqual(account.entries().slice(3), [['2026-04-01', 'plan', 'renewal', 52]]);
     });
 
-    test('is not priced by a change the subscriber made later, on another plan', async () => {
+    test('costs what they paid before where they left for another plan before any move, and the change counts from there', async () => {
         const account = await toldOfARetirement();
         for (const [start, end] of [
             ['2026-04-01', '2026-05-01'],
@@ -128,10 +132,16 @@ describe('a period from the date the subscriber was told', () => {
         account.roll(utc('2026-07-01'), utc('2026-08-01'));
         await account.charge(utc('2026-07-01'));
 
-        assert.deepEqual(account.entries().slice(3), [['2026-07-01', 'plan', 'renewal', 99]]);
+        assert.deepEqual(account.entries().slice(3), [
+            ['2026-04-01', 'plan', 'renewal', 49],
+            ['2026-05-01', 'plan', 'renewal', 49],
+            ['2026-06-01', 'plan', 'renewal', 49],
+            ['2026-06-20', 'plan', 'planChange', 18.33],
+            ['2026-07-01', 'plan', 'renewal', 99],
+        ]);
     });
 
-    test('leaves the add-ons the contract names to be charged as before', async () => {
+    test('waits with the add-ons the contract names, which are charged with the plan once it is moved', async () => {
         const account = await toldOfARetirement([standard(), ARCHIVE()]);
         account.book({
             startedAt: utc('2026-03-01'),
@@ -142,8 +152,16 @@ describe('a period from the date the subscriber was told', () => {
 
         await account.charge(at('2026-04-01T00:05:00.000Z'));
 
-        const april = account.entries().filter(([start]) => start === '2026-04-01');
-        assert.deepEqual(april, [['2026-04-01', 'bundle', 'renewal', 10]]);
+        const april = () => account.entries().filter(([start]) => start === '2026-04-01');
+        assert.deepEqual(april(), []);
+
+        await successor(account, at('2026-04-01T00:15:00.000Z'), [replacement(52), ARCHIVE()]);
+        await account.charge(at('2026-04-01T00:20:00.000Z'));
+
+        assert.deepEqual(april(), [
+            ['2026-04-01', 'bundle', 'renewal', 10],
+            ['2026-04-01', 'plan', 'renewal', 52],
+        ]);
     });
 
     test('a period that starts before the date is the version retired’s, at its price', async () => {
@@ -163,6 +181,51 @@ describe('a period from the date the subscriber was told', () => {
 
         assert.deepEqual(account.entries(), [['2026-01-01', 'plan', 'activation', 49]]);
     });
+});
+
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+describe('April, begun on the date, once the subscriber left the version on the 20th without a move', () => {
+    /** Left for PREMIUM at 99 on 20 April; what stands on the account from April on. */
+    async function leftIt({ net, from = TOLD, isNamed = true }) {
+        const account = anAccount();
+        await account.contract({ lineItems: [standard()] });
+        account.toldOfRetirement(RETIRED, from, { net });
+        await account.charge(utc('2026-01-10'));
+        account.roll(TOLD, utc('2026-05-01'));
+        await successor(account, utc('2026-04-20'), [
+            line('plan', 'PREMIUM', 99, { sourceVersionId: 'pv-premium' }),
+        ]);
+        if (!isNamed) account.subscription.planVersion = null;
+        await account.charge(utc('2026-04-20'));
+        return account.entries().filter(([start]) => start >= '2026-04-01');
+    }
+    const april = (net, difference) => [
+        ['2026-04-01', 'plan', 'renewal', net],
+        ['2026-04-20', 'plan', 'planChange', difference],
+    ];
+    const NEXT_MOMENT = new Date(TOLD.getTime() + 1);
+
+    for (const [what, given, charged] of [
+        ['announced at the price paid', { net: 49 }, april(49, 18.33)],
+        ['announced a cent dearer: the price paid', { net: 49.01 }, april(49, 18.33)],
+        ['announced a cent cheaper: the price announced', { net: 48.99 }, april(48.99, 18.34)],
+        [
+            'announced without a price in this rhythm: the price paid',
+            { net: null },
+            april(49, 18.33),
+        ],
+        // The change counts from the price announced, which held by then.
+        [
+            'begun a millisecond before the date: the price paid',
+            { net: 40, from: NEXT_MOMENT },
+            april(49, 21.63),
+        ],
+        ['on a version the store does not name: waits', { net: 40, isNamed: false }, []],
+    ]) {
+        test(what, async () => {
+            assert.deepEqual(await leftIt(given), charged);
+        });
+    }
 });
 
 // @requirement SC-PRIC-063 — After a free switch to a dearer replacement, the price is held until the date

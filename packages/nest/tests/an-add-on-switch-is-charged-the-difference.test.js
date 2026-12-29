@@ -71,7 +71,7 @@ const addOnFrom = (account, from) =>
         .filter(([day, source]) => day >= from && source === 'bundle')
         .map(([day, , origin, amount]) => [day, origin, amount]);
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('a switch at once', () => {
     test('to a dearer version is charged the difference for the rest of the period, and the new price after', async () => {
         const { account, booking } = await booked();
@@ -216,7 +216,7 @@ describe('a switch at once', () => {
     });
 });
 
-// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
 describe('a switch taken for the end of the term', () => {
     const theEnd = utc('2026-03-01');
 

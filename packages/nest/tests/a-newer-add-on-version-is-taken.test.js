@@ -49,7 +49,7 @@ async function refusedWith(promise) {
 /** The booking as it stands, without its version and the moment it was last written. */
 const kept = ({ bundleVersionId: _version, updatedAt: _written, ...rest }) => rest;
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('an improvement and more for more are taken at once', () => {
     test('an improvement moves the booking and writes the contract that marks its new line', async () => {
         const world = offering();
@@ -162,7 +162,7 @@ describe('an improvement and more for more are taken at once', () => {
     });
 });
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('one that takes something away is scheduled for the end of the booking’s term', () => {
     test('scheduled for the end of its period, and the booking stays on its version', async () => {
         const world = offering({ versions: [BOOKED, TAKES_AWAY] });
@@ -234,7 +234,7 @@ describe('one that takes something away is scheduled for the end of the booking�
     });
 });
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('the switch goes ahead only while the version shown is still the offer', () => {
     test('another version named is refused, carrying the offer as it stands', async () => {
         const world = offering();
@@ -292,15 +292,12 @@ describe('the switch goes ahead only while the version shown is still the offer'
     });
 
     test('a booking that moved before the switch was written is answered with the offer as it stands', async () => {
-        const rows = [bookedOf('t1')];
-        const store = bookingStore(rows);
-        const move = store.moveToVersion;
-        // Another request takes the same offer between this one's read and its write.
-        store.moveToVersion = async (id, from, to) => {
-            await move(id, from, to);
-            return move(id, from, to);
-        };
-        const world = offering({ store, bookings: rows });
+        const world = offering({
+            // Another request takes the same offer between this one's decision and its write.
+            beforeTheLock: (rows) => {
+                rows[0] = { ...rows[0], bundleVersionId: IMPROVEMENT.id };
+            },
+        });
 
         const refused = await refusedWith(world.switches.take('t1', 'sb-t1', IMPROVEMENT.id, NOW));
 
@@ -310,19 +307,32 @@ describe('the switch goes ahead only while the version shown is still the offer'
     });
 
     test('a switch scheduled meanwhile is answered the same way', async () => {
-        const rows = [bookedOf('t1')];
-        const store = bookingStore(rows);
-        const schedule = store.scheduleVersion;
-        store.scheduleVersion = async (id, change) => {
-            await schedule(id, change);
-            return schedule(id, change);
-        };
-        const world = offering({ versions: [BOOKED, TAKES_AWAY], store, bookings: rows });
+        const world = offering({
+            versions: [BOOKED, TAKES_AWAY],
+            beforeTheLock: (rows) => {
+                rows[0] = {
+                    ...rows[0],
+                    pendingBundleVersionId: TAKES_AWAY.id,
+                    pendingVersionEffectiveAt: PERIOD_END,
+                };
+            },
+        });
 
         const refused = await refusedWith(world.switches.take('t1', 'sb-t1', TAKES_AWAY.id, NOW));
 
         assert.equal(refused.code, 'BUNDLE_VERSION_OFFER_CHANGED');
         assert.equal(refused.offer, null);
+    });
+
+    test('a store whose write claims nothing is answered as changed, with nothing written', async () => {
+        const rows = [bookedOf('t1')];
+        const store = { ...bookingStore(rows), moveToVersion: async () => null };
+        const world = offering({ store, bookings: rows });
+
+        const refused = await refusedWith(world.switches.take('t1', 'sb-t1', IMPROVEMENT.id, NOW));
+
+        assert.deepEqual([refused.status, refused.code], [409, 'SUBSCRIPTION_CHANGED']);
+        assert.deepEqual([world.frozen, world.recorded], [[], []]);
     });
 
     test('a booking of another subscription reads as not found', async () => {
@@ -351,39 +361,6 @@ describe('the switch goes ahead only while the version shown is still the offer'
 
         await rejection(world.switches.take('t1', 'sb-t1', IMPROVEMENT.id, NOW));
 
-        assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, BOOKED.id);
-        assert.deepEqual(world.frozen, []);
-    });
-});
-
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
-describe('a switch whose contract cannot stand', () => {
-    test('is put back and refused where the contract cannot be written', async () => {
-        const world = offering({ freezeFails: true });
-
-        const error = await rejection(world.switches.take('t1', 'sb-t1', IMPROVEMENT.id, NOW));
-
-        assert.match(error.message, /the contract store is down/);
-        assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, BOOKED.id);
-        assert.deepEqual(world.recorded, [], 'nothing charged');
-    });
-
-    test('is put back and refused where the subscription changed between the claim and the contract', async () => {
-        const world = offering();
-        const read = world.usage.findForTenant.bind(world.usage);
-        let reads = 0;
-        world.usage.findForTenant = async (tenantId) => {
-            reads += 1;
-            const sub = await read(tenantId);
-            // A cancellation declared after the switch read the subscription.
-            return reads === 1
-                ? sub
-                : { ...sub, canceledAt: NOW, canceledEffectiveAt: new Date('2027-01-01') };
-        };
-
-        const refused = await refusedWith(world.switches.take('t1', 'sb-t1', IMPROVEMENT.id, NOW));
-
-        assert.equal(refused.code, 'SUBSCRIPTION_CHANGED');
         assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, BOOKED.id);
         assert.deepEqual(world.frozen, []);
     });
@@ -418,7 +395,7 @@ function routeOver(versionSwitches, audited = []) {
 
 const REQ = { user: { tenantId: 't1', sub: 'user-1', email: 'admin@t1.example' }, headers: {} };
 
-// @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
+// @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
 describe('POST billing/subscription-bundles/:id/version-offer/accept', () => {
     test('asks for the tenant administrator', () => {
         const { Ctrl } = routeOver(null);
@@ -562,7 +539,7 @@ describe('POST billing/subscription-bundles/:id/version-offer/accept', () => {
     });
 });
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
 describe('the early switch to a retirement’s replacement is recorded too', () => {
     test('with who took it, the versions and the last day the price is held', async () => {
         const audited = [];

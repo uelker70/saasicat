@@ -140,7 +140,7 @@ const FIRST_TWO_MONTHS = [
     ['2026-12-16', '2027-01-16'],
 ];
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('an end declared before the renewal job stood still, taking effect while it does', () => {
     test('of the subscription, on a boundary: both months of the plan and of the add-on that ends with it', async () => {
         const account = await theSameBothWays({ rows: { subscription: cancelled('2027-01-16') } });
@@ -239,7 +239,7 @@ describe('an end declared before the renewal job stood still, taking effect whil
     });
 });
 
-// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
 describe('an add-on that ended before the run that makes switches made the one it had scheduled', () => {
     /** What that run does with a booking that is over: it charges what it ran on, and clears the switch. */
     const lapses = async (account) => {
@@ -275,7 +275,7 @@ describe('an add-on that ended before the run that makes switches made the one i
     }
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 test('a plan change due before the end that no run has made yet: the months before its date, and none from it on', async () => {
     const account = await theSameBothWays({ rows: { subscription: A_CHANGE_DUE_BEFORE_THE_END } });
 
@@ -334,7 +334,7 @@ describe('an end declared after the row’s window was over, before the job came
     }
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('what a late run leaves uncharged once the end is over', () => {
     const ENDS = utc('2027-01-26');
     const NOVEMBER_ALONE = [

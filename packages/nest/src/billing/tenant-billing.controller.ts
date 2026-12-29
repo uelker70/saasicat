@@ -42,6 +42,7 @@ import {
 import { toEffectiveLimitsSnapshot } from '../entitlement/aggregation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import { TenantAdminGuard } from './tenant-admin.guard.js';
@@ -126,6 +127,8 @@ import {
     promoRefusalIn,
 } from './onboarding-warnings.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
+import type { MakesWhatIsDue } from './make-what-was-due.js';
 import { decidePlanChange, type PlanChangeDeciders } from './plan-change-decision.js';
 import { dueChangeOf } from './scheduled-change.js';
 import {
@@ -228,7 +231,7 @@ interface UsageMomentsAnswer {
     /**
      * What switching to the retirement's replacement now would cost, and what
      * it would do to the add-ons beside the plan, where the subscription could
-     * (`SC-SUB-032`). Null where it could not: no retirement pending, a trial,
+     * (`SC-SUB-059`). Null where it could not: no retirement pending, a trial,
      * or something outstanding.
      */
     retirementSwitch: PlanRetirementSwitchTerms | null;
@@ -377,10 +380,21 @@ export class TenantBillingController {
         private readonly dueChanges: PendingPlanMaterializationService | null = null,
         // Appended last for the same reason. Present where plan versions are
         // retired: a move that is due is made before a change of plan is
-        // decided.
+        // decided, and what it left to a change nobody makes is weighed after.
         @Optional()
         @Inject(RetirementMoveService)
-        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        private readonly dueMoves: Pick<
+            RetirementMoveService,
+            'makeDueMoveOf' | 'weighWhatWasLeftToAChange'
+        > | null = null,
+        // Appended last for the same reason. Present where add-ons are sold and
+        // notices kept: a step due on one is made before the plan is decided.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -534,7 +548,7 @@ export class TenantBillingController {
 
     /**
      * Switches to the replacement a retirement names, before its date
-     * (`SC-SUB-032`). The body names the version the page showed, and may name
+     * (`SC-SUB-059`). The body names the version the page showed, and may name
      * the add-ons it said would end; a different version, or other add-ons
      * ending by now, is refused with `RETIREMENT_SWITCH_CHANGED` and the
      * retirement — with the terms of the switch, where its version still
@@ -589,9 +603,18 @@ export class TenantBillingController {
     @WritesNothing()
     async previewPlanChange(@Req() req: RequestLike, @Body() dto: PreviewPlanChangeDto) {
         const tenantId = this.requireTenantId(req);
+        const now = new Date();
+        const sub = await this.subscriptionUsage.findForTenant(tenantId);
+        // Read ahead of the change, which makes the one scheduled before it first.
+        const runs = sub !== null && !cancellationHasLanded(sub, now);
+        const dueChangeRefusal = runs
+            ? await this.dueChanges?.refusalOfDueChange(tenantId, sub, now)
+            : null;
         return this.previewHandedOut(
             req,
-            await this.planPreview.preview(tenantId, dto.plan, dto.billingCycle),
+            await this.planPreview.preview(tenantId, dto.plan, dto.billingCycle, now, {
+                dueChangeRefusal,
+            }),
         );
     }
 
@@ -641,12 +664,17 @@ export class TenantBillingController {
         // read them (`BookingLock.writeAsDecided`): a booking or a version
         // switch landing in between is refused as changed, and nothing is
         // written. A change made now is written with its contract, or not at
-        // all (`SC-CHG-036`). Its moment is the one it takes effect at, once
+        // all (`SC-CHG-048`). Its moment is the one it takes effect at, once
         // for all it writes: its window, its contract, the add-ons it ends and
         // the account read them at the same instant, so the charge and the
         // credits stand on one invoice.
         const { decided, written } = await writeWithItsContract(
-            { lock: this.bookingLock, logger: this.logger, what: 'a plan change' },
+            {
+                lock: this.bookingLock,
+                logger: this.logger,
+                what: 'a plan change',
+                notWritten: BILLING_ERROR_CODES.PLAN_CHANGE_CONTRACT_NOT_WRITTEN,
+            },
             tenantId,
             new Date(),
             async (at, moved) => {
@@ -668,8 +696,9 @@ export class TenantBillingController {
                 // of the add-ons it ends alone. Where the journal writes a
                 // contract the account lacked, the lock reads that as a move
                 // and the change is refused as changed, once.
-                if (now.change.periodStart) {
-                    await recordChargesBefore(this.charges, tenantId, at, moved);
+                const { periodStart, keepsBoundVersion } = now.change;
+                if (periodStart) {
+                    await recordChargesBefore(this.charges, tenantId, at, moved, keepsBoundVersion);
                     // Composed again: a discount runs on for the periods the
                     // account has not charged with it yet.
                     return { ...decision, contract: await compose() };
@@ -696,6 +725,9 @@ export class TenantBillingController {
                     );
                     if (!claimed) throw new ConflictException(SUBSCRIPTION_CHANGED);
                     return { result: null, scheduled };
+                }
+                if (!now.change.keepsBoundVersion) {
+                    await this.charges?.recordWaitedOn(tenantId, at, tx);
                 }
                 const result = await answeringRefusals(
                     () => this.subscriptionWrite.changePlanImmediate(tenantId, now.change, tx),
@@ -740,6 +772,9 @@ export class TenantBillingController {
                     this.logger,
                 );
             }
+            // Whatever it took the place of: the change an add-on was left to may
+            // have been replaced by one of the same plan before, due no more.
+            await this.dueMoves?.weighWhatWasLeftToAChange(tenantId, decided.at);
             return withDays(
                 {
                     plan: sub.plan,
@@ -766,6 +801,15 @@ export class TenantBillingController {
         return { plan: result.plan, billingCycle: result.billingCycle, immediate: true };
     }
 
+    /** Who makes what was due before a plan is changed or activated. */
+    private makersOfWhatIsDue(): MakesWhatIsDue {
+        return {
+            dueChanges: this.dueChanges,
+            dueMoves: this.dueMoves,
+            dueAddOnSteps: this.dueAddOnSteps,
+        };
+    }
+
     /** What a plan change is decided over (`decidePlanChange`). */
     private planDeciders(): PlanChangeDeciders {
         return {
@@ -775,8 +819,7 @@ export class TenantBillingController {
             contractFreeze: this.contractFreeze,
             trialProjection: this.trialProjection,
             settings: this.settings,
-            dueChanges: this.dueChanges,
-            dueMoves: this.dueMoves,
+            ...this.makersOfWhatIsDue(),
         };
     }
 
@@ -833,14 +876,33 @@ export class TenantBillingController {
                 }
                 return decision;
             },
-            async (decision, tx, running) => ({
-                ...(await this.writeActivation(tenantId, dto, decision, zone, userEmail, tx)),
+            async (decision, tx, running) => {
+                if (decision.followsAContract) {
+                    await this.charges?.recordWaitedOn(tenantId, decision.at, tx);
+                }
+                const activated = await this.writeActivation(
+                    tenantId,
+                    dto,
+                    decision,
+                    zone,
+                    userEmail,
+                    tx,
+                );
+                // The store binds the version on sale as it writes. Another one
+                // than the add-ons were weighed beside may lack what an ended
+                // one brought, or include one that runs on.
+                if (
+                    decision.planVersionId !== null &&
+                    this.subscriptionWrite.bindsPlanVersion !== false
+                ) {
+                    await this.bookingLock.assertBoundTo(tenantId, decision.planVersionId, tx);
+                }
                 // The add-ons the plan includes end with it, on its
                 // transaction. Its contract is not taken back (below), so
                 // neither are they; one that moved since the lock read it
                 // keeps running, and is named. A store that fails rolls the
                 // activation back with them.
-                ends: (await this.coveredAddOnEnds?.endEachUnderTheLock(
+                const ends = (await this.coveredAddOnEnds?.endEachUnderTheLock(
                     {
                         tenantId,
                         subscriptionId: decision.sub.id ?? null,
@@ -850,8 +912,9 @@ export class TenantBillingController {
                         recorded: !decision.wasTrial,
                     },
                     { tx, running },
-                )) ?? { ended: [], changed: [] },
-            }),
+                )) ?? { ended: [], changed: [] };
+                return { ...activated, ends };
+            },
         );
         const { sub, at: appliedAt, wasTrial, period } = decided;
 
@@ -948,6 +1011,9 @@ export class TenantBillingController {
         }
 
         await recordChargesAfter(this.charges, tenantId, 'onboarding', this.logger);
+        // The add-ons were weighed as it was decided; on the version bound
+        // already that ends none, and one a store could not end before runs on.
+        await this.dueMoves?.weighWhatWasLeftToAChange(tenantId, appliedAt);
 
         return {
             plan: written.plan,
@@ -968,6 +1034,7 @@ export class TenantBillingController {
             planPreview: this.planPreview,
             contractFreeze: this.contractFreeze,
             contracts: this.contracts,
+            ...this.makersOfWhatIsDue(),
         };
     }
 

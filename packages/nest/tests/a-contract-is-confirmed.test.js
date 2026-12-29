@@ -130,7 +130,7 @@ describe('a contract written is confirmed', () => {
     });
 });
 
-// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+// @requirement SC-BUN-108 — An add-on booked before a contract begins is in that contract from its first day
 describe('a contract replaced before it began', () => {
     test('once its confirmation was archived is not mailed any more, and is said to be due none', async () => {
         const installation = aConfirmingInstallation();

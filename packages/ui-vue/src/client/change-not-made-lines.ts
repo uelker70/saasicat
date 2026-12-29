@@ -1,12 +1,12 @@
 // A change of a tenant's plan that is due and was not made, worded for the
-// operator (`SC-ADM-076`): which change and since what day, what that means for
+// operator (`SC-ADM-078`): which change and since what day, what that means for
 // what is charged, why it was not made with what the operator can do, and
 // whether a run tries again. The platform decides all of it; this only words it.
 //
 // Framework-free, so it is tested without a browser.
 
 import {
-    BILLING_ERROR_CODES,
+    REFUSED_FOR_PUBLISHED_TERMS,
     type AdminChangeNotMade,
     type AdminChangeNotMadeReason,
 } from '@saasicat/core';
@@ -64,11 +64,10 @@ type Reasons = ReadonlySet<AdminChangeNotMadeReason['reason']>;
 /**
  * Reasons that add nothing to what is said of the charging. Without a contract,
  * a log nobody could read may still hold why the run wrote none, so that one is
- * told; once no run makes the move any more, nobody has to look it up.
+ * told.
  */
 const SAID_BY_THE_CHARGING: Readonly<Partial<Record<Charging, Reasons>>> = {
     'no-contract': new Set(['no-contract', 'not-recorded']),
-    never: new Set(['no-contract', 'not-recorded', 'log-not-read']),
 };
 
 /** Reasons no further attempt changes, or that leave open whether one comes. */
@@ -77,18 +76,6 @@ const NO_RUN_TO_NAME: Reasons = new Set([
     'log-not-read',
     'no-run',
     'query-disagrees',
-]);
-
-/**
- * Refusals the terms of a published version cause. The administration edits no
- * version that is published, and an add-on ran on the date whenever its booking
- * ends, so from the date on only another choice, or the application, moves them.
- */
-const REFUSED_FOR_WHAT_IS_PUBLISHED: ReadonlySet<string> = new Set([
-    BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN,
-    BILLING_ERROR_CODES.BUNDLE_NOT_PRICED_FOR_THIS_PLAN,
-    BILLING_ERROR_CODES.BUNDLE_CYCLE_EXCEEDS_PLAN,
-    BILLING_ERROR_CODES.PLAN_NOT_SOLD_IN_CYCLE,
 ]);
 
 export function changeNotMadeWording(
@@ -114,19 +101,15 @@ export function changeNotMadeWording(
                     formatMessage(words.recordedOn, { day: write.day(reason.recordedAt) }),
             })),
         ),
-        // Nothing helps once no run makes the change any more.
-        whatHelps:
-            charging === 'never'
-                ? []
-                : [
-                      ...new Set(
-                          told.flatMap(
-                              ({ reason, refusal }) =>
-                                  whatHelps(reason, refusal, subscriptionEnded, words) ?? [],
-                          ),
-                      ),
-                  ],
-        nextRun: willBeTried && charging !== 'never' ? words.nextRun : null,
+        whatHelps: [
+            ...new Set(
+                told.flatMap(
+                    ({ reason, refusal }) =>
+                        whatHelps(reason, refusal, { kind, subscriptionEnded }, words) ?? [],
+                ),
+            ),
+        ],
+        nextRun: willBeTried ? words.nextRun : null,
     };
 }
 
@@ -148,17 +131,22 @@ function chargingText(
         : detail.changesNotMade.charging[charging];
 }
 
-/** Null where the reason says it itself, or where the refusal is only in a log. */
+/**
+ * Null where the reason says it itself, or where the refusal is only in a log.
+ * Terms already published are past the catalogue: the application corrects them, or
+ * the tenant chooses another plan, where no change they scheduled refuses that.
+ */
 function whatHelps(
     { reason, code }: AdminChangeNotMadeReason,
     refusal: string | null,
-    subscriptionEnded: boolean,
+    { kind, subscriptionEnded }: Pick<AdminChangeNotMade, 'kind' | 'subscriptionEnded'>,
     { whatHelps: helps }: ChangeNotMadeMessages['detail']['changesNotMade'],
 ): string | null {
-    const pastTheCatalogue = subscriptionEnded ? helps.onceEnded : helps.choosingAgain;
+    const whileItRuns = kind === 'scheduled-change' ? helps.makingTheChange : helps.choosingAgain;
+    const pastTheCatalogue = subscriptionEnded ? helps.onceEnded : whileItRuns;
     if (reason === 'replacement-not-bookable') return pastTheCatalogue;
     if (refusal === null || code === null) return null;
-    return REFUSED_FOR_WHAT_IS_PUBLISHED.has(code) ? pastTheCatalogue : helps.theApplication;
+    return REFUSED_FOR_PUBLISHED_TERMS.has(code) ? pastTheCatalogue : helps.theApplication;
 }
 
 /**

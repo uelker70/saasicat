@@ -64,9 +64,9 @@ export class ChargesWrittenAtTheirRun extends SubscriberChargeService {
         return writingAt.run(now, () => super.recordChargesBeforeErasing(tenantId, now));
     }
 
-    recordChargesBefore(tenantId, movesAt, onMoved) {
+    recordChargesBefore(tenantId, movesAt, ...rest) {
         const now = new Date(movesAt.getTime() - 1);
-        return writingAt.run(now, () => super.recordChargesBefore(tenantId, movesAt, onMoved));
+        return writingAt.run(now, () => super.recordChargesBefore(tenantId, movesAt, ...rest));
     }
 
     recordChargesOfAddOnsBefore(tenantId, ids, endsAt, onMoved) {
@@ -74,6 +74,11 @@ export class ChargesWrittenAtTheirRun extends SubscriberChargeService {
         return writingAt.run(now, () =>
             super.recordChargesOfAddOnsBefore(tenantId, ids, endsAt, onMoved),
         );
+    }
+
+    recordWaitedOn(tenantId, at, tx) {
+        const now = new Date(at.getTime() - 1);
+        return writingAt.run(now, () => super.recordWaitedOn(tenantId, at, tx));
     }
 
     recordChargesBeforeOn(tenantId, movesAt, tx) {
@@ -240,6 +245,8 @@ export async function cancelledOwing(ledger, start, owed, { contracts } = {}) {
 export function aJournal(rows = []) {
     // Everything a run asked to write, including what the key turned away.
     const offered = [];
+    // Which transaction of `transactionsOver` each row was written on.
+    const writtenOn = new WeakMap();
     const keyOf = (c) =>
         [c.subscriptionId, c.source, c.sourceRef, c.periodStart.toISOString(), c.origin].join('|');
     return {
@@ -247,7 +254,7 @@ export function aJournal(rows = []) {
         offered,
         // One call at a time: nothing here ever waits for the account's turn.
         async holdAccount() {},
-        async recordCharges(charges) {
+        async recordCharges(charges, tx) {
             offered.push(...charges);
             heldToTheStoresRules(charges, rows);
             const written = [];
@@ -260,8 +267,13 @@ export function aJournal(rows = []) {
                 };
                 rows.push(row);
                 written.push(row);
+                writtenOn.set(row, tx?.turn);
             }
             return written;
+        },
+        /** Takes back the rows written on the transaction `turn`, as its rollback does. */
+        takeBack(turn) {
+            rows.splice(0, rows.length, ...rows.filter((row) => writtenOn.get(row) !== turn));
         },
         async listBySubscription(subscriptionId) {
             return rows
@@ -284,7 +296,8 @@ export function aJournal(rows = []) {
  * the test reads them too; a run takes the account's turn on `transactions`,
  * and has `contractsAhead` write a contract its bookings moved away from.
  * `scheduledChangesAreMade: false` is an installation without the run that
- * makes scheduled changes, and `timeZone` the installation's zone.
+ * makes scheduled changes, `versionsAreRetired: false` one without the run that
+ * makes a retirement's moves, and `timeZone` the installation's zone.
  */
 export function anAccount({
     subscription: overrides = {},
@@ -297,6 +310,8 @@ export function anAccount({
     transactions = null,
     contractsAhead = null,
     scheduledChangesAreMade = true,
+    versionsAreRetired = true,
+    announcedMoves = null,
     timeZone = 'UTC',
 } = {}) {
     const subscription = {
@@ -333,9 +348,10 @@ export function anAccount({
     // Read as a store answers them: a row changed later is another read.
     const subscriptions = { findForTenant: async () => (deleted ? null : { ...subscription }) };
     // The notice store, as a change that ends a booking records into it.
+    // Read the most recently recorded first, as the port says.
     const notices = {
-        listForSubscription: async () => told,
-        listOfKindSince: async (kind) => told.filter((record) => record.kind === kind),
+        listForSubscription: async () => [...told].reverse(),
+        listOfKindSince: async (kind) => told.filter((record) => record.kind === kind).reverse(),
         async record(records) {
             for (const record of records) told.push({ ...record, delivery: null });
             return records.length;
@@ -360,6 +376,8 @@ export function anAccount({
             contractsAhead,
             scheduledChangesAreMade ? { findDuePendingPlanChanges: async () => [] } : null,
             { timeZone },
+            versionsAreRetired ? {} : null,
+            announcedMoves,
         );
     const contractData = ({
         effectiveFrom = utc('2026-01-01'),
@@ -452,10 +470,10 @@ export function anAccount({
         /**
          * Records that the subscription was told its version is retired, taking
          * effect on `effectiveAt` — what the announcement writes, delivered to an
-         * administrator. With `{ delivered: false }` it is recorded and has
-         * reached nobody.
+         * administrator: the replacement costs `net` a month. With
+         * `{ delivered: false }` it is recorded and has reached nobody.
          */
-        toldOfRetirement(planVersionId, effectiveAt, { delivered = true } = {}) {
+        toldOfRetirement(planVersionId, effectiveAt, { delivered = true, net = 52 } = {}) {
             told.push({
                 kind: 'version-retired',
                 subscriptionId: subscription.id,
@@ -463,8 +481,17 @@ export function anAccount({
                     ? { recipients: ['admin@example.com'], channel: 'email' }
                     : null,
                 content: {
+                    subscriptionId: subscription.id,
                     retirementId: 'ret-1',
-                    retired: { planVersionId },
+                    retired: { planKey: subscription.plan, planVersionId },
+                    replacement: {
+                        planKey: subscription.plan,
+                        planVersionId: 'pv-next',
+                        features: [],
+                        monthlyNet: net,
+                        yearlyNet: net && net * 10,
+                    },
+                    billingCycle: subscription.billingCycle,
                     effectiveAt: effectiveAt.toISOString(),
                 },
             });

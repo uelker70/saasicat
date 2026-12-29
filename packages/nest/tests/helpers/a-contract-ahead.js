@@ -41,6 +41,7 @@ import {
     transactionsOver,
 } from './covered-add-ons.js';
 import { discountsOverAccount } from './discounts-as-charged.js';
+import { movingBookings } from './moving-a-booking.js';
 import { bookingLockOver, subscriptionBundleRoutes } from './subscription-bundle-routes.js';
 import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
@@ -166,42 +167,21 @@ export async function aTenantWithAContractAhead(
             boundPlanVersion(STANDARD, subscription.planVersion?.id ?? PLAN_VERSION.id),
         names,
     };
-    const store = Object.assign(bookingStore(account), {
-        async moveToVersion(id, from, to) {
-            const booking = account.bookings.find((one) => one.id === id);
-            if (booking?.bundleVersionId !== from) return null;
-            return { ...Object.assign(booking, { bundleVersionId: to }) };
-        },
-        scheduleVersion: async () => null,
-        async unscheduleVersion(id, to) {
-            const booking = account.bookings.find((one) => one.id === id);
-            if (booking?.pendingBundleVersionId !== to) return null;
-            return Object.assign(booking, {
-                pendingBundleVersionId: null,
-                pendingVersionEffectiveAt: null,
-            });
-        },
-        listScheduledVersionsDue: async (asOf) =>
-            account.bookings
-                .filter(
-                    (one) => one.pendingVersionEffectiveAt <= asOf && one.pendingBundleVersionId,
-                )
-                .map((one) => ({ ...one })),
-        listOfVersion: async (versionId) =>
-            account.bookings
-                .filter((one) => one.bundleVersionId === versionId)
-                .map((one) => ({ ...one })),
-    });
+    const store = Object.assign(bookingStore(account), movingBookings(account.bookings));
     const bundles = fakeBundleRepo(versions);
     const entitlements = entitlementsOf(account, world);
     const freeze = contractFreezeOver(account, store, entitlements, world);
     freezeOfJournal.freeze = {
         hasContractInForce: (...args) => freeze.hasContractInForce(...args),
+        contractInForceSince: (...args) => freeze.contractInForceSince(...args),
+        underContractFrom: (...args) => freeze.underContractFrom(...args),
         assertPartyFor: (...args) => freeze.assertPartyFor(...args),
         freezeOnPlanChange: (...args) => {
             frozen.push(args);
             return freeze.freezeOnPlanChange(...args);
         },
+        composeForAChange: (...args) => freeze.composeForAChange(...args),
+        writeOfAChange: (...args) => freeze.writeOfAChange(...args),
     };
     const customers = fakeSubscriberRepo(['t1']);
     customers.findCurrentVatIdCheck = async () => null;
@@ -242,7 +222,7 @@ export async function aTenantWithAContractAhead(
         bundles,
         account.service,
         catalogs,
-        new CoveredAddOnEndService(transactions, store, account.notices),
+        new CoveredAddOnEndService(store, account.notices),
         entitlements,
         null,
     );
@@ -295,6 +275,27 @@ export async function aTenantWithAContractAhead(
         null,
         freezeOfJournal.freeze,
         account.service,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        lock,
+    );
+    const dueAddOnSteps = new BundleVersionSwitchRunService(
+        store,
+        usage,
+        entitlements,
+        null,
+        freezeOfJournal.freeze,
+        account.service,
+        // No audit log, and nothing that holds the version.
+        ...Array(3).fill(null),
+        account.notices,
+        ...Array(3).fill(null),
+        retirementMoves,
+        lock,
     );
 
     const at = (moment) => t.mock.timers.setTime(moment.getTime());
@@ -346,7 +347,7 @@ export async function aTenantWithAContractAhead(
         list: () => routes.list(REQUEST),
         /** Takes `version` for `booking` at once, as an offer of a newer version is taken. */
         switchTo(booking, version) {
-            const offerFor = async (_sub, { id, bundleVersionId }) => ({
+            const offerFor = async (_tenantId, _sub, { id, bundleVersionId }) => ({
                 class: 'improvement',
                 subscriptionBundleId: id,
                 bound: { bundleVersionId },
@@ -357,12 +358,12 @@ export async function aTenantWithAContractAhead(
                 { offerFor },
                 usage,
                 store,
-                entitlements,
                 freezeOfJournal.freeze,
                 account.service,
                 settings,
                 contractsAhead,
-                retirementMoves,
+                dueAddOnSteps,
+                lock,
             );
             return switches.take('t1', booking.id, version.id);
         },
@@ -377,14 +378,7 @@ export async function aTenantWithAContractAhead(
                 pendingAgreement: null,
             });
             t.mock.timers.setTime(at.getTime());
-            return new BundleVersionSwitchRunService(
-                store,
-                usage,
-                entitlements,
-                null,
-                freezeOfJournal.freeze,
-                account.service,
-            ).switchDue(at);
+            return dueAddOnSteps.switchDue(at);
         },
         /** Tells the tenant that `booking` moves off its version onto `replacement` on `on`. */
         tellsOfTheRetirement(booking, replacement, on) {

@@ -1,4 +1,5 @@
 import {
+    type HttpException,
     Inject,
     Injectable,
     Logger,
@@ -77,6 +78,7 @@ import {
     type PeriodOfARow,
 } from './period-running-now.js';
 import { planPricePaid } from './plan-price-paid.js';
+import { blockersBehindADueChange } from './refusal-of-a-due-change.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from './proration.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import {
@@ -85,16 +87,19 @@ import {
     type QuotaAgainstTarget,
 } from './quota-over-target.js';
 import { versionOnSale } from './version-on-sale.js';
+import { AnnouncedMoveService } from './announced-move.service.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { planLineNotYetWritten, type PlanLineNotYetWritten } from './charges/unwritten-records.js';
 import {
     addOnsOfAPlanChange,
     addOnsOfAScheduledChange,
+    runningPastAMoveLeftBehind,
     noAddOnsOf,
     type AddOnEndingWithChange,
     type AddOnOverlapping,
 } from './add-ons-a-plan-change-ends.js';
 import { grantedBy, runningAt } from './add-ons-running-at.js';
+import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
 
 // PlanChangePreviewService — platform variant (data-driven).
 //
@@ -104,8 +109,9 @@ import { grantedBy, runningAt } from './add-ons-running-at.js';
 //     add-ons still running then and special limits. It iterates over the
 //     union of quota keys from today's entitlement, that one and the usage.
 //   - Prices come from the version the subscription is bound to where the
-//     plan stays, and from the version of another plan on sale now, read as a
-//     row, where it moves — the version a scheduled change then records.
+//     plan stays, and from the version on sale now, read as a row, where it
+//     moves — the version a scheduled change then records — and for an
+//     activation, which binds that one also where the plan stays.
 //     The PlanCatalog stands in where no repository reads versions.
 //   - Plan rank is derived from the catalog order; non-marketed plans
 //     (ENTERPRISE) get rank `Number.POSITIVE_INFINITY`.
@@ -160,6 +166,12 @@ export interface PlanChangePreviewIssue {
     params?: Record<string, string | number | readonly string[]>;
     /** The names in `params` whose values are days (`writeDayParams`). */
     dayParams?: readonly string[];
+    /**
+     * Set where the reason is about the change the tenant scheduled before, which
+     * is due and cannot be made, and not about the one they are shown: the plan
+     * that change leads to (`PlatformErrorBody.scheduledChange`).
+     */
+    scheduledChange?: { readonly planKey: string };
 }
 
 /**
@@ -169,6 +181,7 @@ export interface PlanChangePreviewIssue {
  * it takes effect, or after the trial.
  */
 export interface PlanChangePreviewDto extends QuotedTaxView {
+    /** How the plan and the rhythm change; that an activation binds another version of the plan is in `target`. */
     changeType: PlanChangeType;
     /**
      * The two answers `changeType` collapses into one.
@@ -182,7 +195,8 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
     /**
      * `planVersionId` is the version the target is priced at, and the one the
      * change binds: the version kept where the plan stays, the version live
-     * now where it moves to another plan (`SC-CHG-022`). Null where no
+     * now where it moves to another plan (`SC-CHG-022`) and for an activation
+     * (`appliedAt`), whichever plan it names. Null where no
      * repository reads plan versions and the catalogue is all there is.
      */
     target: { plan: PlanSnapshotDto; billingCycle: string; planVersionId: string | null };
@@ -243,8 +257,9 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
      * What the change charges first for the time before it, since nobody has
      * yet and no later run finds those periods again (`SC-PRIC-148`): on
      * invoices of its own and in none of the three amounts above. For a change
-     * that opens a period of its own that is whatever the subscription owes;
-     * in the same rhythm, the periods of the add-ons it ends that no renewal
+     * that opens a period of its own, or that takes the place of a retirement's
+     * move that was due, that is whatever the subscription owes. Any other in
+     * the same rhythm charges the periods of the add-ons it ends that no renewal
      * has opened, which `addOns` names. One a renewal has opened and nobody
      * has charged is not among them: the next run charges it, like the plan's.
      * Null where the change charges nothing first or no journal keeps the
@@ -275,6 +290,13 @@ export interface PlanChangeAsked {
      * the preview would schedule the change for.
      */
     appliedAt?: Date;
+    /**
+     * What the change scheduled before is refused with, where it is due and its
+     * contract cannot be concluded (`refusalOfDueChange`): it refuses this one too,
+     * so it stands before whatever else does. Asked by whoever shows the preview;
+     * whoever makes the change has tried that one first.
+     */
+    dueChangeRefusal?: HttpException | null;
 }
 
 @Injectable()
@@ -345,6 +367,11 @@ export class PlanChangePreviewService {
             SubscriberService,
             'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
         > | null = null,
+        // Where plan versions are retired: a change made now that takes the
+        // place of a move that was due ends what that was to end, from its date.
+        @Optional()
+        @Inject(AnnouncedMoveService)
+        private readonly announcedMoves: Pick<AnnouncedMoveService, 'leftBehindOn'> | null = null,
     ) {}
 
     async preview(
@@ -414,16 +441,26 @@ export class PlanChangePreviewService {
             features: Array.from(currentLimits.features).sort(),
         };
 
-        // A change that leaves the plan as it is moves the rhythm and keeps the
-        // version bound (`keepsBoundVersion`): it is quoted at that version's
-        // price, and what the tenant may use does not change with it — not at
-        // the version the catalogue sells to new customers now.
-        const keptDef = boundDef && targetPlan === sub.plan ? boundDef : null;
-        // Another plan is quoted at the version on sale now, read as a row, so
-        // the version a scheduled change records is the one priced here
+        // On the plan route a change that leaves the plan as it is moves the
+        // rhythm and keeps the version bound (`keepsBoundVersion`): it is
+        // quoted at that version's price, and what the tenant may use does not
+        // change with it — not at the version the catalogue sells to new
+        // customers now. An activation binds that one, also where the plan
+        // stays, and keeps the version only where it is bound already.
+        const isActivation = options.appliedAt !== undefined;
+        const keepsPlan = targetPlan === sub.plan;
+        // What is not kept is quoted at the version on sale now, read as a row,
+        // so the version a scheduled change records is the one priced here
         // (`SC-CHG-022`). The catalogue is built by the same rule, and stands
         // in where no repository reads versions.
-        const quoted = keptDef ? null : await this.readVersionOnSale(catalog, targetPlan, now);
+        const quoted =
+            keepsPlan && boundDef && !isActivation
+                ? null
+                : await this.readVersionOnSale(catalog, targetPlan, now);
+        const keepsVersion =
+            keepsPlan &&
+            !(isActivation && quoted && quoted.versionId !== (sub.planVersion?.id ?? null));
+        const keptDef = keepsVersion ? boundDef : null;
         const quotedDef = quoted?.plan ?? targetPlanDef;
         const targetSnap: PlanSnapshotDto = keptDef
             ? {
@@ -475,8 +512,6 @@ export class PlanChangePreviewService {
         // as of then — one that has ended by then neither counts nor stands in
         // the way, and one that has moved onto another version is on that one.
         const changeLandsAt = options.appliedAt ?? effectiveAt ?? now;
-        // The route keeps the version bound wherever the plan stays.
-        const keepsVersion = targetPlan === sub.plan;
         // Where the bookings are read; null without the bundle module, which
         // is a consumer that has no bookings at all.
         const standingNames = await this.entitlements.standingNames(catalog);
@@ -495,11 +530,34 @@ export class PlanChangePreviewService {
                 ? await runningAt(addOnStores, { subscription, at: changeLandsAt })
                 : [];
 
+        // An activation sets the plan at once, whatever day the same change
+        // would be scheduled for.
+        const madeNow = isImmediate || isActivation;
+        const leftBehind = madeNow
+            ? ((await this.announcedMoves?.leftBehindOn(tenantId, now)) ?? null)
+            : null;
+        // An activation takes a scheduled change off, so nobody makes it any
+        // more: the add-ons left to a change to another version (`SC-SUB-061`)
+        // are weighed here, also where the version bound stays.
+        const takesAChangeOff =
+            isActivation && Boolean(sub.pendingPlan) && !scheduledChangeKeepsTheVersion(sub);
+        const keepsWhatRuns = keepsVersion && !takesAChangeOff;
+        // What the replacement of a move left behind includes has ended on its
+        // date, whether or not the target brings its features.
+        const runningThen =
+            leftBehind && addOnStores && subscription
+                ? await runningPastAMoveLeftBehind(
+                      addOnStores,
+                      { subscription, leftBehind, keepsVersion: keepsWhatRuns, at: changeLandsAt },
+                      running,
+                  )
+                : running;
+
         // Usage is held against what the tenant then has, not against the plan
         // alone: an add-on that runs on goes on raising its quotas and
         // granting its features (`SC-CHG-035`). One the change ends is counted
         // too and distorts nothing: it raises no quota, and the plan and the
-        // add-ons that stay grant its features (`SC-CHG-039`). One that cannot
+        // add-ons that stay grant its features (`SC-CHG-054`). One that cannot
         // run beside the target is counted as well, since it refuses the change
         // itself, below, and is then the one reason to give.
         const limitsThen = await this.entitlements.computeLimitsAfter(
@@ -512,7 +570,7 @@ export class PlanChangePreviewService {
                           quotas: quotedDef.quotas,
                           features: quotedDef.features,
                       },
-                addOns: grantedBy(running),
+                addOns: grantedBy(runningThen),
             },
             now,
             catalog,
@@ -542,10 +600,12 @@ export class PlanChangePreviewService {
                   currentPriceNet:
                       (await planPricePaid(
                           this.contracts,
-                          tenantId,
-                          sub.plan,
-                          sub.billingCycle,
-                          now,
+                          { tenantId, plan: sub.plan, cycle: sub.billingCycle, now },
+                          {
+                              move: leftBehind?.missed ?? null,
+                              periodStart: periodRunningNow(billed, now)?.start ?? now,
+                              targetVersionId,
+                          },
                       )) ??
                       priceForCycle(currentSnap, sub.billingCycle) ??
                       0,
@@ -556,7 +616,7 @@ export class PlanChangePreviewService {
               })
             : null;
 
-        const blockers: PlanChangePreviewIssue[] = [];
+        const blockers = blockersBehindADueChange(options.dueChangeRefusal ?? null, []);
         const warnings: PlanChangePreviewIssue[] = [];
 
         // Said here as well as at the write, because a blocker is what the
@@ -585,17 +645,18 @@ export class PlanChangePreviewService {
         }
 
         // A change that keeps the version is sold in the rhythm that version
-        // carries, whatever the catalogue offers new customers. It takes
-        // nothing from the tenant either, so usage does not refuse it, not
-        // even usage above the limits already: what an add-on that ends by
-        // then takes is its cancellation's doing, and `limitsCheck` and
-        // `featuresLost` show it.
+        // carries, whatever the catalogue offers new customers. Usage refuses
+        // no change that keeps the plan, not even usage above the limits
+        // already: a change of rhythm takes nothing, what an add-on that ends
+        // by then takes is its cancellation's doing, and an activation is not
+        // measured, whichever version it binds (`SC-CHG-035`). `limitsCheck`
+        // and `featuresLost` show it.
         blockers.push(
             ...this.targetBlockers(
                 keptDef ?? quotedDef,
                 { key: targetPlan, name: targetSnap.name },
                 targetCycle,
-                keepsVersion
+                keepsPlan
                     ? []
                     : Object.entries(limitsCheck).map(([quotaKey, { used, targetMax }]) => ({
                           quotaKey,
@@ -607,7 +668,7 @@ export class PlanChangePreviewService {
 
         // The sentence says the change takes them, and that a larger plan brings
         // them back: true of another plan only.
-        if (featuresLost.length > 0 && !keepsVersion) {
+        if (featuresLost.length > 0 && !keepsPlan) {
             // Two codes rather than a number in the sentence. A template
             // interpolates, it does not inflect: putting a count into a plural
             // no language has formed yields "1 features" in English and
@@ -623,7 +684,9 @@ export class PlanChangePreviewService {
             );
         }
 
-        if (changeType === 'NOOP') {
+        // `changeType` compares the plan and the rhythm. An activation that
+        // binds another version of the plan changes what it costs and holds.
+        if (changeType === 'NOOP' && keepsVersion) {
             warnings.push({
                 code: BILLING_ERROR_CODES.NO_CHANGE,
                 message: 'Target plan and billing cycle already match the current state.',
@@ -691,10 +754,6 @@ export class PlanChangePreviewService {
             );
         }
 
-        // An activation sets the plan at once, whatever day the same change
-        // would be scheduled for.
-        const madeNow = isImmediate || options.appliedAt !== undefined;
-
         // The tax the change is charged at, and the adapter's refusal of the
         // subscriber as the contract the change ends in would meet it — named
         // here, before the tenant confirms. A change made now in a trial ends
@@ -715,7 +774,7 @@ export class PlanChangePreviewService {
         );
         const endsInAContract = !(madeNow && sub.status === 'TRIAL');
         const refusal = tax && endsInAContract ? this.subscribers!.refusalOfQuoted(tax) : null;
-        if (refusal) blockers.push(refusal);
+        if (refusal && !blockers.some(({ code }) => code === refusal.code)) blockers.push(refusal);
 
         // The add-ons the target holds whole end with a change made now, and
         // their rest is set off against what it costs; one that waits for the
@@ -732,13 +791,15 @@ export class PlanChangePreviewService {
                       tenantId,
                       subscription,
                       target: { name: targetSnap.name, features: target.features },
-                      keepsVersion,
+                      keepsVersion: keepsWhatRuns,
                       at: changeLandsAt,
+                      leftBehind,
                       // A change that opens a window charges all that came
                       // before it, as an activation does; one in the same
-                      // rhythm what the add-ons it ends owe.
+                      // rhythm what the add-ons it ends owe, and all of it
+                      // where it takes the place of a move that was due.
                       chargesFirst:
-                          options.appliedAt !== undefined || proration?.basis === 'newPeriod'
+                          isActivation || proration?.basis === 'newPeriod'
                               ? 'everything'
                               : 'whatEnds',
                       running,
@@ -765,9 +826,16 @@ export class PlanChangePreviewService {
                   )
                 : null;
 
+        const endingAddOns = addOns.addOnsEnding.map((ending) => ending.subscriptionBundleId);
+        // Read again beside the add-ons that end: what waited for the move of
+        // one is charged as well then.
+        const beforeItsWindow =
+            accountBefore && endingAddOns.length > 0
+                ? await this.charges?.accountBeforeAPeriodOpenedAt(tenantId, now, endingAddOns)
+                : accountBefore;
         const openPeriods =
             blockers.length === 0 && options.appliedAt === undefined
-                ? (accountBefore?.openPeriods ?? addOns.openPeriods)
+                ? (beforeItsWindow?.openPeriods ?? addOns.openPeriods)
                 : null;
 
         // Trial projection (app-specific) — only relevant during an active trial.
@@ -980,16 +1048,6 @@ export class PlanChangePreviewService {
         const bound = await this.plans.findVersionById(planVersionId);
         if (!bound || bound.planId !== sub.plan) return { kind: 'unreadable', planVersionId };
         return { kind: 'read', plan: planDefOfVersion(catalog, sub.plan, bound) };
-    }
-
-    /**
-     * The id of the version of `planKey` on sale at `asOf` — the one an
-     * activation then binds — or null where nothing reads versions, or none
-     * is on sale.
-     */
-    async versionOnSaleOf(planKey: string, asOf: Date): Promise<string | null> {
-        if (!this.plans) return null;
-        return (await versionOnSale(this.plans, planKey, asOf))?.id ?? null;
     }
 
     /** The version of a plan on sale at `asOf`, as a plan and with its id; null where nothing reads versions. */

@@ -120,6 +120,7 @@ import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.
 import { EndAtOnceService } from './end-at-once.service.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { AnnouncedMoveService } from './announced-move.service.js';
 import { BookingLock } from './booking-lock.js';
 import { ContractAheadService } from './contract-ahead.service.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
@@ -132,6 +133,7 @@ import {
     PLAN_REPOSITORY_TOKEN,
     PLAN_VERSION_ENDING_CHECK_TOKEN,
 } from '../catalog/catalog.tokens.js';
+import { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
 import { PlansAheadService } from './plans-ahead.js';
 import { VersionNoticeService } from './version-notice.service.js';
 import { SubscriptionEndService } from './subscription-end.service.js';
@@ -737,7 +739,7 @@ export interface TenantBillingModuleOptions {
     /**
      * Optional: reads the audit log back, so that the operator is told why a
      * change of plan that is due was not made (`ChangesNotMadeService`,
-     * `SC-ADM-076`). It is asked for one tenant and one action at a time.
+     * `SC-ADM-078`). It is asked for one tenant and one action at a time.
      * `SaaSiCatModule` passes `adapters.auditQuery`, or the bundle's. Without it
      * the change is still shown, and its reason is not named; with
      * `contractFreeze`, a scheduled one of a tenant that never had a contract
@@ -1004,6 +1006,9 @@ export class TenantBillingModule {
             // What a version switch or an add-on booking made now does to the
             // add-ons beside it; the add-on route reads and ends them through it.
             AddOnsBesideAChangeService,
+            // What a retirement's move that nobody makes any more had
+            // announced; the account and a change that takes its place ask it.
+            AnnouncedMoveService,
             VersionOfferService,
             VersionSwitchService,
             // The lock on the subscription every add-on booking and every
@@ -1019,6 +1024,9 @@ export class TenantBillingModule {
             ChangesNotMadeService,
             PlansAheadService,
             { provide: PLANS_AHEAD_TOKEN, useExisting: PlansAheadService },
+            // What of a tenant's plan is due and still made by a run, for the
+            // steps of an add-on that wait for it and for the bookings.
+            PlanStepsWaitedForService,
         ];
 
         assertNoMovedOptions(options);
@@ -1061,7 +1069,7 @@ export class TenantBillingModule {
                 ),
                 asProvider(BUNDLE_REPOSITORY_TOKEN, options.bundleRepository),
                 // A newer add-on version offered beside each booking, and the
-                // switch to it (`SC-BUN-057`, `SC-BUN-058`).
+                // switch to it (`SC-BUN-057`, `SC-BUN-107`).
                 BundleVersionOfferService,
                 BundleVersionSwitchService,
                 // What books the add-ons chosen at onboarding under the lock.
@@ -1367,7 +1375,7 @@ export class TenantBillingModule {
                 ...(versionNotices.includeCron === false ? [] : [VersionNoticeCron]),
                 // Where bookings are read: the notice of a newer add-on version
                 // offered, and the run that makes a switch taken for the end of
-                // a booking's term at that moment (`SC-BUN-081`, `SC-BUN-060`).
+                // a booking's term at that moment (`SC-BUN-110`, `SC-BUN-060`).
                 ...(hasBookings ? [BundleVersionNoticeService, BundleVersionSwitchRunService] : []),
             );
         }
@@ -1482,6 +1490,7 @@ export class TenantBillingModule {
                 TenantAdminGuard,
                 PlanChangePreviewService,
                 PLANS_AHEAD_TOKEN,
+                PlanStepsWaitedForService,
                 AddOnsBesideAChangeService,
                 BookingLock,
                 TrialConversionService,

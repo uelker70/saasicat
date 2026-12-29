@@ -55,7 +55,7 @@ const ON_TIME_OR_FOR_A_FORTNIGHT = {
 /** The last step's answer is `expected`. */
 const answers = (expected) => (tenant) => assert.deepEqual(tenant.answers.at(-1), expected);
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('a change of plan once a late change was made', () => {
     const bookedOnTheFifth = books(STORAGE, '2026-12-05T09:00');
 
@@ -236,7 +236,7 @@ describe('a change scheduled in the first days of a year another change opened',
     );
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('the months of an add-on beside a plan that changes on 28 February', () => {
     /** Each period of `source` begins where the one before it ended. */
     const noDayTwiceOrFree = (account, source) => {
@@ -331,7 +331,7 @@ describe('a cancellation beside a scheduled change', () => {
     );
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a cancellation while the change is due, for the day the account shows', () => {
     for (const [what, tenant, to, charged, endsOn] of [
         [
@@ -406,7 +406,7 @@ describe('a cancellation in the first month of a yearly plan that became a month
 });
 
 // @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('an end at once under a withdrawal, beside a scheduled change', () => {
     /** Ends the subscription, or its first add-on, and answers the credit named before it. */
     const endsAtOnce = (what) => [
@@ -468,7 +468,7 @@ describe('an end at once under a withdrawal, beside a scheduled change', () => {
     );
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('an action taken while the change is still due has it made first', () => {
     /** The page was refused once, and what holds then is what its second question answers. */
     const askedTwice = (expected) => (tenant) => {

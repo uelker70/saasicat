@@ -3,7 +3,6 @@ import type {
     BillingCycle,
     BundleRepository,
     CheckoutOfferPromoCodeSnapshot,
-    ContractAgreement,
     ContractLineItemRecord,
     CreateSubscriptionContractData,
     PlanCatalog,
@@ -34,6 +33,7 @@ import { compareBookingIds } from './booking-id-order.js';
 import { BookingLock } from './booking-lock.js';
 import {
     contractChanged,
+    contractNoneToSucceed,
     isRateNotDecided,
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
@@ -53,8 +53,10 @@ import {
     bookingsLeft,
     endedByTheChange,
     endsTheChangeRecords,
+    movedByTheChange,
     type BookingOnItsVersion,
     type BookingsLeft,
+    type EndingBookings,
     type MomentsOfAChange,
 } from './bookings-a-change-leaves.js';
 import {
@@ -75,6 +77,7 @@ import {
 } from './plan-helpers.js';
 import {
     CONTRACT_FREEZE_SOURCE_PORT_TOKEN,
+    type AddOnPriceHold,
     type ChangeOfAContract,
     type ContractChangeTerms,
     type ContractFreezeBundleSnapshot,
@@ -112,8 +115,12 @@ import {
 } from './booked-add-on-line.js';
 import type { PlanInRhythm } from './add-on-fits-plan.js';
 import { versionOnSale } from './version-on-sale.js';
-import { priceHoldKeyOf } from './charges/charge-entries.js';
+import { differenceHeld, differenceHeldOnTaking } from './add-on-prices-held.js';
+import { addOnHoldOf, priceHoldKeyOf } from './charges/charge-entries.js';
+import { momentAfter } from './a-change-a-run-makes.js';
+import { agreedFromOn, contractEndedBy } from './charges/contracts-as-priced.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
+import { lastDayBefore } from './retirement-reach.js';
 import { runsPast, type BookingToConvert } from './trial-conversion.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
@@ -171,6 +178,8 @@ interface BesideThePlan {
     readonly covered: readonly PricedContractLineItem[];
     /** Whether a line it adds although the others hold every feature of it refuses it (`addedLineCovered`). */
     readonly refusesWhatIsCovered: boolean;
+    /** The bookings its discounts are counted beside, ended ones included; none where the installation reads none. */
+    readonly bookings: readonly SubscriptionBundleRecord[];
 }
 
 /** What a contract is composed from. */
@@ -180,7 +189,7 @@ interface ContractToCompose {
     readonly versionOf: () => Promise<PlanVersionRow>;
     readonly intended: IntendedContract;
     readonly beside: (bound: PlanVersionRow, catalog: PlanCatalog) => Promise<BesideThePlan>;
-    readonly terms?: ContractChangeTerms;
+    readonly terms?: ContractChangeTerms | null;
     /** The contract starts a subscription that ended again (`ContractTarget.startsAgain`). */
     readonly startsAgain?: boolean;
     readonly discounts?: DiscountsCarried | null;
@@ -189,6 +198,21 @@ interface ContractToCompose {
      * (`contractsAsPriced`). Left out, it takes effect as the contract begins.
      */
     readonly takesEffectAt?: Date;
+    /** What becomes of the price held for a booking that moves to another version; null where none was. */
+    readonly holdMovedAlong?: HoldMovedAlong | null;
+    /** Until when a code has to be redeemed for the contract to record it; left out, any is. */
+    readonly recordsCodesUntil?: Date;
+}
+
+/** What the switch of a plan holds of an add-on once its booking is on another version. */
+interface HoldMovedAlong {
+    /** Null where that version costs no more beside the replacement. */
+    readonly held: HeldBesideThePlan | null;
+}
+
+/** The price of an add-on held beside a plan, with the retirement whose switch holds it. */
+interface HeldBesideThePlan extends AddOnPriceHold {
+    readonly retirementId: string;
 }
 
 /**
@@ -200,10 +224,14 @@ function billedOnly({ billed, granted }: BookingsLeft): string[] {
     return billed.map(({ version }) => version.id).filter((id) => !grantedVersions.has(id));
 }
 
-/** What a change does to the bookings beside its contract. */
-interface ChangeAsLeft extends Pick<MomentsOfAChange, 'takesEffectAt'> {
-    /** The bookings it ends, by id. */
-    readonly ending: ReadonlySet<string>;
+/** What a change does beside binding a version, as its contract is composed for it. */
+interface ChangeAsLeft
+    extends
+        Pick<MomentsOfAChange, 'takesEffectAt'>,
+        Pick<ContractToCompose, 'recordsCodesUntil'>,
+        Pick<ChangeOfAContract, 'addOnMoved' | 'terms' | 'onlyAsSuccessor'> {
+    /** The bookings it ends, and when. */
+    readonly ending: EndingBookings;
     /** Those of them the contract has a line for, with what holds each now. */
     readonly named: readonly CoveredAddOn[];
 }
@@ -220,10 +248,12 @@ interface CoveredAddOns {
     readonly ending: ReadonlySet<string>;
     /** A line for each end the contract records. */
     readonly lines: readonly PricedContractLineItem[];
+    /** The bookings they were read from, as they are on record. */
+    readonly bookings: readonly SubscriptionBundleRecord[];
 }
 
 /** What a contract that no change ended a booking for carries of them. */
-const NOTHING_COVERED: CoveredAddOns = { ending: new Set(), lines: [] };
+const NOTHING_COVERED: CoveredAddOns = { ending: new Set(), lines: [], bookings: [] };
 
 /** The rhythm of a contract, as its lines spell it. */
 function cycleOf({ cycle }: Pick<IntendedContract, 'cycle'>): 'monthly' | 'yearly' {
@@ -339,9 +369,16 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         const version = await this.versionToBind(tenantId, target);
         if (!version) return null;
         if (!target.startsAgain) {
-            const ending = new Set(terms?.endsAddOns ?? []);
-            const left = { ending, named: [], takesEffectAt: intended.effectiveFrom };
-            return (await this.composeAsLeft(tenantId, version, intended, left)).next;
+            const { effectiveFrom } = intended;
+            const { next } = await this.composeAsLeft(tenantId, version, intended, {
+                ending: new Map((terms?.endsAddOns ?? []).map((id) => [id, effectiveFrom])),
+                named: [],
+                takesEffectAt: effectiveFrom,
+                addOnMoved: null,
+                terms: null,
+                onlyAsSuccessor: false,
+            });
+            return next;
         }
         return this.compose({
             tenantId,
@@ -358,6 +395,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ),
                 covered: [],
                 refusesWhatIsCovered: true,
+                bookings: [],
             }),
             startsAgain: true,
         });
@@ -366,8 +404,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     /**
      * The contract `change` concludes as `intended`, composed before anything
      * of the change is written, for the subscription as the change leaves it:
-     * on the version it binds, with the add-ons that run on beside it and a
-     * line for each it ends, and with the contract whose place it takes, for
+     * on the version it binds, with the add-ons that run on beside it, the one
+     * it moves on the version it moves it to, and a line for each it ends; with
+     * what its lines record of a retirement or a switch (`change.terms`), and
+     * with the contract whose place it takes, for
      * `writeOfAChange` to write with the change. Where `freezeOnPlanChange`
      * would write a contract once the change is made, this is that one, field
      * for field, less what the source prices by rules of its own: here an
@@ -375,7 +415,14 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      *
      * A contract that begins after the change takes effect (`change.boundAt`)
      * prices from there (`contractsAsPriced`), and names what has ended and
-     * counts what was charged since.
+     * counts what was charged since. One the subscriber asked for ends where
+     * the contract it was due under did, if that is over and none follows
+     * (`endingWithTheOneBefore`). It then records no code redeemed after the
+     * change took effect: over as it is written, it would keep that code from
+     * the next contract, which it belongs to.
+     *
+     * Refused where the change is made only in place of a contract in force
+     * (`change.onlyAsSuccessor`) and none is as this one begins.
      *
      * `null` where the version it names cannot be read, or none can that the
      * change would bind: then no contract can name it.
@@ -388,15 +435,28 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertBillingCycle(intended.cycle, `The contract for tenant ${tenantId}`);
         const version = await this.versionAChangeBinds(tenantId, change);
         if (!version) return null;
-        const ending = new Set(change.addOnsEnding.map((one) => one.subscriptionBundleId));
+        const ending = new Map(
+            change.addOnsEnding.map(({ subscriptionBundleId, endsAt = change.addOnsEndAt }) => [
+                subscriptionBundleId,
+                endsAt,
+            ]),
+        );
         // Read before the contract is composed: a code redeemed while it is
         // then differs under the lock, whether or not the contract names it.
         const redemption = await this.redemptionOf(tenantId);
+        const asIfOnTime = change.onlyAsSuccessor
+            ? intended
+            : await this.endingWithTheOneBefore(tenantId, intended, change.boundAt);
+        const endsEarlier = asIfOnTime.endsAt?.getTime() !== intended.endsAt?.getTime();
         return {
-            ...(await this.composeAsLeft(tenantId, version, intended, {
+            ...(await this.composeAsLeft(tenantId, version, asIfOnTime, {
                 ending,
                 named: change.addOnsEnding,
                 takesEffectAt: change.boundAt,
+                recordsCodesUntil: endsEarlier ? change.boundAt : undefined,
+                addOnMoved: change.addOnMoved,
+                terms: change.terms,
+                onlyAsSuccessor: change.onlyAsSuccessor,
             })),
             redemption,
         };
@@ -410,7 +470,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     async writeOfAChange(
         { previous, next, redemption }: ContractOfAChange,
         tx: TransactionContext,
-        agreed?: ContractAgreement,
+        agreed?: SuccessorAgreement,
     ): Promise<boolean> {
         if (redemption && !(await this.redemptionStands(redemption, tx))) return false;
         await this.assertBoundAsNamed(next, tx);
@@ -495,52 +555,70 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             plan: target.plan,
             versionOf: () => Promise.resolve(version),
             intended,
-            beside: async (bound, catalog) => ({
-                ...(await this.besideBookings(
+            beside: async (bound, catalog) => {
+                const beside = await this.besideBookings(
                     tenantId,
                     bound,
                     intended,
                     catalog,
-                    bookings && {
-                        billed: bookings,
-                        granted: bookings,
-                    },
-                )),
-                covered: (
-                    await this.coveredAddOnsOf(
-                        tenantId,
-                        intended.effectiveFrom,
-                        cycleOf(intended),
-                        [],
-                    )
-                ).lines,
-                // A conversion ends the add-ons the plan includes itself, and
-                // names one that ended since for the days it ran: where it says
-                // what is booked, nothing is left to refuse.
-                refusesWhatIsCovered: bookings === null,
-            }),
+                    bookings && { billed: bookings, granted: bookings },
+                );
+                const { effectiveFrom } = intended;
+                const covered = await this.coveredAddOnsOf(
+                    tenantId,
+                    effectiveFrom,
+                    cycleOf(intended),
+                    [],
+                );
+                return {
+                    ...beside,
+                    covered: covered.lines,
+                    // A conversion ends the add-ons the plan includes itself, and
+                    // names one that ended since for the days it ran: where it says
+                    // what is booked, nothing is left to refuse.
+                    refusesWhatIsCovered: bookings === null,
+                    bookings: covered.bookings,
+                };
+            },
             discounts: converted.discounts,
         });
     }
 
     /**
      * The contract of a subscription on `version` as `intended`, with its
-     * bookings as a change that takes effect at `takesEffectAt` leaves them,
-     * ending those `ending` names. An end has a line where `named` says what
-     * holds the add-on now; one that is not named has none, which changes
-     * nothing the contract is refused for.
+     * bookings as a change that takes effect at `takesEffectAt` leaves them:
+     * the one `addOnMoved` names on its new version, and those `ending` names
+     * ended when it says. An end has a line where `named` says what holds
+     * the add-on now; one that is not named has none, which changes nothing the
+     * contract is refused for.
      */
     private async composeAsLeft(
         tenantId: string,
         version: PlanVersionRow,
         intended: IntendedContract,
-        { ending, named, takesEffectAt }: ChangeAsLeft,
+        {
+            ending,
+            named,
+            takesEffectAt,
+            recordsCodesUntil,
+            addOnMoved,
+            terms,
+            onlyAsSuccessor,
+        }: ChangeAsLeft,
     ): Promise<Omit<ContractOfAChange, 'redemption'>> {
         const { effectiveFrom } = intended;
         const previous = await this.contracts.findActiveByTenantId(tenantId, effectiveFrom);
+        if (!previous && onlyAsSuccessor) throw contractNoneToSucceed(tenantId, effectiveFrom);
         const endsAt = await this.endToWriteOver(previous, tenantId, intended.endsAt);
         const asLeft = { ...intended, endsAt };
         const moments = { takesEffectAt, contractFrom: effectiveFrom };
+        const holdMovedAlong =
+            addOnMoved &&
+            (await this.holdMovedAlong(tenantId, version.planId, addOnMoved, {
+                cycle: intended.cycle,
+                takesEffectAt,
+                isTakenAtOnce: !onlyAsSuccessor,
+            }));
         const next = await this.compose({
             tenantId,
             plan: version.planId,
@@ -550,7 +628,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 const read = await this.bookingsOf(tenantId);
                 const booked = read && {
                     ...read,
-                    bookings: endedByTheChange(read.bookings, ending, takesEffectAt),
+                    bookings: endedByTheChange(movedByTheChange(read.bookings, addOnMoved), ending),
                 };
                 const left =
                     booked && (await this.bookingsLeftOf(booked.bookings, ending, moments));
@@ -561,11 +639,116 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                         ? await this.linesOfEnds(tenantId, booked, effectiveFrom, cycle, named)
                         : [],
                     refusesWhatIsCovered: true,
+                    bookings: booked?.bookings ?? [],
                 };
             },
+            terms,
             takesEffectAt,
+            holdMovedAlong,
+            recordsCodesUntil,
         });
         return { previous, next };
+    }
+
+    /**
+     * What the early switch of the plan holds of the price of a booking that
+     * moves, worked out for the version it moves to (`SC-BUN-116`): what that
+     * one costs more beside `planKey` than beside the plan the subscription
+     * left. One the tenant takes at once (`isTakenAtOnce`) is held where it was
+     * offered as costing no more, at what the add-on cost at most
+     * (`differenceHeldOnTaking`). Null where the switch holds nothing for the
+     * version it leaves, or the tenant takes a dearer one. The hold names the
+     * version it is for, so the one agreed first takes nothing off any more.
+     *
+     * Every contract of the tenant is asked, since one written late prices days
+     * the hold ran on that the contract in force no longer names.
+     */
+    private async holdMovedAlong(
+        tenantId: string,
+        planKey: string,
+        { subscriptionBundleId, to }: NonNullable<ChangeOfAContract['addOnMoved']>,
+        {
+            cycle,
+            takesEffectAt,
+            isTakenAtOnce,
+        }: {
+            readonly cycle: BillingCycle;
+            readonly takesEffectAt: Date;
+            readonly isTakenAtOnce: boolean;
+        },
+    ): Promise<HoldMovedAlong | null> {
+        const booking = (await this.bookingsOf(tenantId))?.bookings.find(
+            ({ id }) => id === subscriptionBundleId,
+        );
+        if (!booking) return null;
+        const rhythm = booking.billingCycle ?? cycle;
+        const contracts = await this.contracts.list({ tenantId });
+        for (const line of contracts.flatMap(({ lineItems }) => lineItems)) {
+            const hold = addOnHoldOf(line);
+            if (
+                hold?.subscriptionBundleId !== booking.id ||
+                hold.bundleVersionId !== booking.bundleVersionId ||
+                hold.besidePlan !== planKey ||
+                hold.heldAsBeside === null ||
+                hold.until <= takesEffectAt ||
+                line.billingCycle !== cycleOf({ cycle: rhythm })
+            ) {
+                continue;
+            }
+            const { retirementId, until, heldAsBeside } = hold;
+            const [version, left] = await Promise.all([
+                this.bundles?.findVersionById(to),
+                this.bundles?.findVersionById(booking.bundleVersionId),
+            ]);
+            if (!version || !left) return null;
+            const plans = { beside: planKey, asBeside: heldAsBeside };
+            const amountNet = isTakenAtOnce
+                ? differenceHeldOnTaking(version, { left, heldNet: hold.amountNet }, plans, rhythm)
+                : differenceHeld(version, plans, rhythm);
+            if (amountNet === null) return isTakenAtOnce ? null : { held: null };
+            return {
+                held: {
+                    retirementId,
+                    subscriptionBundleId,
+                    bundleVersionId: to,
+                    amountNet,
+                    until,
+                    lastDay: lastDayBefore(until, this.contracts.installationZone),
+                    heldAsBeside,
+                },
+            };
+        }
+        return null;
+    }
+
+    /**
+     * `intended`, for a change that took effect at `takesEffectAt` and is made
+     * later, where the contract the tenant was under then or since has ended
+     * and none follows it: the change's own ends there too. Made on its date,
+     * it would have been the one that ended; running on, it would put the
+     * tenant under a contract again that somebody ended, and charge the time
+     * since. It begins after the one it replaces did, and prices from its date
+     * all the same (`contractsAsPriced`).
+     *
+     * Not where the change took effect once that contract had ended: then it
+     * begins a new one, which runs on.
+     */
+    private async endingWithTheOneBefore(
+        tenantId: string,
+        intended: IntendedContract,
+        takesEffectAt: Date,
+    ): Promise<IntendedContract> {
+        const { effectiveFrom, endsAt } = intended;
+        const now = new Date();
+        if (effectiveFrom >= now) return intended;
+        const last = contractEndedBy(await this.contracts.list({ tenantId }), now);
+        if (!last || last.effectiveUntil <= takesEffectAt) return intended;
+        const next = momentAfter(last.effectiveFrom);
+        return {
+            ...intended,
+            effectiveFrom: next > effectiveFrom ? next : effectiveFrom,
+            endsAt: endsAt && endsAt < last.effectiveUntil ? endsAt : last.effectiveUntil,
+        };
     }
 
     /**
@@ -593,20 +776,24 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * The version the subscription store binds for `change`: the one it names,
      * while that can be booked where the change begins; otherwise the version
      * bound, for a change that keeps the plan, and the version on sale then,
-     * for one onto another plan. `null` where none can be read, and where the
-     * one it names cannot: whether that can be booked is then not known, and
-     * another in its place could cost what nobody was quoted.
+     * for one onto another plan. A retirement names the version its subscribers
+     * move onto, on sale or not: that one and no other, and whether it still
+     * takes bookings the store decides as it binds it. `null` where none can be
+     * read, and where the one it names cannot: whether that can be booked is
+     * then not known, and another in its place could cost what nobody was
+     * quoted.
      */
     private async versionAChangeBinds(
         tenantId: string,
-        { plan, planVersionId, boundAt }: ChangeOfAContract,
+        { plan, planVersionId, boundAt, terms }: ChangeOfAContract,
     ): Promise<PlanVersionRow | null> {
         if (planVersionId !== null) {
             const named = await this.versionNamed(planVersionId);
             if (!named) return null;
+            const { planId, validFrom, endsAt } = named;
+            if (terms && 'retirementId' in terms) return planId === plan ? named : null;
             // A last day the publication of a successor gave it does not count
             // against a version named: it was quoted before the successor.
-            const { planId, validFrom, endsAt } = named;
             if (planId === plan && isVersionActiveAt({ validFrom, endsAt }, boundAt)) return named;
         }
         const bound = await this.versionToBind(tenantId, { plan, planVersionId: null });
@@ -615,7 +802,15 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     }
 
     async hasContractInForce(tenantId: string, at: Date): Promise<boolean> {
-        return (await this.contracts.findActiveByTenantId(tenantId, at)) !== null;
+        return (await this.contractInForceSince(tenantId, at)) !== null;
+    }
+
+    async contractInForceSince(tenantId: string, at: Date): Promise<Date | null> {
+        return (await this.contracts.findActiveByTenantId(tenantId, at))?.effectiveFrom ?? null;
+    }
+
+    async underContractFrom(tenantId: string, from: Date, until: Date): Promise<Date | null> {
+        return agreedFromOn(await this.contracts.list({ tenantId }), from, until);
     }
 
     /**
@@ -656,7 +851,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 // not found, and stays as it is.
                 const running = await this.contracts.toEndAt(tenantId, endsAt, tx);
                 if (!running) return;
-                const ended = await this.endWith(running, tenantId, endsAt, tx);
+                const ended = await this.endWith(running, tenantId, subscription, endsAt, tx);
                 if (ended) return;
             }
             throw contractChanged(tenantId);
@@ -667,27 +862,33 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * Ends `contract` where its subscription ends at `endsAt`; `null` where it
      * is over meanwhile. One that begins after the end was never in force, and
      * ends as it begins.
+     *
+     * The contract of a subscription ended at once is `terminated`: it leaves
+     * nothing to succeed (`hasContractToSucceed`). Any other cancellation lands
+     * on the end of a period the customer agreed to, and only its end is
+     * written: the invoice side has to keep finding the contract until then,
+     * the window in `findActiveByTenantId` stops it afterwards, and a run can
+     * still make under it what was due before that end. Which of the two it is
+     * says the row and not the clock: this may be written long after the
+     * cancellation, by a repeat of it.
      */
     private endWith(
         contract: SubscriptionContractRecord,
         tenantId: string,
+        { canceledAt }: { readonly canceledAt: Date | null },
         endsAt: Date,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
         if (endsAt <= contract.effectiveFrom) {
             return this.contracts.endAsItBegins(contract, tenantId, tx);
         }
+        const isAtOnce = canceledAt?.getTime() === endsAt.getTime();
         return this.contracts.terminateAsRead(
             contract,
             {
                 tenantId,
                 effectiveUntil: endsAt,
-                // Only when it is already over. An ordinary cancellation lands
-                // at the term end, months out, and the customer is under this
-                // contract until then — the invoice side has to keep finding
-                // it, and the window in `findActiveByTenantId` is what stops it
-                // afterwards.
-                status: endsAt <= new Date() ? 'terminated' : null,
+                status: isAtOnce && endsAt <= new Date() ? 'terminated' : null,
             },
             tx,
         );
@@ -773,10 +974,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertBillingCycle(billingCycle, `The contract for tenant ${tenantId}`);
         // What the plan line records — id, price, features, quotas — is the
         // version the subscription is bound to, from one row. After an
-        // activation or a retirement's move the write has bound it; on a
-        // re-freeze after an add-on changed it is the version the tenant has
-        // had all along, even with a successor on sale (`SC-SUB-024`). The version on sale now
-        // would charge a customer who bought v1 the price of v2.
+        // activation the write has bound it; on a re-freeze after an add-on
+        // changed it is the version the tenant has had all along, even with a
+        // successor on sale (`SC-SUB-024`). The version on sale now would
+        // charge a customer who bought v1 the price of v2.
         const bound = async (): Promise<PlanVersionRow> => {
             const row = await this.source.findBoundPlanVersion(tenantId);
             if (!row || row.planId !== newPlan) {
@@ -827,6 +1028,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             limits: await this.entitlements.computeContractLimits(tenantId, effectiveFrom, catalog),
             covered: covered.lines,
             refusesWhatIsCovered: true,
+            bookings: covered.bookings,
         };
     }
 
@@ -886,7 +1088,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     /** Those of `bookings` the contract of a change that ends `ending` names and grants, on their versions. */
     private async bookingsLeftOf(
         bookings: readonly SubscriptionBundleRecord[],
-        ending: ReadonlySet<string>,
+        ending: EndingBookings,
         moments: MomentsOfAChange,
     ): Promise<BookingsLeft> {
         const running = bookings.filter((booking) => runsPast(booking, moments.takesEffectAt));
@@ -962,6 +1164,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         startsAgain = false,
         discounts: carried = null,
         takesEffectAt = intended.effectiveFrom,
+        holdMovedAlong = null,
+        recordsCodesUntil,
     }: ContractToCompose): Promise<CreateSubscriptionContractData> {
         const { effectiveFrom, cycle: billingCycle, endsAt } = intended;
         const cycle = cycleOf(intended);
@@ -1012,6 +1216,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             limits: { limits, leftOutBundleVersionIds },
             covered,
             refusesWhatIsCovered,
+            bookings,
         } = await beside(bound, catalog);
         assertTheMovedBookingHasItsLine(
             tenantId,
@@ -1051,7 +1256,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
 
         const redeemed = startsAgain
             ? null
-            : await this.redeemedCodeNotYetRecorded(tenantId, planPriceNet, billingCycle, vatRate);
+            : await this.redeemedCodeNotYetRecorded(
+                  tenantId,
+                  { priceNet: planPriceNet, cycle: billingCycle, vatRate },
+                  recordsCodesUntil,
+              );
 
         // One recording for every line, plan and add-on alike: the currency,
         // the rate and each line's share of the tax are the installation's, so
@@ -1063,16 +1272,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 [planLineItem, ...bundles.lineItems],
                 effectiveFrom,
             )) ?? [];
-        const held = retirement?.priceHold
-            ? retirement.addOn
-                ? addOnPriceHoldLine(
-                      retirement.retirementId,
-                      lineOfTheMovedBooking(bundles.lineItems, retirement.addOn.bundleVersionId),
-                      retirement.addOn.subscriptionBundleId,
-                      retirement.priceHold,
-                  )
-                : priceHoldLine(cycle, retirement.retirementId, bound.id, retirement.priceHold)
-            : null;
+        const held = [
+            ...(retirement ? pricesHeldBy(retirement, cycle, bound, bundles.lineItems) : []),
+            ...(holdMovedAlong?.held
+                ? addOnPriceHoldBeside(newPlan, bundles.lineItems, holdMovedAlong.held)
+                : []),
+        ];
         const discounts = await this.discounts.inContractComposed(
             tenantId,
             {
@@ -1080,11 +1285,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 added: [
                     ...(redeemed ? [redeemed.line] : []),
                     ...(carried?.lineItems ?? []).map(withoutMoney),
-                    ...(held ? [held] : []),
+                    ...held,
                     ...reductions,
                 ],
                 // What a return concludes is an agreement of its own (`SC-PRIC-123`).
                 continues: !startsAgain,
+                bookings,
             },
             { cycle, from: effectiveFrom, pricesFrom: takesEffectAt },
         );
@@ -1092,7 +1298,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             [
                 planLineItem,
                 ...bundles.lineItems.map((line) =>
-                    markedForAddOnSwitch(markedForAddOnMove(line, retirement), addOnSwitch),
+                    markedForAddOnSwitch(
+                        markedForAddOnMove(line, retirement),
+                        addOnSwitch,
+                        holdMovedAlong !== null,
+                    ),
                 ),
                 ...discounts.runningOn,
                 ...discounts.added,
@@ -1185,8 +1395,9 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * What the bookings a change ended give this contract: a line for each end
      * recorded by `effectiveFrom` that no contract of the tenant records yet,
      * and the versions of the bookings `endsAddOns` names, whose lines a
-     * contract composed before they end leaves out. Nothing where the
-     * installation keeps no record of them or has no bookings.
+     * contract composed before they end leaves out; with the bookings as they
+     * are on record. No line where the installation keeps no record of an end,
+     * and nothing where it has no bookings.
      */
     private async coveredAddOnsOf(
         tenantId: string,
@@ -1203,6 +1414,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                     .map((booking) => booking.bundleVersionId),
             ),
             lines: await this.linesOfEnds(tenantId, booked, effectiveFrom, cycle),
+            bookings: booked.bookings,
         };
     }
 
@@ -1269,37 +1481,43 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * reversed redemption, or where a contract written since the redemption
      * does not record it: that was the first one, written before contracts
      * recorded codes or by the application itself, and a later contract does
-     * not start the discount again.
+     * not start the discount again. One that was over as it was written is none
+     * such (`wasOverAsWritten`).
+     *
+     * With `until`, a code redeemed after that moment is not recorded.
      */
     private async redeemedCodeNotYetRecorded(
         tenantId: string,
-        planPriceNet: number,
-        billingCycle: BillingCycle,
-        vatRate: number,
+        plan: {
+            readonly priceNet: number;
+            readonly cycle: BillingCycle;
+            readonly vatRate: number;
+        },
+        until?: Date,
     ): Promise<{ line: PricedContractLineItem; snapshot: CheckoutOfferPromoCodeSnapshot } | null> {
         if (!this.promoCodes || !this.subscriptions) return null;
         const subscription = await this.subscriptions.findForTenant(tenantId);
         if (!subscription?.id) return null;
         const redeemed = await this.promoCodes.redeemedCodeFor(subscription.id);
-        if (!redeemed) return null;
+        if (!redeemed || (until && redeemed.redeemedAt > until)) return null;
         const recorded = await this.contracts.list({ tenantId });
         if (
             recorded.some(
                 (contract) =>
                     recordsPromoCode(contract, redeemed.code) ||
-                    contract.createdAt > redeemed.redeemedAt,
+                    (contract.createdAt > redeemed.redeemedAt && !wasOverAsWritten(contract)),
             )
         ) {
             return null;
         }
 
-        const cycle: 'monthly' | 'yearly' = billingCycle === 'YEARLY' ? 'yearly' : 'monthly';
+        const cycle = cycleOf(plan);
         const snapshot: CheckoutOfferPromoCodeSnapshot = {
             code: redeemed.code,
-            label: buildLabel(redeemed, billingCycle),
+            label: buildLabel(redeemed, plan.cycle),
             valueType: redeemed.valueType,
             value: Number(redeemed.value),
-            resolvedAmountNet: promoCodeDiscountNet(planPriceNet, vatRate, redeemed),
+            resolvedAmountNet: promoCodeDiscountNet(plan.priceNet, plan.vatRate, redeemed),
             durationType: redeemed.durationType,
             durationValue: redeemed.durationValue,
         };
@@ -1326,6 +1544,15 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             },
         };
     }
+}
+
+/**
+ * Whether a contract was over as it was written: the one of a change made after
+ * the contract it was due under had ended (`endingWithTheOneBefore`). It says
+ * nothing of a code redeemed since, which the next contract records.
+ */
+function wasOverAsWritten({ createdAt, effectiveUntil }: SubscriptionContractRecord): boolean {
+    return effectiveUntil !== null && effectiveUntil <= createdAt;
 }
 
 /**
@@ -1410,10 +1637,12 @@ function markedForAddOnMove(
 
 /**
  * Refuses the contract of an add-on retirement's move, or of a switch to a
- * newer version, where the source hands no line for the version the booking
- * moves onto (`target`). Written without it, the contract would name nothing
- * the journal could price the booking's periods with from then, and they would
- * wait for good; refused, the move puts the booking back (`SC-BUN-050`).
+ * newer version, where none of its lines is for the version the booking moves
+ * onto (`target`): the source handed none, or the booking to move is not among
+ * those running. Written without it, the contract would name nothing the
+ * journal could price the booking's periods with from then, and they would
+ * wait for good; refused, the booking stays on the version it is on
+ * (`SC-BUN-109`).
  */
 function assertTheMovedBookingHasItsLine(
     tenantId: string,
@@ -1424,8 +1653,9 @@ function assertTheMovedBookingHasItsLine(
     if (lines.some((line) => line.kind === 'bundle' && line.sourceVersionId === target)) return;
     throw new Error(
         `The contract for tenant ${tenantId} was asked to record a booking moved onto add-on ` +
-            `version ${target}, but loadBookedBundles returned no line for that version. Put the ` +
-            'bundle version of each running booking on its line as sourceVersionId.',
+            `version ${target} and has no line for it. Either the booking is not running, or ` +
+            'loadBookedBundles returned no line for that version. Put the bundle version of each ' +
+            'running booking on its line as sourceVersionId.',
     );
 }
 
@@ -1442,23 +1672,73 @@ function lineOfTheMovedBooking(
     )!;
 }
 
+/** A line for each price the switch `retirement` records holds: of the plan `bound`, or of an add-on. */
+function pricesHeldBy(
+    { retirementId, addOn, priceHold, addOnPriceHolds = [] }: RetirementContractTerms,
+    cycle: 'monthly' | 'yearly',
+    bound: PlanVersionRow,
+    addOnLines: readonly PricedContractLineItem[],
+): PricedContractLineItem[] {
+    const besideThePlan = addOnPriceHolds.flatMap((hold) =>
+        addOnPriceHoldBeside(bound.planId, addOnLines, { retirementId, ...hold }),
+    );
+    if (!priceHold) return besideThePlan;
+    const switched = addOn
+        ? addOnPriceHoldLine(
+              retirementId,
+              lineOfTheMovedBooking(addOnLines, addOn.bundleVersionId),
+              addOn.subscriptionBundleId,
+              priceHold,
+          )
+        : priceHoldLine(cycle, retirementId, bound.id, priceHold);
+    return [switched, ...besideThePlan];
+}
+
 /**
- * The add-on price a retirement's switch holds until the date the booking was
- * told, as a discount line for the difference in the booking's own rhythm:
+ * The price the switch of a plan holds for one booking beside `planKey`, the
+ * replacement, as a line of its own; none where the contract has no line for
+ * the add-on, which it then charges nothing for.
+ */
+function addOnPriceHoldBeside(
+    planKey: string,
+    addOnLines: readonly PricedContractLineItem[],
+    { retirementId, subscriptionBundleId, heldAsBeside, ...hold }: HeldBesideThePlan,
+): PricedContractLineItem[] {
+    const { bundleVersionId } = hold;
+    const line = addOnLines.find(
+        ({ kind, sourceVersionId }) => kind === 'bundle' && sourceVersionId === bundleVersionId,
+    );
+    if (!line) return [];
+    return [
+        addOnPriceHoldLine(retirementId, line, subscriptionBundleId, hold, {
+            sourceKey: priceHoldKeyOf(retirementId, { subscriptionBundleId, bundleVersionId }),
+            marks: { besidePlan: planKey, heldAsBeside },
+        }),
+    ];
+}
+
+/**
+ * The add-on price a retirement's switch holds until the date the subscriber
+ * was told, as a discount line for the difference in the booking's own rhythm:
  * generated, as the plan's is, so the journal reads how long it runs from the
- * line itself, and keyed by the booking that switched and the add-on version
+ * line itself, and keyed by the booking it is held for and the add-on version
  * it is held on: a later booking of the same add-on agreed to no hold
- * (`SC-BUN-096`).
+ * (`SC-BUN-096`). Where the plan switched, it is `heldBeside` the replacement
+ * alone, under a key of its own, and says which plan was left (`SC-BUN-116`).
  */
 function addOnPriceHoldLine(
     retirementId: string,
     addOn: PricedContractLineItem,
     subscriptionBundleId: string,
     hold: NonNullable<RetirementContractTerms['priceHold']>,
+    heldBeside: {
+        readonly sourceKey: string;
+        readonly marks: { readonly besidePlan?: string; readonly heldAsBeside?: string };
+    } = { sourceKey: priceHoldKeyOf(retirementId), marks: {} },
 ): PricedContractLineItem {
     return {
         kind: 'discount',
-        sourceKey: priceHoldKeyOf(retirementId),
+        sourceKey: heldBeside.sourceKey,
         sourceVersionId: null,
         titleSnapshot: addOnPriceHoldTitle(addOn.titleSnapshot, hold.lastDay),
         descriptionSnapshot: null,
@@ -1478,6 +1758,7 @@ function addOnPriceHoldLine(
                 bundleVersionId: addOn.sourceVersionId,
                 until: hold.until.toISOString(),
                 resolvedAmountNet: hold.amountNet,
+                ...heldBeside.marks,
             },
         },
     };

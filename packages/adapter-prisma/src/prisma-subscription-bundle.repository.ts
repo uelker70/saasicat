@@ -75,8 +75,9 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         from: string,
         to: string,
         options?: { whileCancellation?: BookingCancellationRead },
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null> {
-        const { count } = await this.db().subscriptionBundle.updateMany({
+        const { count } = await this.db(tx).subscriptionBundle.updateMany({
             where: {
                 id: subscriptionBundleId,
                 bundleVersionId: from,
@@ -84,11 +85,7 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
             },
             data: { bundleVersionId: to },
         });
-        if (count === 0) return null;
-        const row = await this.db().subscriptionBundle.findUnique({
-            where: { id: subscriptionBundleId },
-        });
-        return row ? toSubscriptionBundleRecord(row) : null;
+        return count === 0 ? null : this.asWritten(subscriptionBundleId, tx);
     }
 
     async scheduleVersion(
@@ -100,8 +97,9 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
             agreement: ContractAgreement;
             whileCancellation?: BookingCancellationRead;
         },
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null> {
-        const { count } = await this.db().subscriptionBundle.updateMany({
+        const { count } = await this.db(tx).subscriptionBundle.updateMany({
             where: {
                 id: subscriptionBundleId,
                 bundleVersionId: switchTo.from,
@@ -114,14 +112,15 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
                 ...pendingAgreementColumns(switchTo.agreement),
             },
         });
-        return count === 0 ? null : this.findById(subscriptionBundleId);
+        return count === 0 ? null : this.asWritten(subscriptionBundleId, tx);
     }
 
     async unscheduleVersion(
         subscriptionBundleId: string,
         to: string,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null> {
-        const { count } = await this.db().subscriptionBundle.updateMany({
+        const { count } = await this.db(tx).subscriptionBundle.updateMany({
             where: { id: subscriptionBundleId, pendingBundleVersionId: to },
             data: {
                 pendingBundleVersionId: null,
@@ -129,7 +128,7 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
                 ...pendingAgreementColumns(null),
             },
         });
-        return count === 0 ? null : this.findById(subscriptionBundleId);
+        return count === 0 ? null : this.asWritten(subscriptionBundleId, tx);
     }
 
     async listScheduledVersionsDue(asOf: Date): Promise<SubscriptionBundleRecord[]> {

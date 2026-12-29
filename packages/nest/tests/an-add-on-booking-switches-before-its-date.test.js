@@ -17,6 +17,7 @@ import {
 } from '../dist/billing/index.js';
 import {
     ACTOR,
+    NOTHING_DUE_ON_THE_PLAN,
     NOW,
     REPLACEMENT,
     RETIRED,
@@ -27,6 +28,7 @@ import {
     retiring,
     subscriptionOf,
 } from './helpers/add-on-retirement-fixtures.js';
+import { lockOverBookings, recordingFreeze } from './helpers/an-add-on-switch-under-its-lock.js';
 import { sendingPort } from './helpers/version-notices.js';
 import { NAMES_AS_WRITTEN, namesWhere } from './helpers/features-of-the-code.js';
 
@@ -42,16 +44,15 @@ async function announced(options = {}) {
 
 /**
  * The switch over `world`, with what it freezes, invalidates and records.
- * `ahead` are the plans the subscription is set to move to. `whileFreezing`
- * is what happens while the contract is being written; what it throws, the
- * freeze throws. `names` is what features go by today (`namesWhere`).
+ * `ahead` are the plans the subscription is set to move to. `beforeTheLock` is
+ * what another request commits once the switch is decided, before it is written.
+ * `names` is what features go by today (`namesWhere`).
  */
 function switching(
     world,
     {
         noParty = [],
-        freezeFails = false,
-        whileFreezing = null,
+        beforeTheLock = null,
         ahead = [],
         settings = null,
         plansAhead = null,
@@ -63,6 +64,7 @@ function switching(
     const invalidated = [];
     const recorded = [];
     const asked = [];
+    const entitlements = { ...names, invalidateTenant: (tenantId) => invalidated.push(tenantId) };
     const service = new BundleRetirementSwitchService(
         world.service,
         world.catalogue,
@@ -72,21 +74,25 @@ function switching(
             of: async (sub) => [...plansAheadListing(sub), ...ahead],
             inRhythmOf: async (sub) => [...plansAheadListing(sub), ...ahead],
         },
-        { ...names, invalidateTenant: (tenantId) => invalidated.push(tenantId) },
-        {
-            async assertPartyFor(tenantId, intended) {
+        entitlements,
+        recordingFreeze({
+            frozen,
+            asked(tenantId, intended) {
                 asked.push({ tenantId, intended, version: versionOf(world, 'sb-t1') });
                 if (noParty.includes(tenantId)) throw new Error('no party');
             },
-            async freezeOnPlanChange(...args) {
-                if (freezeFails) throw new Error('the contract store is down');
-                await whileFreezing?.();
-                frozen.push(args);
-            },
-        },
+        }),
         { recordDueCharges: async (tenantId) => recorded.push(tenantId) },
         settings,
         catalogs,
+        lockOverBookings({
+            usage: world.usage,
+            store: world.bookingRepository,
+            rows: world.bookingRepository.rows,
+            entitlements,
+            beforeTheLock,
+        }),
+        NOTHING_DUE_ON_THE_PLAN,
     );
     return { service, frozen, invalidated, recorded, asked };
 }
@@ -101,7 +107,7 @@ async function refusedWith(promise) {
     return { status: error.getStatus(), code, params };
 }
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
 describe('the switch before the date', () => {
     test('moves the booking onto the replacement at once and writes the contract that holds its price', async () => {
         const world = await announced();
@@ -246,7 +252,7 @@ describe('the switch before the date', () => {
     });
 });
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
 describe('what the switch refuses', () => {
     test('a booking no retirement waits for: not told, past its date, or switched already', async () => {
         const untold = await announced({ port: sendingPort({ recipients: [], channel: 'email' }) });
@@ -404,7 +410,7 @@ describe('what the switch refuses', () => {
     });
 });
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
 describe('a plan that changes before the date', () => {
     /** t1's subscription with a change to `plan` in `cycle` scheduled to land at `at`. */
     async function changeScheduled(plan, cycle, at) {
@@ -521,151 +527,40 @@ describe('a plan that changes before the date', () => {
     });
 });
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
-describe('a subscription that changes while the switch is decided', () => {
-    test('is refused, the booking put back and no contract written', async () => {
-        const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
-        const world = await announced({ subscriptions });
-        const claim = world.bookingRepository.moveToVersion;
-        world.bookingRepository.moveToVersion = async (...args) => {
-            const moved = await claim(...args);
-            // A cancellation declared after the switch read the subscription.
-            subscriptions[0] = subscriptionOf('t1', {
-                canceledAt: new Date('2026-11-10T09:00:01.000Z'),
-                canceledEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
-            });
-            return moved;
-        };
-        const { service, frozen } = switching(world);
-
-        const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
-
-        assert.deepEqual([answer.status, answer.code], [409, 'SUBSCRIPTION_CHANGED']);
-        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
-        assert.deepEqual(frozen, []);
-    });
-});
-
-// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+// @requirement SC-BUN-112 — A version switch moves an add-on only while its cancellation stands as it was read
 describe('a booking that ended between the switch’s read and its write', () => {
     test('is not moved: the switch is refused, and the booking stays ended on the version retired', async () => {
         const world = await announced();
-        const claim = world.bookingRepository.moveToVersion;
-        const ended = new Date(BEFORE.getTime() - 1000);
-        // Another booking of the tenant's that holds the add-on whole ended
-        // it after the switch read it.
-        world.bookingRepository.moveToVersion = async (...args) => {
-            world.bookingRepository.rows[0] = {
-                ...world.bookingRepository.rows[0],
-                canceledAt: ended,
-                canceledEffectiveAt: ended,
-            };
-            return claim(...args);
-        };
-        const { service, frozen, invalidated, recorded } = switching(world);
-
-        const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
-
-        assert.deepEqual([answer.status, answer.code], [409, 'SUBSCRIPTION_CHANGED']);
-        const booking = world.bookingRepository.rows[0];
-        assert.equal(booking.bundleVersionId, RETIRED.id);
-        assert.deepEqual([booking.canceledAt, booking.canceledEffectiveAt], [ended, ended]);
-        assert.deepEqual([frozen, invalidated, recorded], [[], [], []], 'nothing moved');
-    });
-});
-
-// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
-describe('a booking that ended between its switch and the contract of it', () => {
-    test('is put back, and the switch refused rather than fail', async () => {
-        const world = await announced();
         const { rows } = world.bookingRepository;
-        const { service, recorded } = switching(world, {
-            // The contract reads the bookings running, and finds no line for
-            // the one that moved.
-            whileFreezing: () => {
-                rows[0] = { ...rows[0], canceledAt: BEFORE, canceledEffectiveAt: BEFORE };
-                throw new Error('no line for the version the booking moved onto');
+        const ended = new Date(BEFORE.getTime() - 1000);
+        const { service, frozen, invalidated, recorded } = switching(world, {
+            // Another booking of the tenant's that holds the add-on whole ended it.
+            beforeTheLock: () => {
+                rows[0] = { ...rows[0], canceledAt: ended, canceledEffectiveAt: ended };
             },
         });
 
         const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
 
         assert.deepEqual([answer.status, answer.code], [409, 'SUBSCRIPTION_CHANGED']);
-        assert.equal(rows[0].bundleVersionId, RETIRED.id, 'back on the version it left');
-        assert.deepEqual([rows[0].canceledAt, rows[0].canceledEffectiveAt], [BEFORE, BEFORE]);
-        assert.deepEqual(recorded, []);
+        assert.equal(rows[0].bundleVersionId, RETIRED.id);
+        assert.deepEqual([rows[0].canceledAt, rows[0].canceledEffectiveAt], [ended, ended]);
+        assert.deepEqual([frozen, invalidated, recorded], [[], [], []], 'nothing moved');
+    });
+
+    test('nor is one the store’s write no longer claims', async () => {
+        const world = await announced();
+        world.bookingRepository.moveToVersion = async () => null;
+        const { service, frozen, recorded } = switching(world);
+
+        const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
+
+        assert.deepEqual([answer.status, answer.code], [409, 'SUBSCRIPTION_CHANGED']);
+        assert.deepEqual([frozen, recorded], [[], []]);
     });
 });
 
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
-describe('a switch whose contract cannot be written', () => {
-    test('is put back as well where the subscription cannot be read again', async () => {
-        const world = await announced();
-        const claim = world.bookingRepository.moveToVersion;
-        let claimed = false;
-        world.bookingRepository.moveToVersion = async (...args) => {
-            const moved = await claim(...args);
-            claimed = true;
-            return moved;
-        };
-        const read = world.usage.findForTenant.bind(world.usage);
-        world.usage.findForTenant = async (tenantId) => {
-            if (claimed) throw new Error('the database dropped the connection');
-            return read(tenantId);
-        };
-        const { service, frozen, invalidated } = switching(world);
-
-        await assert.rejects(
-            () => service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE),
-            /dropped the connection/,
-        );
-
-        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
-        assert.deepEqual(frozen, []);
-        assert.deepEqual(invalidated, ['t1', 't1'], 'after the switch, and after putting it back');
-    });
-
-    test('is put back and refused as it came, and nothing has changed', async () => {
-        const world = await announced();
-        const { service, invalidated } = switching(world, { freezeFails: true });
-
-        await assert.rejects(
-            () => service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE),
-            /the contract store is down/,
-        );
-
-        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
-        assert.deepEqual(invalidated, ['t1', 't1'], 'after the switch, and after putting it back');
-    });
-
-    test('is refused as it came where it cannot be put back either', async () => {
-        const world = await announced();
-        const write = world.bookingRepository.moveToVersion;
-        world.bookingRepository.moveToVersion = async (id, from, to) => {
-            if (from === REPLACEMENT.id) throw new Error('the database is gone');
-            return write(id, from, to);
-        };
-
-        await assert.rejects(
-            () =>
-                switching(world, { freezeFails: true }).service.switchNow(
-                    't1',
-                    'sb-t1',
-                    REPLACEMENT.id,
-                    BEFORE,
-                ),
-            /the contract store is down/,
-        );
-
-        assert.equal(
-            versionOf(world, 'sb-t1'),
-            REPLACEMENT.id,
-            'left on the replacement, and said',
-        );
-    });
-});
-
-// @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
+// @requirement SC-BUN-106 — A booking may switch to the replacement before its date, at no more than it paid
 describe('the cancellation without the minimum term, once switched', () => {
     test('is over: the retirement no longer waits for the booking', async () => {
         const world = await announced();
@@ -737,7 +632,7 @@ describe('a replacement the plan and the other add-ons came to hold whole after 
     const exportOf = (overrides = {}) =>
         bookingOf('t1', { id: 'sb-t1-export', bundleVersionId: EXPORT.id, ...overrides });
 
-    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+    // @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
     test('is refused, naming the plan and the add-on that hold it and the date it ends on instead', async () => {
         const world = await coveredAfterTheNotice(['STANDARD_FEATURE', 'REPORTS'], [exportOf()]);
         const { service, frozen } = switching(world, { catalogs: STANDARD_NAMED });
@@ -753,7 +648,7 @@ describe('a replacement the plan and the other add-ons came to hold whole after 
         assert.deepEqual(frozen, []);
     });
 
-    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
+    // @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
     test('is refused as moving on the date all the same where the replacement adds to a quota', async () => {
         const world = await coveredAfterTheNotice(
             ['STANDARD_FEATURE', 'REPORTS', 'EXPORT'],

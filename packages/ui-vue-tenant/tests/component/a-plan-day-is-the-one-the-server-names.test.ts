@@ -260,6 +260,7 @@ describe('the retirement of the version the tenant is on', () => {
         lastDayToCancel: '2026-12-29',
         addOnsEnding: [],
         addOnsOverlapping: [],
+        addOnsRepriced: [],
     };
 
     function card(switchTerms: RetirementSwitchTerms | null = null) {

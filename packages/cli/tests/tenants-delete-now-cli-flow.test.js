@@ -168,7 +168,7 @@ describe('looking at a deletion before it is begun', () => {
         assert.ok(nextCallIn(stdout).includes((await standing(tenant, WEEKS_AFTER)).digest));
     });
 
-    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
     test('of a tenant whose change of plan is due and not made says what deleting it loses', async () => {
         const tenant = await anInstallation();
         await leaveAChangeDue(tenant, TENANT.id);
@@ -186,7 +186,7 @@ describe('looking at a deletion before it is begun', () => {
         assert.ok(kindsIn(stdout).includes('due'));
     });
 
-    // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+    // @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
     const eur = (amountNet) => [{ currency: 'EUR', amountNet }];
     const LOST_SINCE_THE_CHANGE =
         'a change of its plan is due and not made, so nothing is charged since the date of the change';
@@ -247,7 +247,7 @@ describe('looking at a deletion before it is begun', () => {
         });
     }
 
-    // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+    // @requirement SC-ADM-079 — Before a deletion by hand the operator reads how much is not charged yet
     test('of a tenant of which nothing is open says nothing of it', async () => {
         const { command } = deletingIn(await anInstallation());
 
@@ -256,7 +256,7 @@ describe('looking at a deletion before it is begun', () => {
         assert.doesNotMatch(stdout, /Not (charged|credited|renewed)/);
     });
 
-    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
     test('of a tenant whose account cannot be read says that nobody knows what is lost', async () => {
         const tenant = await anInstallation();
         tenant.charges.break();

@@ -122,6 +122,11 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     endAtOnceBodySubscription: string;
     /** `{addOn}` ends at `{date}`. */
     endAtOnceBodyAddOn: string;
+    /**
+     * What the end still charges for the time before it: `{from}`, `{lastDay}` and
+     * `{amount}`, net. Said above the credit, which it is not set off against.
+     */
+    endAtOnceOpenPeriods: string;
     /** `{amount}` is credited, net. */
     endAtOnceCredit: string;
     endAtOnceNoCredit: string;
@@ -167,6 +172,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     bundlePreviewProratedNow: string;
     bundlePreviewProrationDays: string;
     bundlePreviewNextPeriod: string;
+    /**
+     * An add-on booked while the plan version is being retired: from
+     * `{from}` the subscription continues on `{plan}`, version `{version}`,
+     * and `{bundleName}` costs `{price}` from `{date}`.
+     */
+    bundlePreviewPriceAtRetirement: string;
     bundlePreviewTrialNote: string;
     /** Where no prorated amount is due today, whatever the reason. */
     bundlePreviewNoPrice: string;
@@ -238,6 +249,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /** `{date}` is the last day a cancellation needs no notice. */
     versionRetiredCancel: string;
     versionRetiredNoAction: string;
+    /**
+     * An add-on that costs another amount beside the replacement: `{bundleName}`
+     * costs `{held}` until then, and `{price}` from `{date}`, the first day of
+     * its first period at that price.
+     */
+    versionRetiredAddOnPrice: string;
     /** The free switch to the replacement, before the date. */
     versionRetiredSwitch: string;
     /** `{version}` is the replacement's version. */
@@ -249,6 +266,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     versionRetiredSwitchHeld: string;
     /** The same price or less: `{price}` applies from the next period, which starts on `{date}`. */
     versionRetiredSwitchNextPeriod: string;
+    /**
+     * An add-on that costs more beside the replacement: `{bundleName}` costs
+     * `{held}` up to and including `{day}`, and `{price}` from `{date}`, the
+     * first day of its first period at that price.
+     */
+    versionRetiredSwitchAddOnHeld: string;
     versionRetiredSwitchCancelLapses: string;
     versionRetiredSwitchConfirm: string;
     /** After the switch; `{version}` is the replacement's version. */
@@ -359,6 +382,14 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     addOnEnds: string;
     /** An add-on a change ends where nothing paid is left to credit: `{bundleName}`, `{coveredBy}`. */
     addOnEndsNothingToCredit: string;
+    /**
+     * An add-on a change ends as of the date its plan version was to be
+     * replaced by one that includes it, where nobody made that move:
+     * `{bundleName}`, `{coveredBy}`, `{date}` and `{amount}`, the credit.
+     */
+    addOnEndedAtRetirement: string;
+    /** As `addOnEndedAtRetirement`, where nothing paid is left to credit. */
+    addOnEndedAtRetirementNothingToCredit: string;
     /**
      * An add-on a change scheduled for later ends on the day it takes effect,
      * crediting nothing: `{bundleName}`, `{coveredBy}`, `{date}`.
@@ -498,6 +529,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     billingAddressIncomplete: string;
     /** `{reason}` is the tax adapter's own sentence. */
     billingDetailsTaxRefusal: string;
+    /**
+     * Around the reason another plan, or a return, is refused with while the
+     * change scheduled before it is due and cannot be made: `{plan}` is the plan
+     * that change leads to, `{reason}` the sentence of the refusal.
+     */
+    scheduledChangeNotMade: string;
     /** In place of a tax identifier the subscriber has none of. */
     billingDetailsNotStated: string;
     /** Why the name and the tax identifiers are not a form: the operator corrects them. */
@@ -886,6 +923,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     endAtOnceBodySubscription:
         'Ihr Abonnement und alle Zusatzpakete enden sofort, am {date}. Ab dann können Sie nichts mehr davon nutzen.',
     endAtOnceBodyAddOn: '{addOn} endet sofort, am {date}. Ihr Abonnement läuft weiter.',
+    endAtOnceOpenPeriods:
+        'Für die Zeit vom {from} bis {lastDay} haben wir Ihnen {amount} netto noch nicht berechnet. Das holen wir mit dem Ende nach und stellen es gesondert in Rechnung.',
     endAtOnceCredit:
         'Für die bereits bezahlte Zeit danach werden Ihrem Konto {amount} netto gutgeschrieben.',
     endAtOnceNoCredit: 'Für die Zeit danach wurde nichts berechnet; es gibt nichts gutzuschreiben.',
@@ -922,6 +961,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     bundlePreviewProratedNow: 'Heute anteilig fällig',
     bundlePreviewProrationDays: 'Tage',
     bundlePreviewNextPeriod: 'Regulär ab dem nächsten Abrechnungszeitraum',
+    bundlePreviewPriceAtRetirement:
+        'Ab dem {from} läuft Ihr Abonnement auf {plan} (Version {version}) weiter. {bundleName} kostet dann ab dem {date} {price}.',
     bundlePreviewTrialNote:
         'Während der Testphase fällt nichts an. Die Abrechnung beginnt mit dem ersten bezahlten Zeitraum.',
     bundlePreviewNoPrice: 'Heute wird nichts berechnet.',
@@ -990,12 +1031,16 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Bis einschließlich {date} können Sie ohne Kündigungsfrist zum Ende Ihres laufenden Abrechnungszeitraums kündigen.',
     versionRetiredNoAction:
         'Wenn Sie nichts tun, läuft Ihr Abonnement ab dann auf der neuen Version weiter.',
+    versionRetiredAddOnPrice:
+        'Ihr Zusatzpaket {bundleName} kostet bis dahin weiter {held}, ab dem {date} {price}.',
     versionRetiredSwitch: 'Jetzt wechseln',
     versionRetiredSwitchTitle: 'Jetzt zu Version {version} wechseln?',
     versionRetiredSwitchHeld:
         'Ihr Abonnement läuft ab sofort auf {plan} (Version {version}). Bis einschließlich {day} zahlen Sie weiter {held}, ab {date} {price}.',
     versionRetiredSwitchNextPeriod:
         'Ihr Abonnement läuft ab sofort auf {plan} (Version {version}). Ab Ihrem nächsten Abrechnungszeitraum am {date} zahlen Sie {price}.',
+    versionRetiredSwitchAddOnHeld:
+        'Ihr Zusatzpaket {bundleName} kostet bis einschließlich {day} weiter {held}, ab {date} {price}.',
     versionRetiredSwitchCancelLapses:
         'Mit dem Wechsel entfällt die Kündigung ohne Frist. Ihre Laufzeit bleibt, wie sie ist.',
     versionRetiredSwitchConfirm: 'Wechsel bestätigen',
@@ -1085,6 +1130,10 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     addOnEnds:
         '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen {amount} an.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_DE.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    addOnEndedAtRetirement:
+        '{bundleName} sollte ab dem {date} in {coveredBy} enthalten sein, weil Ihre bisherige Version eingestellt wird. Ihr Zusatzpaket endet deshalb rückwirkend zu diesem Tag, und für die Zeit danach rechnen wir Ihnen {amount} an. Enthält Ihre neue Auswahl es nicht, können Sie es danach neu buchen.',
+    addOnEndedAtRetirementNothingToCredit:
+        ERROR_MESSAGES_DE.ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
         '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket am {date}, wenn der Wechsel wirksam wird.',
     addOnEndsAtRetirement:
@@ -1171,6 +1220,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Ihre Rechnungsadresse ist noch nicht vollständig. Bitte ergänzen Sie unter „{section}“: {fields}.',
     billingDetailsTaxRefusal:
         'Für Ihren Fall können wir die Umsatzsteuer noch nicht berechnen ({reason}). Bitte melden Sie sich bei uns.',
+    scheduledChangeNotMade:
+        'Ihr vorgemerkter Wechsel zu {plan} konnte noch nicht ausgeführt werden, deshalb wurde nichts geändert. Grund: {reason}',
     billingDetailsNotStated: 'nicht angegeben',
     billingDetailsIdentityNote:
         'Firmenname und Steuernummern ändern wir auf Anfrage, denn auf sie lauten Ihre Verträge und Rechnungen.',
@@ -1409,6 +1460,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     endAtOnceBodySubscription:
         'Your subscription and every add-on end at once, on {date}. From then on, nothing it includes can be used.',
     endAtOnceBodyAddOn: '{addOn} ends at once, on {date}. Your subscription continues.',
+    endAtOnceOpenPeriods:
+        'We have not yet charged you {amount} net for {from} to {lastDay}. We do so as it ends and invoice it separately.',
     endAtOnceCredit:
         '{amount} net for the time already paid after that is credited to your account.',
     endAtOnceNoCredit:
@@ -1446,6 +1499,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     bundlePreviewProratedNow: 'Prorated amount due today',
     bundlePreviewProrationDays: 'days',
     bundlePreviewNextPeriod: 'Regular price from the next period',
+    bundlePreviewPriceAtRetirement:
+        'From {from} your subscription continues on {plan} (version {version}). {bundleName} then costs {price} from {date}.',
     bundlePreviewTrialNote:
         'Nothing is charged during the trial — billing starts with the first paid period.',
     bundlePreviewNoPrice: 'Nothing is charged today.',
@@ -1514,12 +1569,16 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'Up to and including {date}, you may cancel without notice, for the end of your current period.',
     versionRetiredNoAction:
         'If you do nothing, your subscription continues on the new version from then on.',
+    versionRetiredAddOnPrice:
+        'Your add-on {bundleName} keeps costing {held} until then, and {price} from {date}.',
     versionRetiredSwitch: 'Switch now',
     versionRetiredSwitchTitle: 'Switch to version {version} now?',
     versionRetiredSwitchHeld:
         'Your subscription continues on {plan} (version {version}) from now on. Up to and including {day} you keep paying {held}, from {date} {price}.',
     versionRetiredSwitchNextPeriod:
         'Your subscription continues on {plan} (version {version}) from now on. From your next period on {date}, you pay {price}.',
+    versionRetiredSwitchAddOnHeld:
+        'Your add-on {bundleName} keeps costing {held} up to and including {day}, and {price} from {date}.',
     versionRetiredSwitchCancelLapses:
         'With the switch, cancelling without notice is no longer available. Your term stays as it is.',
     versionRetiredSwitchConfirm: 'Confirm switch',
@@ -1608,6 +1667,10 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     addOnEnds:
         '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {amount} for the time after that.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_EN.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    addOnEndedAtRetirement:
+        '{bundleName} was to be included in {coveredBy} from {date}, as your current version is retired. Your add-on therefore ends as of that day, and we credit you {amount} for the time after that. If your new choice does not include it, you can book it again afterwards.',
+    addOnEndedAtRetirementNothingToCredit:
+        ERROR_MESSAGES_EN.ADD_ON_ENDED_AT_RETIREMENT_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
         '{bundleName} is included in {coveredBy}, so your add-on ends on {date}, when the change takes effect.',
     addOnEndsAtRetirement:
@@ -1693,6 +1756,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'Your billing address is not complete yet. Please add under “{section}”: {fields}.',
     billingDetailsTaxRefusal:
         'We cannot work out the VAT for your case yet ({reason}). Please get in touch with us.',
+    scheduledChangeNotMade:
+        'Your scheduled change to {plan} could not be made yet, so nothing was changed. Reason: {reason}',
     billingDetailsNotStated: 'not stated',
     billingDetailsIdentityNote:
         'We change the company name and tax identifiers on request, because your contracts and invoices are made out to them.',
@@ -1912,6 +1977,8 @@ export interface PlanChangeWizardI18n extends TaxNoteI18n, IssueSentenceI18n {
     subscriptionChanged: string;
     addOnEnds: string;
     addOnEndsNothingToCredit: string;
+    addOnEndedAtRetirement: string;
+    addOnEndedAtRetirementNothingToCredit: string;
     addOnEndsWhenChangeTakesEffect: string;
     addOnOverlaps: string;
     addOnDueAfterCredit: string;
@@ -1933,6 +2000,8 @@ export function addOnCreditsOnConfirmingI18n(i18n: TenantPlanSectionI18n): AddOn
     return {
         addOnEnds: i18n.addOnEndsOnConfirming,
         addOnEndsNothingToCredit: i18n.addOnEndsOnConfirmingNothingToCredit,
+        addOnEndedAtRetirement: i18n.addOnEndedAtRetirement,
+        addOnEndedAtRetirementNothingToCredit: i18n.addOnEndedAtRetirementNothingToCredit,
         addOnEndsWhenChangeTakesEffect: i18n.addOnEndsWhenChangeTakesEffect,
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,
@@ -2026,6 +2095,8 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         subscriptionChanged: i18n.wizardSubscriptionChanged,
         addOnEnds: i18n.addOnEnds,
         addOnEndsNothingToCredit: i18n.addOnEndsNothingToCredit,
+        addOnEndedAtRetirement: i18n.addOnEndedAtRetirement,
+        addOnEndedAtRetirementNothingToCredit: i18n.addOnEndedAtRetirementNothingToCredit,
         addOnEndsWhenChangeTakesEffect: i18n.addOnEndsWhenChangeTakesEffect,
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,
@@ -2042,6 +2113,7 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         billingDetailsTitle: i18n.billingDetailsTitle,
         billingAddressIncomplete: i18n.billingAddressIncomplete,
         billingDetailsTaxRefusal: i18n.billingDetailsTaxRefusal,
+        scheduledChangeNotMade: i18n.scheduledChangeNotMade,
         requestFailed: i18n.requestFailed,
         billingDetailsAddressLine1: i18n.billingDetailsAddressLine1,
         billingDetailsAddressLine2: i18n.billingDetailsAddressLine2,

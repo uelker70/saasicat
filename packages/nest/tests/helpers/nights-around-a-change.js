@@ -232,7 +232,7 @@ export const takesTheOffer = (at) => [
     at,
     (tenant) => askedAgainWhereItMoved(tenant, () => tenant.takeTheOffer()),
 ];
-export const books = (version, at) => [at, (tenant) => tenant.book(version)];
+export const books = (version, at) => [at, (tenant) => tenant.booksPastWhatIsDue(version)];
 export const endsTheAddOn = (version, at) => [at, (tenant) => tenant.endsAddOn(version)];
 /** The contract is written again for the subscription as it stands. */
 export const writesTheContractAgain = (at, terms) => [at, (tenant) => writtenAgain(tenant, terms)];

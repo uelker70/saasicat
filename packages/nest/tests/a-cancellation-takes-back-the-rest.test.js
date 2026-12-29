@@ -13,7 +13,14 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { invoiceCancellationAudit } from '../dist/billing/index.js';
-import { MAY, anAprilInvoiced, archive, on, standard } from './helpers/an-invoiced-account.js';
+import {
+    APRIL,
+    MAY,
+    anAprilInvoiced,
+    archive,
+    on,
+    standard,
+} from './helpers/an-invoiced-account.js';
 import { discountLine, line, planReductionLine } from './helpers/charge-journal.js';
 
 const END = on('04-20');
@@ -49,6 +56,32 @@ async function cancelledThenEnded(owed, options) {
     await world.cancel(world.april, owed, on('04-18'));
     await world.endedAtOnce(END);
     return world;
+}
+
+/**
+ * The add-on ended at `at` by a change that holds it whole, whose contract is
+ * written at `writtenAt`, and the run that credits its rest: that contract.
+ */
+async function endedByAChange({ account, run }, { at, writtenAt }) {
+    await account.supersede(writtenAt);
+    const contract = await account.contract({
+        effectiveFrom: writtenAt,
+        lineItems: [
+            standard(),
+            line('discount', `covered-add-on:booking-1:${at.toISOString()}`, 0, {
+                metadata: {
+                    generated: true,
+                    source: 'covered-add-on',
+                    subscriptionBundleId: 'booking-1',
+                    bundleVersionId: 'bv-archive',
+                    endedAt: at.toISOString(),
+                },
+            }),
+        ],
+    });
+    account.endedByChange(at, 'booking-1');
+    await run(writtenAt);
+    return contract;
 }
 
 /** The invoices the next invoice run issues, each as what its lines say. */
@@ -308,26 +341,7 @@ describe('an add-on’s rest falls with the add-on’s charge', () => {
 
     test('ended by a change that holds it whole: taken back under the contract that credited it', async () => {
         const world = await anAprilInvoiced({ lines: WITH_ARCHIVE() });
-        const { account } = world;
-        const change = on('04-16');
-        await account.supersede(change);
-        const changed = await account.contract({
-            effectiveFrom: change,
-            lineItems: [
-                standard(),
-                line('discount', `covered-add-on:booking-1:${change.toISOString()}`, 0, {
-                    metadata: {
-                        generated: true,
-                        source: 'covered-add-on',
-                        subscriptionBundleId: 'booking-1',
-                        bundleVersionId: 'bv-archive',
-                        endedAt: change.toISOString(),
-                    },
-                }),
-            ],
-        });
-        account.endedByChange(change, 'booking-1');
-        await world.run(change);
+        const changed = await endedByAChange(world, { at: on('04-16'), writtenAt: on('04-16') });
         assert.deepEqual(world.of('credit'), [['bundle', '2026-04-16', -5]]);
 
         await world.cancel(world.april, { bundle: 0 }, CANCELLED);
@@ -336,6 +350,82 @@ describe('an add-on’s rest falls with the add-on’s charge', () => {
         const entry = world.installation.journal.find((row) => row.origin === 'restTakenBack');
         assert.equal(entry.contractId, changed.id);
         assert.equal(world.asks(), 49);
+    });
+});
+
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
+describe('an add-on at 15 ended at once on the 16th, then from the 1st by a change made late', () => {
+    const LATE = on('04-18');
+    const WITH_ARCHIVE = () => [standard(), archive(15)];
+
+    /** Ended twice and credited 7.50 each time, `between` the two. */
+    async function endedTwice({ between = async () => {} } = {}) {
+        const world = await anAprilInvoiced({ lines: WITH_ARCHIVE() });
+        world.account.endAtOnce(on('04-16'), 'booking-1');
+        await world.run(on('04-16'));
+        await between(world);
+        await endedByAChange(world, { at: APRIL, writtenAt: LATE });
+        return world;
+    }
+
+    for (const [owed, takenBack] of [
+        // The 16th on was credited at 7.50 and is worth 5.00; so are the days before it.
+        [10, [2.5, 2.5]],
+        [5, [5, 5]],
+        [0, [7.5, 7.5]],
+        // Half of the 5.01 not owed rounds to 2.51; the days before the 16th lose what is left of it.
+        [9.99, [2.51, 2.5]],
+    ]) {
+        test(`April cancelled, the add-on owed at ${owed}: each credit gives back what its own days lose`, async () => {
+            const world = await endedTwice();
+            assert.equal(world.asks(), 49, 'premise: the add-on is credited whole');
+
+            await world.cancel(world.april, { bundle: owed }, CANCELLED);
+
+            assert.deepEqual(world.of('restTakenBack'), [
+                ['bundle', '2026-04-16', takenBack[0]],
+                ['bundle', '2026-04-01', takenBack[1]],
+            ]);
+            assert.equal(world.asks(), 49);
+            await world.invoiced(NEXT_RUN);
+            assert.equal(world.documentsSay(), 49, 'the documents say what the account says');
+            assert.deepEqual(await world.account.charge(LATER), [], 'a run finds nothing left');
+        });
+
+        test(`April cancelled between the two ends, the add-on owed at ${owed}, comes to the same`, async () => {
+            const world = await endedTwice({
+                between: ({ april, cancel }) => cancel(april, { bundle: owed }, on('04-17')),
+            });
+
+            assert.equal(world.asks(), 49);
+        });
+    }
+
+    test('cancelled again at less: each cancellation takes back its own part', async () => {
+        const world = await endedTwice();
+        const { replacement } = await world.cancel(world.april, { bundle: 10 }, CANCELLED);
+
+        await world.cancel(replacement, { bundle: 5 }, LATER);
+
+        assert.deepEqual(
+            world.of('restTakenBack').map(([, , amount]) => amount),
+            [2.5, 2.5, 2.5, 2.5],
+        );
+        assert.equal(world.asks(), 49);
+    });
+
+    test('a take-back the operator says is not owed stays waived for both', async () => {
+        const world = await endedTwice();
+        const { replacement } = await world.cancel(world.april, { bundle: 10 }, CANCELLED);
+        for (const takenBack of await world.invoiced(NEXT_RUN)) {
+            await world.cancel(takenBack, 0, LATER);
+        }
+        assert.equal(world.asks(), 44, 'premise: the 5.00 stay with the customer');
+
+        await world.cancel(replacement, { bundle: 0 }, LATER);
+
+        assert.equal(world.asks(), 44);
     });
 });
 

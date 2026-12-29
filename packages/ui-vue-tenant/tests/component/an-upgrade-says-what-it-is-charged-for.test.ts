@@ -9,7 +9,7 @@ import type { BillingCycleStr, CatalogPlan, PlanChangePreviewShape } from '@saas
 import { addOnCredits } from '../../src/plan/add-on-credits';
 import { dayAsInstant } from '../../src/day-as-instant.js';
 import type { MessagePart } from '../../src/message-parts';
-import { addOnsSaidIn } from './support/add-ons-of-a-switch.js';
+import { SAID, addOnsSaidIn, endedAtRetirement } from './support/add-ons-of-a-switch.js';
 import {
     DEFERRED_UPGRADE,
     IMMEDIATE_UPGRADE,
@@ -241,7 +241,7 @@ function timesSaid(text: string, sentence: string): number {
 const A_ENDS =
     'DMS is included in Business. Your add-on ends with this change, and we credit you € 7.50 for the time after that.';
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('a change says which add-ons it ends and what it credits for them', () => {
     test('one add-on (Example A): what it is credited, and what is left to pay today', async () => {
         const { panel, toConfirmation } = await atThePreview({
@@ -262,6 +262,38 @@ describe('a change says which add-ons it ends and what it credits for them', () 
         const summary = await toConfirmation();
         expect(summary.textContent).toContain(A_ENDS);
         expect(summary.querySelector('.sp-addon-credits__total')?.textContent).toContain('€ 17.50');
+    });
+
+    // @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+    test('an add-on that ended on the date of a retirement nobody made: since when, once', async () => {
+        const { panel, toConfirmation } = await atThePreview(
+            {
+                ...IMMEDIATE_UPGRADE,
+                addOnsEnding: [endedAtRetirement(7.74)],
+                creditCurrency: 'EUR',
+                dueNet: 10.45,
+                warnings: [
+                    {
+                        code: 'ADD_ON_ENDED_AT_RETIREMENT',
+                        message: 'DMS ended on 16 December.',
+                        params: {
+                            bundleName: 'DMS',
+                            coveredBy: 'Standard Plus',
+                            date: '2026-12-16',
+                            creditNet: '7.74',
+                            currency: 'EUR',
+                        },
+                        dayParams: ['date'],
+                    },
+                ],
+            },
+            { locale: 'de' },
+        );
+
+        const sentence = SAID.dmsEndedAtRetirement.replace('€ 7.74', '7,74 €');
+        expect(addOnsSaidIn(panel).lines).toEqual([sentence]);
+        expect(timesSaid(panel.textContent ?? '', 'DMS sollte ab dem')).toBe(1);
+        expect((await toConfirmation()).textContent).toContain(sentence);
     });
 
     test('two add-ons (Example B): one sentence each, one amount left to pay', async () => {
@@ -420,7 +452,7 @@ describe('a change says which add-ons it ends and what it credits for them', () 
     });
 });
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the confirmation says once what tax the change is charged at', () => {
     test('the rate, and the gross due today, beneath the amounts', async () => {
@@ -501,7 +533,7 @@ describe('a change refused because the subscription moved meanwhile', () => {
     });
 });
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('what the add-on lines read, from the amounts the server named', () => {
     const strings = i18n;
     const formats = {
@@ -880,7 +912,7 @@ describe('what a change settles on the contract it leaves is said beside what it
 // above the confirmation. Other charges for the same days can be invoiced
 // already, so the sentence speaks of the amount alone.
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
-// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
 describe('an upgrade names what it still charges for the time before it', () => {
     const DMS_ENDS: PlanChangePreviewShape = {
         ...IMMEDIATE_UPGRADE,

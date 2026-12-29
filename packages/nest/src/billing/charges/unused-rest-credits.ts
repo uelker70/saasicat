@@ -10,6 +10,10 @@
 // credited whole. Where the end is credited decides only the contract and the
 // line the credit is written under, never how much.
 //
+// A period can be credited twice: an add-on ended at once ends sooner still once
+// a change made late turns out to have included it from its date. The second
+// credit is then what the first left of the rest (`restToSetOff`).
+//
 // The same rest is what a plan period opened inside one already charged sets
 // off — an upgrade into a longer rhythm, or a return while the period ran —
 // once, and less whatever of it was credited already (`period-set-off.ts`,
@@ -24,10 +28,12 @@ import {
     chargedDays,
     bookingPeriods,
     cents,
+    creditedCentsOf,
     laterOf,
     owedOfOthers,
     planPeriods,
     remainingDays,
+    restCreditsOf,
     sumInCents,
     withdrawalReductionsIn,
     type AccountContracts,
@@ -112,7 +118,8 @@ export function creditedUnderOf(
  * Credits the unused rest of each period a line that ended cuts short: the
  * plan and every booking where the subscription ended, the booking alone
  * where only it did. Net of every discount the period carried but a
- * withdrawal's reduction, which takes back its own days.
+ * withdrawal's reduction, which takes back its own days, and less whatever of it
+ * was credited already.
  */
 export function unusedRestCredits(
     input: ChargeDerivationInput,
@@ -130,7 +137,7 @@ export function unusedRestCredits(
     for (const { periods, ending } of lines) {
         if (!ending) continue;
         for (const period of periodsCutShort(periods, ending.at)) {
-            const credit = unusedRestOf(period, ending.at, entries, input);
+            const credit = restToSetOff(period, ending.at, entries, input);
             if (credit > 0) credits.push(...creditEntry(input, period, ending, credit));
         }
     }
@@ -150,7 +157,27 @@ function periodsCutShort(periods: readonly LinePeriod[], at: Date): LinePeriod[]
     return holding ? [holding, ...after] : after;
 }
 
-/** The unused rest of `period` from `at`, in cents, never more than the period still costs. */
+/**
+ * What an end of `period` at `at` still credits, or a period opened inside it
+ * sets off of it, in cents: its unused rest from `at`, less what was credited of
+ * it already. Never below nothing.
+ */
+export function restToSetOff(
+    period: ChargedPeriod,
+    at: Date,
+    entries: readonly AccountEntry[],
+    input: AccountContracts,
+): number {
+    const credited = creditedCentsOf(restCreditsOf(period, entries), entries);
+    return Math.max(0, unusedRestOf(period, at, entries, input) - credited);
+}
+
+/**
+ * The unused rest of `period` from `at`, in cents, never more than the period
+ * still costs. What was credited of it already is not taken off: an end takes off
+ * all of it (`restToSetOff`), a cancellation that moves the credits themselves
+ * only what it moved of the others (`movesOfCancellation`).
+ */
 export function unusedRestOf(
     period: ChargedPeriod,
     at: Date,

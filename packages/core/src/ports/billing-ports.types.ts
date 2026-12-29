@@ -411,31 +411,31 @@ export interface SubscriptionBundleRepository {
      * `from` any more, where its cancellation does not stand as
      * `options.whileCancellation` says it was read, or where it is gone.
      * Nothing else changes: its period, its terms, its rhythm and its
-     * cancellation stay as they are. Conditional on `from`, so a move and the
-     * put-back of a move that could not write its contract never write over
-     * each other, nor two runs over one booking.
+     * cancellation stay as they are. Conditional on `from`, so no two writes
+     * move one booking off the same version.
      *
      * `options.whileCancellation` is the cancellation the caller read the
-     * booking with — none, or the moment it was declared and the moment it
-     * takes effect — and a condition of the same write: where the booking
-     * ended, was cancelled, or had its cancellation taken back or moved to
-     * another day since that read, nothing is written. A booking read as
-     * cancelled for a later day, and still so, moves and keeps its
-     * cancellation. Every path that reads a booking and then moves it as a
-     * decision of its own hands it in: a newer version taken at once, the
-     * early switch to a retirement's replacement, and the run that makes a
-     * switch scheduled for the end of a term. Two writes leave it out, and
-     * move a booking whatever its cancellation: the put-back of a move whose
-     * contract could not be written, which has to succeed, and a retirement's
-     * move on its date, which takes along a booking cancelled for a later
-     * day. Absent, the cancellation does not matter. A store that ignores it
-     * moves the booking whatever its cancellation: one that ended between the
-     * caller's read and this write then stands ended and on `to`. The platform
-     * puts it back where the contract of the switch cannot be written; in a
-     * trial, where a switch writes no contract, it stays so.
+     * booking with — none, or the moment it was declared and the moment it takes
+     * effect — and a condition of the same write: where the booking ended, was
+     * cancelled, or had its cancellation taken back or moved to another day
+     * since that read, nothing is written. A booking read as cancelled for a
+     * later day, and still so, moves and keeps its cancellation. Every path that
+     * reads a booking and then moves it as a decision of its own hands it in: a
+     * newer version taken at once, the early switch to a retirement's
+     * replacement, a retirement's move on its date, and the run that makes a
+     * switch scheduled for the end of a term. Absent, the cancellation does not
+     * matter. A store that ignores it moves the booking whatever its
+     * cancellation: one that ended between the caller's read under the lock on
+     * the subscription and this write then stands ended and on `to`. Where the
+     * booking moved before that lock, the platform refuses a switch a tenant
+     * takes at once, and decides a run's move again.
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `cancel`'s do, and a null leaves the transaction usable; a store that
+     * ignores `tx` moves the booking for good even where the caller rolls back.
      *
      * An add-on retirement moves a booking at its date, and a subscriber by
-     * taking a newer version offered (`SC-BUN-058`). Optional, so a repository
+     * taking a newer version offered (`SC-BUN-107`). Optional, so a repository
      * written before it keeps working; retiring an add-on version over one
      * without it is refused at start-up, and no newer version is offered.
      */
@@ -447,6 +447,7 @@ export interface SubscriptionBundleRepository {
             /** The cancellation the caller read the booking with: the write is conditional on it. */
             whileCancellation?: BookingCancellationRead;
         },
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Schedules the booking `subscriptionBundleId` to continue on the add-on
@@ -464,7 +465,11 @@ export interface SubscriptionBundleRepository {
      * cancellation taken back or moved to another day since. Absent, the
      * cancellation does not matter. A store that ignores it schedules the
      * switch whatever the cancellation; the run clears the switch of a booking
-     * that has ended by its moment (`SC-BUN-081`).
+     * that has ended by its moment (`SC-BUN-110`).
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `moveToVersion`'s do; a store that ignores `tx` leaves the switch
+     * scheduled even where the caller rolls back.
      *
      * Optional, and so are the two methods after it: without all three, a
      * newer version that takes something away is not offered.
@@ -480,15 +485,24 @@ export interface SubscriptionBundleRepository {
             /** The cancellation the caller read the booking with: the write is conditional on it. */
             whileCancellation?: BookingCancellationRead;
         },
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Clears the switch scheduled for the booking `subscriptionBundleId`, and
      * answers it as it now stands; null where no switch to `to` is scheduled
      * any more, or it is gone. Its version stays as it is.
+     *
+     * The run that makes the switch, or ends the booking in its place, clears it
+     * on the transaction it writes that and its contract on.
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `moveToVersion`'s do; a store that ignores `tx` drops the switch the
+     * subscriber took even where the caller rolls back.
      */
     unscheduleVersion?(
         subscriptionBundleId: string,
         to: string,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Every booking, in every tenant and whatever its state, with a switch
@@ -579,8 +593,9 @@ export interface SubscriptionBundleRepository {
      * The platform calls it while the application's renewal is late, for every
      * booking whose periods a change charges first: all of them where the
      * change opens a billing window of the plan's own, and those it ends where
-     * it runs in the same rhythm or is a newer version of the plan. The
-     * booking's row has to name the last period charged. Left on the one
+     * it runs in the same rhythm, is a newer version of the plan, or is the
+     * early switch to a retired version's replacement. The booking's row has
+     * to name the last period charged. Left on the one
      * before, the next renewal would count on from there by the plan's new day,
      * into days that are charged already; and where the change is refused once
      * it charged, a cancellation would end the booking before a period it paid.
@@ -2327,7 +2342,7 @@ export interface SubscriptionUsagePort {
      * reads it inside the RLS bypass to find the subscription of each booking
      * an add-on retirement reaches, and what keeps a tenant due for deletion:
      * a pilot (`SC-PRIV-030`), read from `isPilot`, and a change of plan that is
-     * due and not made (`SC-PRIV-033`), read from `status`, `billingCycle`, the
+     * due and not made (`SC-PRIV-034`), read from `status`, `billingCycle`, the
      * two cancellation dates and the pending plan, rhythm and moment. So each is
      * the whole record, as `findForTenant` reads it: a scheduled change left out
      * reads as none, and the tenant is deleted with what it owes uncharged.
@@ -2501,17 +2516,6 @@ export interface ImmediatePlanChangeInput {
      * one they scheduled before.
      */
     keepsPendingChange?: boolean;
-    /**
-     * `true`: the write puts back a binding the subscription held a moment
-     * before, so `quotedPlanVersionId` counts whether or not it still takes
-     * bookings — it has to be a version of `planId`, nothing more. A
-     * retirement's move or switch passes it to bind the subscription back to
-     * the version retired, where the contract that has to come with the move
-     * could not be written: that version is off sale, often by its own end, and
-     * undoing a move is not a booking (`SC-PLAN-016` asks only of one). Left
-     * out, a version that no longer takes bookings is not bound.
-     */
-    restoresQuotedVersion?: boolean;
 }
 
 /** Input for `schedulePlanChange` (change at period end). */
