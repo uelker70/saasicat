@@ -21,6 +21,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readdirSync,
     rmSync,
     writeFileSync,
 } from 'node:fs';
@@ -401,12 +402,24 @@ describe('the shards of a suite are not joined', () => {
             /apple: the shards measured no source/,
         ],
         [
-            'where the raw data of what they measured is gone',
+            'where the raw data of one process of one shard is gone',
+            ({ root }) => {
+                const raw = kept(root, '2-of-2', 'raw');
+                rmSync(join(raw, readdirSync(raw)[0]));
+            },
+            /apple: shard 2-of-2 is not complete/,
+        ],
+        [
+            'where all raw data of one shard is gone',
+            ({ root }) => rmSync(kept(root, '2-of-2', 'raw'), { recursive: true }),
+            /apple: shard 2-of-2 is not complete/,
+        ],
+        [
+            'where the raw data says nothing of what they measured',
             ({ root }) => {
                 for (const shard of ['1-of-2', '2-of-2']) {
                     const raw = kept(root, shard, 'raw');
-                    rmSync(raw, { recursive: true });
-                    mkdirSync(raw);
+                    for (const file of readdirSync(raw)) writeFileSync(join(raw, file), '[]');
                 }
             },
             /apple: the joined run did not count dist\/index\.js, dist\/chunk\.js/,

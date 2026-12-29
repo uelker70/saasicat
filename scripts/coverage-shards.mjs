@@ -69,7 +69,8 @@ export function keepShard({ pkg, cwd, shard, raw, isMeasured, about }) {
     mkdirSync(join(target, LAYOUT.raw), { recursive: true });
 
     const sources = new Set();
-    for (const file of readdirSync(raw)) {
+    const processes = readdirSync(raw);
+    for (const file of processes) {
         const { result } = JSON.parse(readFileSync(join(raw, file), 'utf8'));
         const own = result
             .filter(({ url }) => url.startsWith(urlOf(cwd)))
@@ -84,7 +85,7 @@ export function keepShard({ pkg, cwd, shard, raw, isMeasured, about }) {
     // Last, so a shard that broke off before it is none.
     writeFileSync(
         join(target, LAYOUT.description),
-        JSON.stringify({ ...about, sources: [...sources] }),
+        JSON.stringify({ ...about, sources: [...sources], processes: processes.length }),
     );
 }
 
@@ -106,8 +107,14 @@ function readShards(pkg) {
     return names.map((name) => {
         const at = join(directory, name);
         const description = join(at, LAYOUT.description);
-        if (!existsSync(description)) throw new Error(`${pkg}: shard ${name} is not complete`);
-        return { name, at, ...JSON.parse(readFileSync(description, 'utf8')) };
+        const raw = join(at, LAYOUT.raw);
+        const about = existsSync(description) ? JSON.parse(readFileSync(description, 'utf8')) : {};
+        // The other shard may have run the same sources, so nothing else would
+        // tell that the data of a process is missing here.
+        if (!existsSync(raw) || about.processes !== readdirSync(raw).length) {
+            throw new Error(`${pkg}: shard ${name} is not complete`);
+        }
+        return { name, at, ...about };
     });
 }
 
