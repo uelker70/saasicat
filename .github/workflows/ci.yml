@@ -125,17 +125,30 @@ jobs:
                   include-hidden-files: true
                   if-no-files-found: ignore
 
-    # The suites that need no database are two jobs, because the one of
-    # `@saasicat/nest` takes as long as all the others together: here it runs
-    # alone, and `build-and-test` runs the rest. The nest suite reaches nothing
-    # but `core` and `spec`, so nothing else is built.
+    # The suites that need no database are several jobs, because the one of
+    # `@saasicat/nest` takes longer than all the others together: here it runs
+    # alone and in two parts, and `build-and-test` and `component-tests` run the
+    # rest. The nest suite reaches nothing but `core` and `spec`, so nothing else
+    # is built.
+    #
+    # A part fails on a red test and compares no number: which lines the suite
+    # reaches is known once both parts are counted together, in
+    # `coverage-of-the-parts`. The files are divided by the ratchet, so a new test
+    # file is in one of the parts without being named.
     #
     # The ratchet is called directly, not through `pnpm run coverage`, which
     # would first build every package this job left out.
     nest-suite:
+        name: nest-suite (${{ matrix.number }} of 2)
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
         runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - number: 1
+                    - number: 2
         steps:
             - name: Checkout
               uses: actions/checkout@v5
@@ -153,20 +166,19 @@ jobs:
             - name: Build nest and its workspace dependencies
               id: prepared
               run: pnpm --filter "@saasicat/nest..." build
-            - name: Run the nest suite under the coverage ratchet
+            - name: Run a part of the nest suite under coverage
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-              run: node scripts/coverage-ratchet.mjs --only=nest
-            - name: Upload coverage report
-              if: always()
+              run: node scripts/coverage-ratchet.mjs --only=nest --part=${{ matrix.number }}/2
+            # A part that failed has left nothing, and the join says so.
+            - name: Hand its coverage to the join
               uses: actions/upload-artifact@v7
               with:
-                  name: coverage-report-nest
-                  path: coverage-report.json
-                  if-no-files-found: warn
+                  name: coverage-part-nest-${{ matrix.number }}
+                  path: coverage-parts/
 
-    # Every suite without a database but the one of `@saasicat/nest`. It takes
-    # the rest by leaving out that one package, so a new package is tested here
-    # without being named.
+    # Every unit suite without a database but the one of `@saasicat/nest`. It
+    # takes the rest by leaving out that one package, so a new package is tested
+    # here without being named.
     # `tests/every-suite-runs-in-one-part-of-ci.test.js` holds that no suite is
     # left out of both and none runs twice.
     build-and-test:
@@ -218,8 +230,30 @@ jobs:
             - name: Run the tests of the repository's own lint rules
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm --filter eslint-plugin-saasicat test
-            # SFC templates are invisible to the unit tests, which run against the
-            # built dist/. This covers the decisions components make while rendering.
+
+    # SFC templates are invisible to the unit tests, which run against the built
+    # dist/. These suites cover the decisions components make while rendering.
+    component-tests:
+        needs: tested-before
+        if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+            # pnpm from its own action, not from `corepack enable` — see the
+            # duplication job for why.
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v6
+            - name: Setup Node
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+            - name: Build the two UI packages and their workspace dependencies
+              id: prepared
+              run: pnpm --filter "@saasicat/ui-vue-tenant..." --filter "@saasicat/ui-vue..." build
             - name: Run component tests
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm --filter @saasicat/ui-vue test:component
@@ -237,7 +271,8 @@ jobs:
     # with several checks each of them runs once the job is prepared, also after
     # an earlier one failed, and the job fails at its end. A job that fails ends
     # no other one, and none waits for another's checks: that would make every
-    # run longer that passes and hide the suites of one that does not.
+    # run longer that passes and hide the suites of one that does not. The one job
+    # that waits is `coverage-of-the-parts`, which counts what others ran.
     source-checks:
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
@@ -380,20 +415,22 @@ jobs:
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm run test:repo
 
-    # What only a database can answer, in three parts that each have one of
-    # their own: every suite here rebuilds the schema it runs on, so two of them
-    # on one database would have to wait for each other. A part builds what its
-    # suites import and no more. All three run to their end whatever another one
-    # finds, so one run names everything that is red.
+    # What only a database can answer, in parts that each have one of their own:
+    # every suite here rebuilds the schema it runs on, so two of them on one
+    # database would have to wait for each other. A part builds what its suites
+    # import and no more. All of them run to their end whatever another one finds,
+    # so one run names everything that is red.
     #
-    # - **An adapter each.** The persistence contract against PostgreSQL, run
-    #   once and under coverage: with a database the ratchet runs the adapter's
-    #   unit suite and every file under `tests/integration/`, one file at a time,
-    #   and fails on a red test before it compares a number. It is also the
-    #   ratchet's other half: without a database it measures these two packages
-    #   by the suites that exercise everything but the repository layer they
-    #   exist to provide. Both numbers are in coverage-baseline.json, and this is
-    #   the job that can check the second one.
+    # - **The adapters.** The persistence contract against PostgreSQL, run once
+    #   and under coverage: with a database the ratchet runs the adapter's unit
+    #   suite and every file under `tests/integration/`, one file at a time, and
+    #   fails on a red test before it compares a number. It is also the ratchet's
+    #   other half: without a database it measures these two packages by the
+    #   suites that exercise everything but the repository layer they exist to
+    #   provide. Both numbers are in coverage-baseline.json, and only a job with a
+    #   database can check the second one. The suite of the Prisma adapter
+    #   generates a client for every file and is the longest here, so it runs in
+    #   two parts, which `coverage-of-the-parts` counts together.
     # - **The migrations, and the notes app.** Nothing remembers which of the
     #   shipped `.sql` files has run — the package has no migration ledger — so a
     #   retried deploy or a restarted container applies them again, and that
@@ -415,9 +452,12 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - part: adapter-prisma
+                    - part: adapter-prisma, 1 of 2
                       builds: '@saasicat/adapter-prisma...'
-                      suites: node scripts/coverage-ratchet.mjs --only=adapter-prisma
+                      suites: node scripts/coverage-ratchet.mjs --only=adapter-prisma --part=1/2
+                    - part: adapter-prisma, 2 of 2
+                      builds: '@saasicat/adapter-prisma...'
+                      suites: node scripts/coverage-ratchet.mjs --only=adapter-prisma --part=2/2
                     - part: adapter-drizzle
                       builds: '@saasicat/adapter-drizzle...'
                       suites: node scripts/coverage-ratchet.mjs --only=adapter-drizzle
@@ -467,6 +507,55 @@ jobs:
               env:
                   SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
               run: ${{ matrix.suites }}
+            # Only a suite in parts leaves something here. Where such a part
+            # failed it leaves nothing either, and the join says so.
+            - name: Hand its coverage to the join
+              uses: actions/upload-artifact@v7
+              with:
+                  name: coverage-part-${{ matrix.part }}
+                  path: coverage-parts/
+                  if-no-files-found: ignore
+
+    # The coverage of a suite that ran in parts, counted as that of one run and
+    # compared with coverage-baseline.json. It runs no test of its own and needs
+    # neither an install nor a build: the parts bring the files they measured. It
+    # refuses parts that together are not the suite, so it also runs where one of
+    # them failed.
+    coverage-of-the-parts:
+        name: coverage-of-the-parts (${{ matrix.package }})
+        needs: [tested-before, nest-suite, persistence-contract]
+        if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - package: nest
+                    - package: adapter-prisma
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+            - name: Setup Node
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+            - name: Fetch the parts
+              id: prepared
+              uses: actions/download-artifact@v8
+              with:
+                  pattern: coverage-part-${{ matrix.package }}*
+                  path: coverage-parts/
+                  merge-multiple: true
+            - name: Compare the suite's coverage with the baseline
+              if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+              run: node scripts/coverage-ratchet.mjs --join=${{ matrix.package }}
+            - name: Upload coverage report
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: coverage-report-${{ matrix.package }}
+                  path: coverage-report.json
+                  if-no-files-found: warn
 
     # The default invoice renderer's output, judged by the format's own
     # validators rather than by SaaSiCat's checks (SC-PRIC-078): Mustang runs
@@ -535,10 +624,18 @@ jobs:
                   name: invoice-format-reports
                   path: samples/
 
+    # The Playwright suite, divided by Playwright itself.
     e2e:
+        name: e2e (${{ matrix.number }} of 2)
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
         runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - number: 1
+                    - number: 2
         steps:
             - name: Checkout
               uses: actions/checkout@v5
@@ -558,4 +655,4 @@ jobs:
             - name: Install Playwright browser
               run: pnpm --filter "@saasicat/ui-vue" exec playwright install --with-deps chromium
             - name: Run Playwright tests
-              run: pnpm --filter "@saasicat/ui-vue" test:e2e
+              run: pnpm --filter "@saasicat/ui-vue" test:e2e --shard=${{ matrix.number }}/2

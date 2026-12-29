@@ -14,6 +14,13 @@ jobs with `--only` and `--except`, and
 `tests/every-suite-runs-in-one-part-of-ci.test.js` holds that every package is
 measured by one of them.
 
+The longest suites run there in parts, on a machine each (`--part=1/2`). The
+numbers of two parts cannot be added up, because both run many of the same
+lines. So a part keeps the raw data V8 wrote, and one more job hands the data of
+all parts to one run of Node, which counts them as if the suite had run whole
+(`--join=nest`). It refuses parts that together did not run every test file of
+the suite exactly once, or that measured two different builds.
+
 ## What the numbers say
 
 | Package                         | Lines               | Also covered by                           |
@@ -47,8 +54,8 @@ keeps it in the release, and there is nothing else to measure.
 exist — is exercised by the persistence contract, which needs a real database
 and therefore does not run in the same CI job as the coverage step. The first
 number is the service-free suites alone; the second includes the contract. Both
-are recorded and both are checked, the second one in the `persistence-contract`
-job, which has a part and a database for each adapter.
+are recorded and both are checked, the second one by the suites that the
+`persistence-contract` job runs, each on a database of its own.
 
 **`@saasicat/nest` measures its ESM output only.** The package also ships a
 CommonJS bundle built from the same sources, which is nearly half of the built

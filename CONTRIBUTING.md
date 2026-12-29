@@ -186,9 +186,14 @@ keeps neither the later ones of its job nor another job from running. Read the w
 correct anything, so one push corrects all of it.
 
 The suites are divided over jobs that run beside each other: `nest-suite`, `build-and-test` with
-every other suite that needs no database, and `persistence-contract` in three parts with a
-PostgreSQL each. A new package or a new suite belongs to exactly one of them;
-`tests/every-suite-runs-in-one-part-of-ci.test.js` fails when none runs it, or two do.
+every other unit suite, `component-tests`, `persistence-contract` with a PostgreSQL for each of its
+parts, and `e2e`. The longest of them run in parts, each on a machine of its own. A new package or a
+new suite belongs to exactly one job; `tests/every-suite-runs-in-one-part-of-ci.test.js` fails when
+none runs it, or two do, or when a part of a suite is missing.
+
+A part of `nest-suite` or of the Prisma adapter's suite fails on a red test and compares no
+coverage. `coverage-of-the-parts` counts both parts as one run and compares that with the baseline.
+Where a part failed it is red as well and names the part that is missing: correct the part.
 
 CI runs on every pull request and again on the merge to `main`, which skips its checks where a
 successful pull request run tested the same tree
@@ -209,6 +214,7 @@ child. A second branch that genuinely needs the first should have been one pull 
 rebuilds only packages whose inputs changed (a stamp in `dist/`, `scripts/build-stamp.mjs`), so it
 is cheap after every change. `--only=core,cli` and `--except=nest` measure a part of it, and
 `--list` prints which packages that is without measuring; a name it cannot measure is refused.
+`--part=1/2` and `--join=nest` are how CI divides one long suite and counts it as one run again.
 Before assuming a number means what it looks like, read
 [`docs/explanation/test-coverage.md`](docs/explanation/test-coverage.md): what each suite exercises,
 which adapters the persistence contract does not reach, the gaps ranked by what a failure would

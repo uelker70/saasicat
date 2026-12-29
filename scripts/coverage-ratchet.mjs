@@ -19,6 +19,12 @@
 //   pnpm run coverage --except=nest
 //   pnpm run coverage --except=nest --list
 //
+// CI runs the longest suites in parts, each on a machine of its own, and counts
+// the parts of a package as one run afterwards (`coverage-parts.mjs`):
+//
+//   node scripts/coverage-ratchet.mjs --only=nest --part=1/2
+//   node scripts/coverage-ratchet.mjs --join=nest
+//
 // Always through the scripts, never `node scripts/coverage-ratchet.mjs`
 // directly: they run `build-if-stale.mjs` first, and a current build is a
 // precondition of the measurement (see below). A CI job that measures a few
@@ -45,9 +51,20 @@
 // `coverage` scripts run `build-if-stale.mjs` first, and this file measures.
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname, relative } from 'node:path';
+import {
+    readFileSync,
+    writeFileSync,
+    existsSync,
+    mkdtempSync,
+    readdirSync,
+    rmSync,
+    statSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, dirname, matchesGlob, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { dropPart, gatherParts, keepPart, parsePart, shareOf } from './coverage-parts.mjs';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASELINE = join(REPO_ROOT, 'coverage-baseline.json');
@@ -79,6 +96,9 @@ function measurablePackages() {
 }
 
 const PACKAGES = measurablePackages();
+
+/** The one test of the run that joins parts: it hands their raw coverage to Node. */
+const JOINING_TEST = join(REPO_ROOT, 'scripts', 'coverage-join.mjs');
 
 /**
  * What counts as this package's own code.
@@ -128,6 +148,11 @@ const COVERAGE_INCLUDE = [
  * `@saasicat/spec`), not a second rendering of something already measured.
  */
 const COVERAGE_EXCLUDE = ['dist/**/*.cjs'];
+
+/** Whether the report counts this file, named from the package on. */
+const isMeasured = (file) =>
+    COVERAGE_INCLUDE.some((glob) => matchesGlob(file, glob)) &&
+    !COVERAGE_EXCLUDE.some((glob) => matchesGlob(file, glob));
 
 /**
  * Tolerance in percentage points.
@@ -179,13 +204,18 @@ function testFiles(cwd, directory = 'tests') {
     return found.sort();
 }
 
-function measure(pkg, { withDatabase = false } = {}) {
-    const cwd = join(REPO_ROOT, 'packages', pkg);
-    const files = withDatabase
+const directoryOf = (pkg) => join(REPO_ROOT, 'packages', pkg);
+
+/** The files of a package's suite, those of its contract too where there is a database. */
+function suiteOf(pkg, withDatabase) {
+    const cwd = directoryOf(pkg);
+    return withDatabase
         ? [...testFiles(cwd), ...testFiles(cwd, 'tests/integration')]
         : testFiles(cwd);
-    if (files.length === 0) return null;
+}
 
+/** Runs `files` under coverage: what the run counted, or null where it reports nothing. */
+function runUnderCoverage({ pkg, cwd = directoryOf(pkg), files, withDatabase = false, env = {} }) {
     const result = spawnSync(
         process.execPath,
         [
@@ -203,7 +233,12 @@ function measure(pkg, { withDatabase = false } = {}) {
             ...COVERAGE_EXCLUDE.map((glob) => `--test-coverage-exclude=${glob}`),
             ...files,
         ],
-        { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+        {
+            cwd,
+            encoding: 'utf8',
+            env: { ...process.env, ...env },
+            maxBuffer: 64 * 1024 * 1024,
+        },
     );
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
 
@@ -236,7 +271,60 @@ function measure(pkg, { withDatabase = false } = {}) {
             funcs: Number(match[3]),
         },
         tests: TESTS.exec(output)?.[1] ?? '?',
+        output,
     };
+}
+
+/** Measures a package's whole suite, with its contract where asked to. */
+function measure(pkg, { withDatabase = false } = {}) {
+    const files = suiteOf(pkg, withDatabase);
+    return files.length === 0 ? null : runUnderCoverage({ pkg, files, withDatabase });
+}
+
+/** The suite that runs in parts: the whole one, so with the contract of a package that has one. */
+const suiteInParts = (pkg) => suiteOf(pkg, hasContract(pkg));
+
+/** Runs one part of a package's suite and keeps its raw coverage for the join. */
+function measurePart(pkg, part) {
+    const files = shareOf(suiteInParts(pkg), part);
+    if (files.length === 0) throw new Error(`${pkg}: no test file is left for this part`);
+    dropPart(pkg, part);
+    const raw = mkdtempSync(join(tmpdir(), 'saasicat-part-'));
+    try {
+        const measured = runUnderCoverage({
+            pkg,
+            files,
+            withDatabase: hasContract(pkg),
+            env: { NODE_V8_COVERAGE: raw },
+        });
+        const tests = Number(measured?.tests);
+        if (!Number.isInteger(tests)) throw new Error(`${pkg}: the run did not say what it ran`);
+        keepPart({ pkg, cwd: directoryOf(pkg), part, raw, isMeasured, about: { files, tests } });
+        return { files: files.length, tests };
+    } finally {
+        rmSync(raw, { recursive: true, force: true });
+    }
+}
+
+/** Counts the parts of a package's suite as one run. */
+function joinParts(pkg) {
+    const { directory, cwd, raw, sources, tests } = gatherParts({ pkg, suite: suiteInParts(pkg) });
+    try {
+        const joined = runUnderCoverage({
+            pkg,
+            cwd,
+            files: [JOINING_TEST],
+            env: { SAASICAT_COVERAGE_PARTS: raw },
+        });
+        // Of nothing, Node reports 100 %: every source of the parts has its line.
+        const missing = sources.filter((source) => !joined?.output.includes(basename(source)));
+        if (missing.length > 0) {
+            throw new Error(`${pkg}: the joined run did not count ${missing.join(', ')}`);
+        }
+        return { value: joined.value, tests };
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
 }
 
 /** Whether `pkg` keeps a contract suite, which only a database can run. */
@@ -276,19 +364,38 @@ function refuse(reason) {
  * rest names what it leaves out, so a new package lands in it without being
  * written down anywhere.
  *
+ * `--part=1/2` beside `--only` runs that part of one package's suite, and
+ * `--join=a,b` counts what the parts of each package left as one run.
+ *
  * Whatever does not name exactly that is refused. A misspelled package would
  * measure nothing, or everything in the case of `--except`, and a misspelled
  * option would be ignored — each with a green gate.
  */
 function readArguments(args) {
     const flags = args.filter((arg) => ['--update', '--list'].includes(arg));
+    const parts = args.filter((arg) => arg.startsWith('--part='));
     // pnpm hands `--` through where somebody writes `pnpm run coverage -- …`.
-    const [selection, ...others] = args.filter((arg) => arg !== '--' && !flags.includes(arg));
-    const asked = { update: flags.includes('--update'), list: flags.includes('--list') };
+    const [selection, ...others] = args.filter(
+        (arg) => arg !== '--' && !flags.includes(arg) && !parts.includes(arg),
+    );
+    const asked = {
+        update: flags.includes('--update'),
+        list: flags.includes('--list'),
+        part: null,
+        join: false,
+    };
+    if (parts.length > 0) {
+        asked.part = parsePart(parts[0].slice('--part='.length));
+        if (!asked.part || parts.length > 1) refuse(`${parts.join(' ')} names no part of a suite`);
+        if (asked.update) refuse('a part has no numbers to record');
+        if (!selection?.startsWith('--only=')) refuse('--part needs --only to name its package');
+    }
     if (selection === undefined) return { ...asked, selected: PACKAGES };
 
     const [option, ...value] = selection.split('=');
-    if (!['--only', '--except'].includes(option)) refuse(`unknown argument ${selection}`);
+    if (!['--only', '--except', '--join'].includes(option)) {
+        refuse(`unknown argument ${selection}`);
+    }
     if (others.length > 0) refuse(`one selection at a time, not also ${others.join(' ')}`);
 
     const names = value
@@ -305,18 +412,48 @@ function readArguments(args) {
     }
     if (new Set(names).size < names.length) refuse(`${selection} names a package twice`);
 
-    const selected = option === '--only' ? names : PACKAGES.filter((name) => !names.includes(name));
+    const selected =
+        option === '--except' ? PACKAGES.filter((name) => !names.includes(name)) : names;
     if (selected.length === 0) refuse(`${selection} leaves nothing to measure`);
-    return { ...asked, selected };
+    if (asked.part && selected.length > 1) refuse('--part runs a part of one package');
+    if (asked.part && hasContract(selected[0]) && !DATABASE_URL) {
+        refuse(`a part of ${selected[0]} holds its contract, which needs a database`);
+    }
+    if (option === '--join' && asked.update) refuse('--join only compares, it records nothing');
+    return { ...asked, join: option === '--join', selected };
 }
 
-const { update, list, selected: SELECTED } = readArguments(process.argv.slice(2));
+const {
+    update,
+    list,
+    part,
+    join: joins,
+    selected: SELECTED,
+} = readArguments(process.argv.slice(2));
 
 if (list) {
     for (const pkg of SELECTED) {
+        if (part || joins) {
+            const contract = hasContract(pkg) ? WITH_CONTRACT : '';
+            const what = part ? `part ${part.number} of ${part.of}` : 'its parts joined';
+            console.log(`${pkg}${contract}, ${what}`);
+            continue;
+        }
         console.log(pkg);
         if (DATABASE_URL && hasContract(pkg)) console.log(`${pkg}${WITH_CONTRACT}`);
     }
+    process.exit(0);
+}
+
+if (part) {
+    const [pkg] = SELECTED;
+    const startedAt = Date.now();
+    const { files, tests } = measurePart(pkg, part);
+    console.log(
+        `${pkg}, part ${part.number} of ${part.of}: ${tests} tests in ${files} files ` +
+            `(${((Date.now() - startedAt) / 1000).toFixed(0)} s). ` +
+            `Its coverage is counted with the other parts: --join=${pkg}`,
+    );
     process.exit(0);
 }
 
@@ -342,7 +479,7 @@ try {
         const startedAt = Date.now();
         let measured;
         try {
-            measured = measure(pkg);
+            measured = joins ? joinParts(pkg) : measure(pkg);
         } catch (err) {
             failure = { package: pkg, message: err instanceof Error ? err.message : String(err) };
             throw err;
@@ -370,15 +507,16 @@ try {
             process.stderr.write('no coverage report — skipped\n');
             continue;
         }
-        current[pkg] = measured.value;
+        const isContract = joins && hasContract(pkg);
+        current[pkg] = isContract ? { withDatabase: measured.value } : measured.value;
         process.stderr.write(
-            `${measured.value.line.toFixed(2)}% lines, ${measured.tests} tests ` +
-                `(${((Date.now() - startedAt) / 1000).toFixed(0)} s)`,
+            `${measured.value.line.toFixed(2)}% ${isContract ? 'with the contract' : 'lines'}, ` +
+                `${measured.tests} tests (${((Date.now() - startedAt) / 1000).toFixed(0)} s)`,
         );
 
         // The same package again, with its contract suite, when there is a
         // database to run it against.
-        if (DATABASE_URL && hasContract(pkg)) {
+        if (!joins && DATABASE_URL && hasContract(pkg)) {
             let withDatabase;
             try {
                 withDatabase = measure(pkg, { withDatabase: true });
@@ -497,7 +635,8 @@ for (const [pkg, before] of Object.entries(baseline)) {
         regressions.push(`${pkg}: produced no coverage report at all (was ${before.line}% lines)`);
         continue;
     }
-    compare(pkg, before, now, '');
+    // The parts of a suite with a contract carry that number alone.
+    if (now.line !== undefined) compare(pkg, before, now, '');
 
     if (!before.withDatabase) continue;
     if (now.withDatabase) {

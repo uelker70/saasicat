@@ -53,3 +53,6 @@ CLAUDE.md
 # Prettier reads this file (see .prettierignore); ESLint flat config does not,
 # so eslint.config.mjs repeats the entry.
 .claude/
+
+# Raw coverage of a suite that ran in parts, see scripts/coverage-parts.mjs
+coverage-parts/

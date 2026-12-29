@@ -47,9 +47,37 @@ describe('the CI workflow', () => {
     test('hangs every other job on that decision, run unless it says the tree was tested', () => {
         const loose = Object.entries(jobs)
             .filter(([name]) => name !== DECIDING_JOB)
-            .filter(([, job]) => job.needs !== DECIDING_JOB || job.if !== SKIP_CONDITION)
+            .filter(
+                ([, job]) =>
+                    ![job.needs].flat().includes(DECIDING_JOB) || job.if !== SKIP_CONDITION,
+            )
             .map(([name]) => name);
         assert.deepEqual(loose, []);
+    });
+
+    test('lets a job wait for another one only where it joins the parts that one ran', () => {
+        const runs = (name, option) => JSON.stringify(jobs[name]).includes(` --${option}=`);
+        const waiting = Object.entries(jobs).flatMap(([name, { needs }]) =>
+            [needs]
+                .flat()
+                .filter((other) => other && other !== DECIDING_JOB)
+                .map((other) => ({ name, other })),
+        );
+        assert.ok(waiting.length > 0);
+        assert.deepEqual(
+            waiting.filter(({ name, other }) => !runs(name, 'join') || !runs(other, 'part')),
+            [],
+        );
+        // One that joins and does not wait finds no parts yet, or those of some.
+        const joining = Object.keys(jobs).filter((name) => runs(name, 'join'));
+        const inParts = Object.keys(jobs).filter((name) => runs(name, 'part'));
+        for (const name of joining) {
+            assert.deepEqual(
+                inParts.filter((other) => !jobs[name].needs.includes(other)),
+                [],
+                name,
+            );
+        }
     });
 });
 
