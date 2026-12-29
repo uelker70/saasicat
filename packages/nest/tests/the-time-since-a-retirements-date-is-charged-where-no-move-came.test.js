@@ -825,6 +825,102 @@ describe('the tenant left the version, and nothing was charged or credited since
     }
 });
 
+// The add-on outlived the change off the first version, as one left with a
+// release before could. A store lists the notice of the second first.
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+describe('the version the tenant left for is retired in turn, and that move is not made either', () => {
+    /** On to version 3 in December, retired from January on for version 5, which holds DMS. */
+    const RETIRED_TWICE = [
+        ['2026-12-10T09:00', (tenant) => tenant.takeTheOffer()],
+        ['2026-12-10T10:00', wasToldOf('pv-standard-5')],
+        [
+            '2026-12-10T11:00',
+            (tenant) => tenant.tellsOfTheRetirement('pv-standard-3', 'pv-standard-5', JANUARY),
+        ],
+    ];
+
+    for (const { what, steps, costs, reads, ends } of [
+        {
+            what: 'the subscription ends on 1 February',
+            steps: ENDS_IN_FEBRUARY,
+            costs: [64, 66.13, 52, 0],
+        },
+        {
+            what: 'the subscription ends at once',
+            steps: [['2027-01-25T09:00', endsAtOnce()]],
+            costs: [64, 66.13, 40.26, 0],
+        },
+        {
+            what: 'the tenant takes another plan',
+            steps: [['2027-01-25T09:00', takes('BUSINESS')]],
+            costs: [64, 66.13, 62.61, 99],
+            reads: [10.61, 52],
+            ends: { [DMS.id]: '2027-01-01' },
+        },
+    ]) {
+        test(`an add-on it includes ends on the second date and not on the first: ${what}`, async (t) => {
+            const tenant = await aWinter(t, {
+                replacement: 'pv-standard-3',
+                addOns: [DMS],
+                steps: [...RETIRED_TWICE, ...steps],
+            });
+            tenant.at(at('2027-03-05T10:00'));
+            await tenant.account.service.recordChargesBeforeErasing('t1', new Date());
+
+            assert.deepEqual(byMonth(tenant), costs);
+            if (ends) assert.deepEqual(endsOf(tenant), ends);
+            assertBookedAsShown(tenant, reads);
+        });
+    }
+
+    test('what is left of an add-on paid by the year is credited from the second date', async (t) => {
+        const tenant = await aWinter(t, {
+            replacement: 'pv-standard-3',
+            tenant: { cycle: 'YEARLY', alsoSold: [DMS_BY_THE_YEAR] },
+            steps: [
+                ['2026-11-16T09:00', (one) => one.booksPastWhatIsDue(DMS_BY_THE_YEAR, 'YEARLY')],
+                ...RETIRED_TWICE,
+                ['2027-01-25T09:00', endsAtOnce()],
+            ],
+        });
+
+        // 124.94 for the 304 days of the add-on from 1 January, and 375.89 for
+        // the 280 of the plan from the day it ended.
+        assert.deepEqual(byMonth(tenant), [633.84, 0, -500.83, 0]);
+        assertBookedAsShown(tenant);
+    });
+});
+
+// The platform is told to make no such moves any more, so nobody charges the
+// time since the date later: a change of the rhythm alone leaves no version.
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+describe('no run makes moves of retirements, and the tenant takes the year', () => {
+    for (const { what, steps, told, costs } of [
+        {
+            what: 'at once',
+            steps: [['2026-12-10T09:00', takes('STANDARD', 'YEARLY')]],
+            costs: [49, 49, 490, 0],
+        },
+        {
+            what: 'from January on, as they had scheduled',
+            told: [schedulesFor(JANUARY, 'STANDARD', null, 'YEARLY')],
+            costs: [49, 49, 490, 0],
+        },
+    ]) {
+        test(`December is charged before the year begins, ${what}`, async (t) => {
+            const tenant = await aWinter(t, {
+                replacement: 'pv-standard-3',
+                tenant: { versionsAreRetired: false, onSale: NEWER_AT_55 },
+                renewsFrom: NO_WINTER_NIGHT,
+                told,
+                steps,
+            });
+
+            assert.deepEqual(byMonth(tenant), costs);
+        });
+    }
+});
+
 // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made
 describe('the tenant is deleted while the move that was due has not been made', () => {
     const cents = (rows) =>

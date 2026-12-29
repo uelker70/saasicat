@@ -350,10 +350,7 @@ export async function aTenantAboutToChange(
         findVersionById: async (id) => (id === unreadable?.id ? null : addOnVersion(id, alsoSold)),
     };
     const recorded = noticeStoreOver(account);
-    // The latest recorded first, as the port says.
-    const notices = keepsRecords
-        ? { ...recorded, listForSubscription: async () => [...account.told].reverse() }
-        : null;
+    const notices = keepsRecords ? recorded : null;
     const gone = new Set();
     const plans = {
         findVersionById: async (id) => (gone.has(id) ? null : (PLAN_VERSIONS[id] ?? null)),

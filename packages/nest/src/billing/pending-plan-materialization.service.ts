@@ -959,7 +959,13 @@ export class PendingPlanMaterializationService {
         // tries both again. Where the journal writes a contract the account
         // lacked, the lock reads that as a move and the change is decided once
         // more.
-        await recordChargesBefore(this.charges, change.tenantId, scheduledFor, moved);
+        await recordChargesBefore(
+            this.charges,
+            change.tenantId,
+            scheduledFor,
+            moved,
+            read !== null && scheduledChangeKeepsTheVersion(read),
+        );
         // Composed again: a discount runs on for the periods the account has
         // not charged with it yet.
         const contract = await compose();

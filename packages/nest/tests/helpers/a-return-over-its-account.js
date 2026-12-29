@@ -90,7 +90,7 @@ export async function aChargedTenant({
         tenant.subscription,
         tenant.bookings,
         null,
-        { listForSubscription: async () => told },
+        { listForSubscription: async () => [...told].reverse() },
         { list: async () => withdrawals },
         null,
         tenant.reductions,

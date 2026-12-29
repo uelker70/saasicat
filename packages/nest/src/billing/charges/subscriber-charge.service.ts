@@ -506,7 +506,9 @@ export class SubscriberChargeService {
      *
      * Not from the date of a retirement's move on that is due and may still
      * come: the change may yet be refused, and the move then prices that time.
-     * The change writes it on its own transaction (`recordWaitedOn`).
+     * The change writes it on its own transaction (`recordWaitedOn`). One that
+     * keeps the version (`keepsVersion`) writes none of it and leaves it to the
+     * move; where no run makes such moves, it is charged here.
      *
      * The periods no renewal has opened yet are among them. Once the window has
      * moved, a period left out here is not found again, and no renewal comes to
@@ -517,10 +519,13 @@ export class SubscriberChargeService {
         tenantId: string,
         movesAt: Date,
         onMoved?: BookingMoved,
+        keepsVersion = false,
     ): Promise<SubscriberChargeRecord[]> {
         const readAt = new Date();
         const untilItMoves = justBefore(movesAt);
-        const rows = await this.rowsOf(tenantId, untilItMoves, { readFor: 'before-a-change' });
+        const isLeftToNobody = keepsVersion && !this.retirements;
+        const readFor = isLeftToNobody ? 'awaiting-moves' : 'before-a-change';
+        const rows = await this.rowsOf(tenantId, untilItMoves, { readFor });
         if (!rows) return [];
         const before = beforeAMoveToCome(rows, untilItMoves);
         // What a contract lacks is written for the whole time before the change,
@@ -953,7 +958,10 @@ export class SubscriberChargeService {
      * itself; where the subscription ended instead, this alone says so, also
      * once the tenant has come back. One that ran on past such a change is what
      * the subscriber kept and paid for, and stays so when the subscription ends
-     * on the version they took.
+     * on the version they took, unless a later move was to end it there.
+     *
+     * Each move is asked on its own, and the earliest end counts: what holds
+     * for a booking does not depend on the order a store lists the notices in.
      */
     private async besideTheMoves(
         rows: StoredRows,
@@ -968,10 +976,8 @@ export class SubscriberChargeService {
         const contracts = await this.contracts.list({ tenantId: rows.tenantId }, reads.tx);
         const { notMade, ...moves } = await this.dueMovesOf(rows, contracts, now, reads);
         const hasLanded = cancellationHasLanded(rows.subscription, now);
-        const ends = new Map<
-            string,
-            { readonly on: Date; readonly until: Date; readonly hasLeft: boolean }
-        >();
+        const landsAt = new Map(rows.bookings.map((one) => [one.id, cancellationLandsAt(one)]));
+        const ends = new Map<string, Date>();
         for (const notice of notMade) {
             const { planVersionId } = notice.retired;
             const until = lastOnThePlanVersion(contracts, planVersionId, now);
@@ -979,24 +985,26 @@ export class SubscriberChargeService {
             const isOnIt = rows.subscription.planVersion?.id === planVersionId;
             const hasLeft = until <= now && !(hasLanded && isOnIt);
             const ended = await this.announcedMoves?.endedBy(notice, rows, until, reads.tx);
-            for (const { subscriptionBundleId, at } of ended ?? []) {
-                ends.set(subscriptionBundleId, { on: at, until, hasLeft });
+            for (const { subscriptionBundleId: id, at } of ended ?? []) {
+                const endsAt = landsAt.get(id) ?? null;
+                // One that runs on past a change which left the version is the
+                // subscriber's still: what they took instead did not end it.
+                if (hasLeft && (endsAt === null || endsAt > until)) continue;
+                const earliest = ends.get(id);
+                if (!earliest || at < earliest) ends.set(id, at);
             }
         }
         const endedByAMove: EndedByAMove[] = [];
         const bookings = rows.bookings.map((booking) => {
             const at = ends.get(booking.id);
             const endsAt = cancellationLandsAt(booking);
-            if (!at || (endsAt && endsAt <= at.on)) return booking;
-            // One that runs on past a change which left the version is the
-            // subscriber's still: what they took instead did not end it.
-            if (at.hasLeft && (endsAt === null || endsAt > at.until)) return booking;
+            if (!at || (endsAt && endsAt <= at)) return booking;
             endedByAMove.push({
                 subscriptionBundleId: booking.id,
-                at: at.on,
+                at,
                 isRecordedByTheChange: !hasLanded && (endsAt === null || endsAt > now),
             });
-            return { ...booking, canceledAt: at.on, canceledEffectiveAt: at.on };
+            return { ...booking, canceledAt: at, canceledEffectiveAt: at };
         });
         return { ...asStored, bookings, moves, endedByAMove };
     }

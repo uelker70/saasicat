@@ -420,7 +420,7 @@ export async function aTenantThatEnded({
     );
     const reductions = new FeatureWithdrawalContractService(
         { list: async () => withdrawals },
-        { listForSubscription: async () => told },
+        { listForSubscription: async () => [...told].reverse() },
         subscription,
         contracts,
         entitlements,

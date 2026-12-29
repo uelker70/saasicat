@@ -16,14 +16,17 @@ import type { BookingMoved, SubscriberChargeService } from './subscriber-charge.
  *
  * `onMoved` is told each booking moved on to the period charged for it, which a
  * change decided under the lock hands to the lock (`DecideABooking`).
+ * `keepsVersion` says that the change is of the rhythm alone, and charges
+ * nothing that waits for a retirement's move itself.
  */
 export async function recordChargesBefore(
     charges: SubscriberChargeService | null,
     tenantId: string,
     movesAt: Date,
     onMoved?: BookingMoved,
+    keepsVersion = false,
 ): Promise<void> {
-    await charges?.recordChargesBefore(tenantId, movesAt, onMoved);
+    await charges?.recordChargesBefore(tenantId, movesAt, onMoved, keepsVersion);
 }
 
 /**

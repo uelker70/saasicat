@@ -64,9 +64,9 @@ export class ChargesWrittenAtTheirRun extends SubscriberChargeService {
         return writingAt.run(now, () => super.recordChargesBeforeErasing(tenantId, now));
     }
 
-    recordChargesBefore(tenantId, movesAt, onMoved) {
+    recordChargesBefore(tenantId, movesAt, ...rest) {
         const now = new Date(movesAt.getTime() - 1);
-        return writingAt.run(now, () => super.recordChargesBefore(tenantId, movesAt, onMoved));
+        return writingAt.run(now, () => super.recordChargesBefore(tenantId, movesAt, ...rest));
     }
 
     recordChargesOfAddOnsBefore(tenantId, ids, endsAt, onMoved) {
@@ -348,9 +348,10 @@ export function anAccount({
     // Read as a store answers them: a row changed later is another read.
     const subscriptions = { findForTenant: async () => (deleted ? null : { ...subscription }) };
     // The notice store, as a change that ends a booking records into it.
+    // Read the most recently recorded first, as the port says.
     const notices = {
-        listForSubscription: async () => told,
-        listOfKindSince: async (kind) => told.filter((record) => record.kind === kind),
+        listForSubscription: async () => [...told].reverse(),
+        listOfKindSince: async (kind) => told.filter((record) => record.kind === kind).reverse(),
         async record(records) {
             for (const record of records) told.push({ ...record, delivery: null });
             return records.length;

@@ -667,7 +667,8 @@ export function noticeStoreOver(account) {
         [record.tenantId, record.subscriptionId, record.kind, record.subject].join('|');
     return {
         listForSubscription: account.notices.listForSubscription,
-        listOfKindSince: async (kind) => account.told.filter((record) => record.kind === kind),
+        listOfKindSince: async (kind) =>
+            account.told.filter((record) => record.kind === kind).reverse(),
         async record(records) {
             const kept = new Set(account.told.map(keyOf));
             const fresh = records.filter((record) => !kept.has(keyOf(record)));

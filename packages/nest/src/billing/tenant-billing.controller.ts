@@ -696,8 +696,9 @@ export class TenantBillingController {
                 // of the add-ons it ends alone. Where the journal writes a
                 // contract the account lacked, the lock reads that as a move
                 // and the change is refused as changed, once.
-                if (now.change.periodStart) {
-                    await recordChargesBefore(this.charges, tenantId, at, moved);
+                const { periodStart, keepsBoundVersion } = now.change;
+                if (periodStart) {
+                    await recordChargesBefore(this.charges, tenantId, at, moved, keepsBoundVersion);
                     // Composed again: a discount runs on for the periods the
                     // account has not charged with it yet.
                     return { ...decision, contract: await compose() };

@@ -6952,6 +6952,11 @@ _Tested by:_
     - the tenant left the version, and nothing was charged or credited since the date
         - the first run charges December and credits DMS from the date, the second nothing
         - an add-on that ran on past the change is not credited as the subscription ends ${how}
+    - the version the tenant left for is retired in turn, and that move is not made either
+        - an add-on it includes ends on the second date and not on the first: ${what}
+        - what is left of an add-on paid by the year is credited from the second date
+    - no run makes moves of retirements, and the tenant takes the year
+        - December is charged before the year begins, ${what}
     - a move that is made after all
         - costs the replacement from the date, where the click before it was refused
         - costs the replacement from the date, where an add-on was ended at once in between

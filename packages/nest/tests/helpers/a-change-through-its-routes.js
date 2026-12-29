@@ -851,6 +851,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             const [retired, replacement] = await Promise.all(
                 [from, to].map((id) => plans.findVersionById(id)),
             );
+            const before = account.told.filter(({ kind }) => kind === 'version-retired');
             account.told.push({
                 tenantId: 't1',
                 subscriptionId: account.subscription.id,
@@ -861,7 +862,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                     kind: 'version-retired',
                     tenantId: 't1',
                     subscriptionId: account.subscription.id,
-                    retirementId: 'ret-1',
+                    retirementId: `ret-${before.length + 1}`,
                     retired: toldOf(retired),
                     replacement: toldOf(replacement),
                     changes: [],
