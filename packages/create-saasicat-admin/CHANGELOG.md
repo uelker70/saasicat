@@ -1,5 +1,7 @@
 # create-saasicat-admin
 
+## 1.0.0-rc.39
+
 ## 1.0.0-rc.38
 
 ### Patch Changes

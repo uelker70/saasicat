@@ -1,5 +1,19 @@
 # @saasicat/adapter-drizzle
 
+## 1.0.0-rc.39
+
+### Patch Changes
+
+- 2b8214d: Import a plan version whole or not at all
+
+    `upsertPlanVersion` of both import sinks takes the version on sale off sale and writes the next one
+    in one transaction (`SC-PLAN-033`). A write that failed between the two left the plan without a
+    version on sale until the next import. The importer this package ships writes the first version of a
+    plan only and never met it; an application that imports later versions through the sink could.
+
+- Updated dependencies [2b8214d]
+    - @saasicat/core@1.0.0-rc.39
+
 ## 1.0.0-rc.38
 
 ### Minor Changes
