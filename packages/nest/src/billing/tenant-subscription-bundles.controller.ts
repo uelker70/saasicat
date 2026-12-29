@@ -73,7 +73,11 @@ import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import { TenantAdminGuard } from './tenant-admin.guard.js';
 import { mayChangeWhatTheTenantPays } from './tenant-roles.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
-import { freezeHealedByTheJournal, intendedContractOf } from './freeze-contract-after.js';
+import {
+    addOnsEndInAContract,
+    freezeHealedByTheJournal,
+    intendedContractOf,
+} from './freeze-contract-after.js';
 import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { addOnsViewOf, endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
@@ -960,22 +964,13 @@ export function buildTenantSubscriptionBundlesController(
             return sub;
         }
 
-        /**
-         * Whether a change to the add-ons re-freezes the contract. Not in a
-         * trial with no contract in force: the platform freezes a trial's
-         * contract when it converts, as a plan change in one freezes none
-         * (`contractUnlessTrialOf`). A contract the application concluded
-         * during the trial is followed by its successor, so that it goes on
-         * naming what is booked; one that has not begun is written again from
-         * its own start instead (`ContractAheadService`).
-         */
-        private async refreezesContract(
+        /** Whether a change to the add-ons re-freezes the contract (`addOnsEndInAContract`). */
+        private refreezesContract(
             tenantId: string,
             sub: SubscriptionUsageRecord,
             at: Date,
         ): Promise<boolean> {
-            if (!this.contractFreeze || sub.status !== 'TRIAL') return true;
-            return this.contractFreeze.hasContractInForce(tenantId, at);
+            return addOnsEndInAContract(this.contractFreeze, tenantId, sub, at);
         }
 
         /**

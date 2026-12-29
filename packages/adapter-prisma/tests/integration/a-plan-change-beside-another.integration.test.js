@@ -1,10 +1,11 @@
 // A plan changed at once, or by the early switch to a retired version's
-// replacement, or moved onto it on its date, and an add-on moved so or to the
-// version taken for the end of its term, beside another change, a booking, a run
-// that charges the account, a late renewal, a promo code redeemed and the join of
-// its subscriber, and one the database fails halfway through or as it commits —
-// against PostgreSQL, through this adapter. The platform is composed over this
-// adapter's bundle, as an application starts it.
+// replacement, or moved onto it on its date, an add-on ended at once, and one
+// moved so or to the version taken for the end of its term, beside another
+// change, a booking, a run that charges the account, a late renewal, a promo
+// code redeemed and the join of its subscriber, and one the database fails
+// halfway through or as it commits — against PostgreSQL, through this adapter.
+// The platform is composed over this adapter's bundle, as an application starts
+// it.
 //
 // Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database, as the
 // contract suite does: it drops and recreates the `public` schema.
@@ -73,6 +74,15 @@ import {
     assertTheSwitchWaitsForABooking,
 } from '../../../nest/tests/helpers/an-early-switch-beside-another.js';
 import { CASES as MORE_BESIDE_AN_ADD_ON_STEP } from '../../../nest/tests/helpers/more-beside-an-add-on-step.js';
+import {
+    WRITES as WRITES_OF_AN_END,
+    assertABookingWaitsForTheEnd,
+    assertAFailedCommitLeavesTheAddOn,
+    assertAFailedWriteLeavesTheAddOn,
+    assertARunWaitsForTheEnd,
+    assertASecondEndIsRefused,
+    assertTheEndWaitsForABooking,
+} from '../../../nest/tests/helpers/an-end-at-once-beside-another.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 const PrismaClient = generatedPrismaClient('a-plan-change-beside-another');
@@ -192,6 +202,31 @@ describe('what else meets an add-on’s move on its date, against PostgreSQL', (
     for (const [what, assertion] of MORE_BESIDE_AN_ADD_ON_STEP) {
         test(`beside another step of its tenant: ${what}`, (t) => assertion(t, installation));
     }
+});
+
+// @requirement SC-BUN-117 — An add-on ended at once and the contract without it are one
+describe('an add-on ended at once under a withdrawal, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    for (const [what, table] of Object.entries(WRITES_OF_AN_END)) {
+        test(`${what} refused by the database: nothing stands, and the next end is whole`, (t) =>
+            assertAFailedWriteLeavesTheAddOn(t, installation, table));
+    }
+
+    test('a commit the database refuses, everything written: nothing stands, and the next end is whole', (t) =>
+        assertAFailedCommitLeavesTheAddOn(t, installation));
+
+    test('two at once: one ends it and is credited once, the other waits and is refused as changed', (t) =>
+        assertASecondEndIsRefused(t, installation));
+
+    test('an add-on booked first: the end waits, is refused as changed, and made again leaves it in the contract', (t) =>
+        assertTheEndWaitsForABooking(t, installation));
+
+    test('the end first: an add-on booked waits, and joins the contract without the one ended', (t) =>
+        assertABookingWaitsForTheEnd(t, installation));
+
+    test('the end first: a run that charges the account waits, and the month is charged and its rest credited once', (t) =>
+        assertARunWaitsForTheEnd(t, installation));
 });
 
 // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told

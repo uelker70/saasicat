@@ -228,8 +228,8 @@ function refusalOf(error: unknown): ContractFailure {
 /**
  * Why the contract of a change a run makes was not concluded: with none in
  * force to succeed, the party it cannot name, its own refusal, or a store that
- * failed. In a trial, which ends in none, a store that failed while the party
- * was asked for fails the change.
+ * failed. So it is in a trial, which ends in none and asks for the party alone.
+ * Whatever failed beside the contract fails the change.
  */
 export function whyNotConcluded(error: unknown): NotConcluded {
     if (isNoneToSucceed(error)) return { reason: 'no-contract' };

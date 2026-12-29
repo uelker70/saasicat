@@ -841,6 +841,7 @@ export class RetirementMoveService {
                         boundAt: at,
                         addOnsEnding: addOns.addOnsEnding,
                         addOnsEndAt: at,
+                        addOnsLeftOut: [],
                         addOnMoved: null,
                         terms: { retirementId: notice.retirementId, kind: 'move' },
                         onlyAsSuccessor: true,

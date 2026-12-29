@@ -1163,18 +1163,6 @@ export function createMemoryHarness() {
             }
             return writeBooking(row, { canceledAt: at, canceledEffectiveAt: at }, tx);
         },
-        async restoreCancellation(id, { endedAt, canceledAt, canceledEffectiveAt }) {
-            const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
-            if (
-                row?.canceledAt?.getTime() !== endedAt.getTime() ||
-                row.canceledEffectiveAt?.getTime() !== endedAt.getTime()
-            ) {
-                return null;
-            }
-            row.canceledAt = canceledAt;
-            row.canceledEffectiveAt = canceledEffectiveAt;
-            return toSubscriptionBundleRecord(row);
-        },
         async openFirstPeriod(id, input, tx) {
             return openPeriodOf(
                 id,

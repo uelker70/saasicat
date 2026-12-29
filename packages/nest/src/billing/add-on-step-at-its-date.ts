@@ -269,6 +269,7 @@ async function decide(
                 boundAt: begins,
                 addOnsEnding: held ? [held] : [],
                 addOnsEndAt: at,
+                addOnsLeftOut: [],
                 addOnMoved: held ? null : { subscriptionBundleId: booking.id, to: step.to },
                 terms: held ? null : step.marks,
                 onlyAsSuccessor: true,

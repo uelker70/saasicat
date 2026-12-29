@@ -1,5 +1,4 @@
-// Ending a running booking at a moment, and putting it back where what had to
-// follow the end could not be written. One way for every path that ends a
+// Ending a running booking at a moment. One way for every path that ends a
 // booking before its term: a feature withdrawal's end at once, and a change
 // that holds every feature of the add-on.
 
@@ -11,22 +10,6 @@ import {
     type SubscriptionBundleRepository,
     type TransactionContext,
 } from '@saasicat/core';
-
-/** A booking's cancellation as read before it was ended: none, or one for a later date. */
-export interface BookingCancellation {
-    readonly subscriptionBundleId: string;
-    readonly canceledAt: Date | null;
-    readonly canceledEffectiveAt: Date | null;
-}
-
-/** What a booking's cancellation was when it was read, to put it back to. */
-export function bookingCancellationOf(booking: SubscriptionBundleRecord): BookingCancellation {
-    return {
-        subscriptionBundleId: booking.id,
-        canceledAt: booking.canceledAt,
-        canceledEffectiveAt: booking.canceledEffectiveAt,
-    };
-}
 
 /** When a booking's declared cancellation lands, or null where none is declared. */
 export function declaredEndOf(booking: SubscriptionBundleRecord): Date | null {
@@ -113,28 +96,4 @@ export async function endBookingAt(
         throw error;
     }
     return true;
-}
-
-/**
- * Puts the booking ended at `at` back on the cancellation it was read with:
- * true where that was written, otherwise why not — the store cannot put a
- * booking back, the booking ends otherwise by now, or the write failed.
- */
-export async function putBookingBack(
-    bookings: Pick<SubscriptionBundleRepository, 'restoreCancellation'> | null,
-    { subscriptionBundleId, ...cancellation }: BookingCancellation,
-    at: Date,
-): Promise<true | string> {
-    try {
-        const back = await bookings?.restoreCancellation?.(subscriptionBundleId, {
-            endedAt: at,
-            ...cancellation,
-        });
-        if (back) return true;
-        return back === undefined
-            ? 'the booking store cannot put a booking back'
-            : 'it ends otherwise by now';
-    } catch (error) {
-        return String(error);
-    }
 }

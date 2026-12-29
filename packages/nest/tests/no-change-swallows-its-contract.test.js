@@ -1,15 +1,14 @@
 // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 // @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
-// @requirement SC-BUN-067 — An add-on ended at once and the contract without it are one
+// @requirement SC-BUN-117 — An add-on ended at once and the contract without it are one
 
 // A change whose contract could not be written either does not stand and is
 // refused, or is one the charge journal answers for on its own. Which one is
 // read from the source: every call in the billing sources that writes a
 // contract through the freeze — `writeOfAChange` on the transaction of the
 // change, `freezeOnPlanChange` after one that is committed — and sits in a
-// `try` whose `catch` neither throws nor returns — an answer its caller reads,
-// such as `false` for "put it back" — has to be the call inside
-// `freezeHealedByTheJournal`. A new call that only logs fails here until it
+// `try` whose `catch` neither throws nor returns an answer its caller reads has
+// to be the call inside `freezeHealedByTheJournal`. A new call that only logs fails here until it
 // either refuses its change or goes through that helper, which says why the
 // journal heals it.
 
@@ -101,10 +100,11 @@ function catchBodyAfter(text, pairs, tryOpen) {
 const isTryBlock = (text, open) => text.slice(0, open).trimEnd().endsWith('try');
 const onlyLogs = (body) => !/\bthrow\b/.test(body) && !/\breturn\b/.test(body);
 
-/** Every index `call` stands at in `text`. */
+/** Every place `call` stands at in `text`. */
 function placesOf(text, call) {
     const places = [];
-    for (let at = text.indexOf(call); at !== -1; at = text.indexOf(call, at + 1)) places.push(at);
+    for (let at = text.indexOf(call); at !== -1; at = text.indexOf(call, at + 1))
+        places.push({ at, call });
     return places;
 }
 
@@ -116,11 +116,12 @@ function freezeCalls() {
         const helperAt = text.indexOf(`function ${HELPER}(`);
         const helperBody = helperAt === -1 ? null : text.indexOf('{', text.indexOf(')', helperAt));
         const calls = [];
-        for (const at of CALLS.flatMap((call) => placesOf(text, call))) {
+        for (const { at, call } of CALLS.flatMap((name) => placesOf(text, name))) {
             const blocks = enclosingBlocks(pairs, at);
             const tryOpen = blocks.find((open) => isTryBlock(text, open));
             const caught = tryOpen === undefined ? null : catchBodyAfter(text, pairs, tryOpen);
             calls.push({
+                call,
                 where: `${relative(join(HERE, '..'), path)}:${text.slice(0, at).split('\n').length}`,
                 swallows: caught !== null && onlyLogs(caught),
                 inHelper: helperBody !== null && blocks.includes(helperBody),
@@ -133,7 +134,12 @@ function freezeCalls() {
 describe('a freeze whose failure is only logged', () => {
     test('is found where it is', () => {
         const calls = freezeCalls();
-        assert.ok(calls.length >= 3, `found ${calls.length} calls of the freeze`);
+        for (const name of CALLS) {
+            assert.ok(
+                calls.some(({ call }) => call === name),
+                `no call of ${name}`,
+            );
+        }
         assert.ok(
             calls.some((call) => call.where.includes('contract-of-a-change.ts')),
             'the contract written with its change has to be among them',

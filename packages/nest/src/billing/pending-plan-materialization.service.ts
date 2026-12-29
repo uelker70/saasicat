@@ -1023,6 +1023,7 @@ export class PendingPlanMaterializationService {
                     boundAt,
                     addOnsEnding: addOns.addOnsEnding,
                     addOnsEndAt: boundAt,
+                    addOnsLeftOut: [],
                     addOnMoved: null,
                     terms: null,
                     onlyAsSuccessor: false,

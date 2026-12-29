@@ -110,9 +110,9 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 116     |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 117     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 55      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 56      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 156     |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 956 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 184 superseded, 🔴 8 withdrawn.
+Of 958 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 186 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -193,6 +193,7 @@ Of 956 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-090](#sc-bun-090--a-run-ends-an-add-on-on-a-date-only-on-the-version-and-the-switch-it-decided-for),
 [SC-BUN-091](#sc-bun-091--a-version-switch-moves-an-add-on-only-while-its-cancellation-stands-as-it-was-read),
 [SC-BUN-087](#sc-bun-087--an-add-ons-end-and-the-record-its-credit-is-read-from-are-written-together),
+[SC-BUN-067](#sc-bun-067--an-add-on-ended-at-once-and-the-contract-without-it-are-one),
 [SC-BUN-098](#sc-bun-098--a-tenants-writes-and-the-runs-wait-for-each-other-and-a-plan-change-carries-its-contract),
 [SC-SUB-012](#sc-sub-012--a-new-version-of-a-plan-does-not-move-a-customer-who-already-bought-one),
 [SC-SUB-018](#sc-sub-018--a-tenant-can-change-the-address-and-email-it-is-billed-at-but-not-clear-them),
@@ -219,6 +220,7 @@ Of 956 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-042](#sc-chg-042--while-a-change-is-due-acting-and-cancelling-go-by-the-plan-it-changes-to),
 [SC-CHG-044](#sc-chg-044--an-upgrade-made-before-a-late-renewal-is-quoted-for-the-period-that-runs-by-then),
 [SC-CHG-046](#sc-chg-046--a-change-made-at-once-names-what-is-still-charged-for-the-time-before),
+[SC-CHG-050](#sc-chg-050--a-contract-is-composed-from-what-runs-when-it-is-written-or-not-written),
 [SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
 [SC-CANC-042](#sc-canc-042--where-nothing-is-left-to-run-the-cancellation-lands-now-not-on-a-day-gone-by),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
@@ -345,7 +347,7 @@ Of 956 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 956 requirements. Do not edit by hand:
+Generated from `requirements/` — 958 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -6855,6 +6857,8 @@ _Tested by:_
           never made at once
         - in a trial: the booking moves alone, with no contract and nothing charged
         - in a trial, with a store that fails: refused with its code, and the booking stays
+        - in a trial, with a store that fails when it is asked ${what}: refused with its code, and
+          the booking stays
     - a newer version that takes something away, scheduled for the end of the period
         - schedules it, and writes no contract and no charge
         - is made by the run on that day, with its contract
@@ -6862,6 +6866,8 @@ _Tested by:_
         - another add-on booked in another tab: refused as changed, and scheduled when it is asked
           for again
         - a store that fails at the ${place}: refused with its code, nothing scheduled
+        - a store that fails when it is asked for the subscriber: refused with its code, nothing
+          scheduled
 - `packages/nest/tests/an-add-on-switch-is-charged-the-difference.test.js`
     - a switch at once
         - to a dearer version is charged the difference for the rest of the period, and the new
@@ -7608,6 +7614,8 @@ _Tested by:_
           never made at once
         - in a trial: the booking moves alone, with no contract and nothing charged
         - in a trial, with a store that fails: refused with its code, and the booking stays
+        - in a trial, with a store that fails when it is asked ${what}: refused with its code, and
+          the booking stays
 - `packages/nest/tests/an-add-on-switch-at-the-end-of-its-term-and-its-contract-are-one.test.js`
     - what the tenant does to the booking around its switch
         - cancelled for January before the lock, it is switched and keeps its cancellation
@@ -7700,10 +7708,10 @@ _Tested by:_
           lock, before it commits; the contract follows the commit
 - `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
     - the route ends the add-ons the plan includes at the moment it changes it
-        - where the second add-on moved as it is ended, the first is not ended either, though the
-          store cannot put a booking back, and nothing is recorded
-        - where the store fails on the second add-on, the first is not ended either, though the
-          store cannot put a booking back, and nothing is recorded
+        - where the second add-on moved as it is ended, the first is not ended either, and nothing
+          is recorded
+        - where the store fails on the second add-on, the first is not ended either, and nothing is
+          recorded
         - where the ends cannot be recorded, nothing ends, nothing of the change is written, and the
           request is refused with a code
     - an activation ends the add-ons its plan includes
@@ -7838,47 +7846,133 @@ _Tested by:_
 
 ### SC-BUN-067 — An add-on ended at once and the contract without it are one
 
+🔵 _(Superseded on 2026-12-29 by `SC-BUN-117`.)_ 💰 An add-on ended at once (`SC-BUN-062`) ends
+together with the contract written without it, or does not end. What holds without the add-on — the
+subscriber that contract is concluded with, and the tax decided for them — is asked before anything
+is written, by the preview as by the end, and the end is refused with that reason; in a trial the
+subscriber alone is asked. Nothing about the add-on being ended is asked there: one the application
+can no longer price is still ended. The contract is composed once the booking has ended, without it.
+Where that contract is refused or cannot be written, the booking is put back on the cancellation it
+had — none, or the one declared for a later date — and the end is refused, with the contract's
+reason or with the fact that it could not be written: nothing is credited, and the subscriber is
+told of no end. Left ended under the contract that still names it, the add-on would go on granting
+its features, since the entitlements read that contract first. Only where putting it back fails as
+well, or the application's booking store cannot put a booking back, does the end stand without its
+contract, and that is logged with the booking and the tenant.
+
+_Source:_ #338
+
+### SC-BUN-117 — An add-on ended at once and the contract without it are one
+
 🟢 💰 An add-on ended at once (`SC-BUN-062`) ends together with the contract written without it, or
 does not end. What holds without the add-on — the subscriber that contract is concluded with, and
 the tax decided for them — is asked before anything is written, by the preview as by the end, and
-the end is refused with that reason; in a trial the subscriber alone is asked. Nothing about the
-add-on being ended is asked there: one the application can no longer price is still ended. The
-contract is composed once the booking has ended, without it. Where that contract is refused or
-cannot be written, the booking is put back on the cancellation it had — none, or the one declared
-for a later date — and the end is refused, with the contract's reason or with the fact that it
-could not be written: nothing is credited, and the subscriber is told of no end. Left ended under
-the contract that still names it, the add-on would go on granting its features, since the
-entitlements read that contract first. Only where putting it back fails as well, or the
-application's booking store cannot put a booking back, does the end stand without its contract, and
-that is logged with the booking and the tenant.
+the end is refused with that reason. Nothing about the add-on being ended is asked there: one the
+application can no longer price is still ended.
 
-_Source:_ #338
+In a trial that writes no contract the subscriber alone is asked; where one is in force already, or
+is concluded and has not begun, it is written without the add-on as well.
+
+The end, the record the credit is reckoned from and the contract are written together or not at all:
+where the contract is refused, the end is refused with that reason, where it cannot be written, with
+`FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`, and where the subscription, its add-ons or its
+contracts moved since the end was decided, with `CANCELLATION_TERMS_CHANGED`. The add-on then runs
+on as it did, nothing is credited, the subscriber is told of no end, and a repeat credits once.
+
+Where it stops: a withdrawal lifted in the moment the end is written does not stop it.
+
+_Source:_ #338, #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - an add-on ended at once under a withdrawal, against PostgreSQL
+        - ${what} refused by the database: nothing stands, and the next end is whole
+        - a commit the database refuses, everything written: nothing stands, and the next end is
+          whole
+        - two at once: one ends it and is credited once, the other waits and is refused as changed
+        - an add-on booked first: the end waits, is refused as changed, and made again leaves it in
+          the contract
+        - the end first: an add-on booked waits, and joins the contract without the one ended
+        - the end first: a run that charges the account waits, and the month is charged and its rest
+          credited once
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - an add-on ended at once under a withdrawal, against PostgreSQL
+        - ${what} refused by the database: nothing stands, and the next end is whole
+        - a commit the database refuses, everything written: nothing stands, and the next end is
+          whole
+        - two at once: one ends it and is credited once, the other waits and is refused as changed
+        - an add-on booked first: the end waits, is refused as changed, and made again leaves it in
+          the contract
+        - the end first: an add-on booked waits, and joins the contract without the one ended
+        - the end first: a run that charges the account waits, and the month is charged and its rest
+          credited once
 - `packages/nest/tests/a-subscriber-ends-at-once.test.js`
     - an add-on ended at once, and the contract without it
-        - asks its party first, for the contract the end writes: from now, until the subscription
-          ends
-        - asks the subscriber alone in a trial, which commits to no period
-        - whose party is refused before it is written refuses the end with that reason, and nothing
-          is written
-        - whose party is refused refuses the preview the same
-        - of an add-on the source can no longer price is still ended, and the contract written after
+        - is composed before anything is written: from now, until the subscription ends, with no
+          line for the add-on
+        - is written on the transaction the end and its record are written on
+        - is none in a trial that has none, where the subscriber alone is asked
+        - is none where the installation keeps no contracts, and the add-on ends
+        - where ${asks} is refused, the end and its preview are refused with that reason, and
+          nothing is written
+        - that cannot be composed refuses the end and its preview with a code of its own, and
+          nothing is written
+        - of an add-on the source can no longer price is still ended, and the contract written with
           it names it no more
-        - the store fails to write puts the booking back as it was read, and refuses the end with a
-          code
-        - put back, it runs on, so the contract that still names it grants nothing it does not have
-        - one cancelled for a later date is put back on that cancellation
-        - refused after the end with a reason of its own is put back and refused with that reason
-        - where the booking cannot be put back › because it ends otherwise by now, the end stands,
-          is credited and told, and the log names the booking
-        - where the booking cannot be put back › because the store fails again, the end stands, is
-          credited and told, and the log names the booking
-        - where the booking cannot be put back › because the store cannot put a booking back, the
-          end stands, is credited and told, and the log names the booking
+        - the store fails to write leaves the booking as it was read, refuses the end with a code,
+          and tells and credits nobody
+        - the store fails to write leaves a booking cancelled for a later date on that cancellation
+        - refused as it is written, for a reason of its own, refuses the end with that reason
+        - that finds what it was composed from moved asks the tenant to look again
+- `packages/nest/tests/an-end-at-once-and-its-contract-are-one.test.js`
+    - an add-on ended at once: what the months cost
+        - what
+        - a billing run between its decision and its write, which writes the contract again: refused
+          with nothing written, and ended when it is asked for again
+        - it answers the credit it was shown, and that is the one the account writes
+        - ${another.label} booked in another tab: refused with nothing written, and ended when it is
+          asked for again
+        - ${another.label} booked while DMS ends: the booking decides again, and no contract names
+          DMS
+        - asked for twice at once: ended and credited once, the other refused, and again has ended
+          already
+    - an add-on ended at once: a store that fails
+        - twice at the ${place}: refused with its code and nothing written, then ended, credited and
+          told once
+        - at the ${place}, with a billing run before it is asked for again: the run credits nothing
+        - at the ${place}, of an add-on cancelled for 1 December: it ends on that day still
+        - composing the contract: refused with that code, before it as well, and nothing written
+    - an add-on ended at once: what moved between its decision and its write
+        - ${what}: refused as changed, and ended when it is asked for again
+        - the subscriber’s country, which decides the rate: refused as changed, then agreed at the
+          new rate
+        - a contract written while it holds the lock, by a request that takes none: refused as
+          changed, and that one stands alone
+        - a withdrawal lifted while a change of plan is due: refused, and the change is not made
+        - the question before it makes no change that is due
+    - an add-on ended at once: the contract it ends in
+        - ${what}: is, field for field, the one the freeze writes for a booking that ended
+        - ends where the subscription does
+        - is written for an add-on that can no longer be priced beside the plan, which ends
+        - is refused for another add-on without a price beside the plan, before it and as it ends,
+          with nothing written
+        - is a first one where the subscription is under none
+        - is none where the installation keeps none: the add-on ends alone
+        - is written without an account too, where nothing is credited
+        - a store that cannot bring a declared end forward: refused, before it as well, and the
+          add-on ends as declared
+    - an add-on ended at once in a trial
+        - with no contract: none is written, and nothing credited
+        - with one in force: its successor names the add-on no more, and its rights end at once
+        - with one that begins with December: it names the add-on on no day
+        - with one that begins with December, and a store that fails at the ${place}: refused, and
+          nothing written
+        - with ${what}, and a store that fails there: refused, before it as well, and nothing
+          written
+        - with one that begins with December, written again in another tab: refused as changed
 - `packages/nest/tests/no-change-swallows-its-contract.test.js`
     - a freeze whose failure is only logged
         - is found where it is
@@ -8020,9 +8114,9 @@ each other: a run takes each tenant's lock on a transaction of its own, one afte
 tenant that fails leaves the others made.
 
 Where it stops: the add-ons a conclusion holds whole end after it lets the lock go (`SC-MKT-036`).
-The cancellation of an add-on, and the end at once a feature withdrawal opens (`SC-BUN-067`), take
+The cancellation of an add-on, and the end at once a feature withdrawal opens (`SC-CANC-024`), take
 no lock. The contract of an activation and that of a booking are written once the lock is let go
-(`SC-CHG-050`). The charges any of them records are written after the lock as well. The redemption
+(`SC-CHG-056`). The charges any of them records are written after the lock as well. The redemption
 of a promo code takes no turn on the subscription (`SC-CHG-048`).
 
 A subscription store of the installation's own that leaves the rhythm and the plan version of the
@@ -12974,10 +13068,10 @@ _Tested by:_
           and nothing of the change is written
         - where one booking moved and the store fails on the next, the request is refused as not
           written, not as a change to look at again
-        - where the second add-on moved as it is ended, the first is not ended either, though the
-          store cannot put a booking back, and nothing is recorded
-        - where the store fails on the second add-on, the first is not ended either, though the
-          store cannot put a booking back, and nothing is recorded
+        - where the second add-on moved as it is ended, the first is not ended either, and nothing
+          is recorded
+        - where the store fails on the second add-on, the first is not ended either, and nothing is
+          recorded
         - where the ends cannot be recorded, nothing ends, nothing of the change is written, and the
           request is refused with a code
         - where the bookings cannot be read, nothing ends, nothing of the change is written, and the
@@ -14417,10 +14511,16 @@ _Tested by:_
         - is refused with the contract’s own code where it refused as it was written
     - a plan change made at once in a trial
         - ends in no contract: the party alone is asked, and none is composed
+        - and the party cannot be asked for: refused with its code, and nothing is written
+    - a plan change scheduled for the end of the period
+        - is refused with a code where the party of its contract cannot be asked for, and not
+          scheduled
     - a switch to a newer version made at once
         - is composed at the version offered, and written with the switch on one transaction
         - is recorded by the route as the switch it made
         - rolls back, and nothing is charged or recorded, where ${why}
+        - is refused with a code too where it waits for the end of the term and the party cannot be
+          asked for
     - the contract a change made at once is checked against
         - is composed at the version the change binds, not the one bound now
         - and is written nowhere where it holds
@@ -14574,9 +14674,10 @@ _Tested by:_
 
 ### SC-CHG-050 — A contract is composed from what runs when it is written, or not written
 
-🟢 💰 Otherwise a contract could bring back an add-on that ended a moment before, or name a plan the
-subscription is no longer on, and stand so in the history an audit reads. A contract replaces the
-one in force only while that is as it was read when the new one was composed.
+🔵 _(Superseded on 2026-12-29 by `SC-CHG-056`.)_ 💰 Otherwise a contract could bring back an add-on
+that ended a moment before, or name a plan the subscription is no longer on, and stand so in the
+history an audit reads. A contract replaces the one in force only while that is as it was read when
+the new one was composed.
 
 The contract an activation, a booking or an end writes follows the change it records. Where another
 took the place of the contract in force in between — a change in another tab, an operator's refresh
@@ -14596,6 +14697,34 @@ the same code where the contract in force moved while it was being replaced. And
 that commits between a composition and its write without having replaced the contract yet is not
 seen — its own contract follows, and replaces this one. An add-on whose end falls between the two is
 still named: it ran as the contract begins, and is charged up to its end and no further.
+
+_Source:_ #339
+
+### SC-CHG-056 — A contract is composed from what runs when it is written, or not written
+
+🟢 💰 Otherwise a contract could bring back an add-on that ended a moment before, or name a plan the
+subscription is no longer on, and stand so in the history an audit reads. A contract replaces the
+one in force only while that is as it was read when the new one was composed.
+
+The contract an activation, a booking or the cancellation of an add-on writes follows the change it
+records. Where another took the place of the contract in force in between — a change in another tab,
+an operator's refresh — the contract in force is read and the new one composed again, from the plan
+version bound and the add-ons running by then, and what was composed first is not written. Where the
+subscription is by then on another plan than the one the change was asked to record, nothing is
+written, and the error names both. Where the contract in force moved at both attempts, the contract
+is refused with `SUBSCRIPTION_CONTRACT_CHANGED`.
+
+The contract of a plan change, or of the early switch to a plan version's replacement, is not
+composed again on its own, since it is written with the change: where the contract in force moved,
+neither is written (`SC-CHG-048`, `SC-CHG-037`). Nor is the contract without an add-on ended at
+once: it is written with that end (`SC-BUN-117`).
+
+Where it stops: a contract an application hands over finished
+(`SubscriptionContractService.replaceActiveContract`) cannot be composed again, and is refused with
+the same code where the contract in force moved while it was being replaced. And a booking or a
+cancellation that commits between a composition and its write without having replaced the contract
+yet is not seen — its own contract follows, and replaces this one. An add-on whose end falls between
+the two is still named: it ran as the contract begins, and is charged up to its end and no further.
 
 _Source:_ #339
 

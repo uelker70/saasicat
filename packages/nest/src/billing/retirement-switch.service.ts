@@ -436,6 +436,7 @@ export class RetirementSwitchService {
                 boundAt: now,
                 addOnsEnding: addOns.addOnsEnding,
                 addOnsEndAt: now,
+                addOnsLeftOut: [],
                 addOnMoved: null,
                 terms: contractTermsOf(notice, terms, held),
                 onlyAsSuccessor: false,

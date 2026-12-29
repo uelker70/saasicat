@@ -551,6 +551,27 @@ describe('a newer version taken, where the offer is another by the time it is wr
 
         assert.deepEqual(versionsBooked(tenant), [DMS.id]);
     });
+
+    for (const [what, asks] of [
+        ['whether a contract begins later', 'runningFrom'],
+        ['for the subscriber', 'assertPartyFor'],
+    ]) {
+        test(`in a trial, with a store that fails when it is asked ${what}: refused with its code, and the booking stays`, async (t) => {
+            const tenant = await aTenantSwitching(t, NEWER, {
+                subscription: { status: 'TRIAL', trialEndsAt: DECEMBER },
+                charged: false,
+                heals: false,
+            });
+            const asked = t.mock.method(tenant.contracts, asks, async () => {
+                throw new Error('the store is down');
+            });
+
+            assert.deepEqual(await refusalOf(take(tenant)), NOT_WRITTEN);
+
+            assert.ok(asked.mock.callCount() > 0, 'premise');
+            assert.deepEqual(versionsBooked(tenant), [DMS.id]);
+        });
+    }
 });
 
 // @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
@@ -641,4 +662,15 @@ describe('a newer version that takes something away, scheduled for the end of th
             assert.deepEqual(scheduledFor(tenant), NOTHING_SCHEDULED);
         });
     }
+
+    test('a store that fails when it is asked for the subscriber: refused with its code, nothing scheduled', async (t) => {
+        const tenant = await aTenantScheduling(t);
+        t.mock.method(tenant.contracts, 'assertPartyFor', async () => {
+            throw new Error('the store is down');
+        });
+
+        assert.deepEqual(await refusalOf(schedule(tenant)), NOT_WRITTEN);
+
+        assert.deepEqual(scheduledFor(tenant), NOTHING_SCHEDULED);
+    });
 });

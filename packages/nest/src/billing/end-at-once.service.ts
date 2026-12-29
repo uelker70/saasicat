@@ -14,12 +14,17 @@
 // anything is ended, and the tenant is asked again: the credit they were shown
 // was the old plan's. Everything here is decided by the server from what the
 // subscription was told, never by what the request claims.
+//
+// An add-on ends with its contract (`SC-BUN-117`): the record the account
+// credits from, the end of the booking and the contract without it are decided
+// before the lock on the subscription and written under it, on one transaction,
+// or not at all. Left ended under a contract that names it, the add-on would go
+// on granting its features, since the entitlements read that contract first.
 
 import { isDeepStrictEqual } from 'node:util';
 
 import {
     ConflictException,
-    HttpException,
     Inject,
     Injectable,
     Logger,
@@ -29,6 +34,7 @@ import {
 } from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
+    CONTRACT_ERROR_CODES,
     daysAround,
     endedAtOnceSubjectOf,
     installationZoneOf,
@@ -51,6 +57,7 @@ import {
     type TenantFeatureWithdrawal,
     type TenantFeatureWithdrawalAsRead,
     type TenantSubscriptionWritePort,
+    type TransactionContext,
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
@@ -58,20 +65,28 @@ import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/lande
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { codedError } from '../errors/coded-error.js';
+import { refusesWith } from '../errors/refuses-with.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
+import { BookingLock, StandingMoved, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import { openPeriodsWithDays } from './charges/open-periods.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
-import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import { ContractAheadService, type ContractAhead } from './contract-ahead.service.js';
 import {
-    bookingCancellationOf,
-    canBringForward,
-    declaredEndOf,
-    endBookingAt,
-    putBookingBack,
-    type BookingCancellation,
-} from './end-a-booking.js';
+    CONTRACT_FREEZE_PORT_TOKEN,
+    type ContractFreezePort,
+    type ContractOfAChange,
+} from './contract-freeze.tokens.js';
+import {
+    askedOfItsContract,
+    composeTheContract,
+    ContractNotWritten,
+    RefusedByItsContract,
+    writeTheContract,
+    writeWithItsContract,
+} from './contract-of-a-change.js';
+import { canBringForward, declaredEndOf, endBookingAt } from './end-a-booking.js';
 import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
-import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import { addOnsEndInAContract, intendedContractOf } from './freeze-contract-after.js';
 import { lastMomentRunning } from './a-change-a-run-makes.js';
 import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { makesWhatWasDue } from './make-what-was-due.js';
@@ -114,6 +129,56 @@ interface Situation {
     /** Whether a booking's version grants a feature now. */
     readonly bookingGrants: (booking: SubscriptionBundleRecord, featureKey: string) => boolean;
 }
+
+/** What ending something at once credits and still charges, as it is shown and answered. */
+type AccountOfTheEnd = Pick<EndAtOncePreview, 'creditNet' | 'currency' | 'openPeriods'>;
+
+/** What was asked to end at once: under which withdrawal, and the subscription or one of its bookings. */
+interface EndAsked {
+    readonly withdrawalId: string;
+    /** Null for the subscription. */
+    readonly subscriptionBundleId: string | null;
+    /**
+     * The account as it stood before a retirement's move was tried; null where
+     * none was due. A move tried in vain leaves the subscription as it is, but
+     * may have charged what came before its date.
+     */
+    readonly shown?: AccountOfTheEnd | null;
+}
+
+/** An end that was written: what the subscriber is told and answered. */
+interface EndWritten {
+    readonly account: AccountOfTheEnd;
+    readonly notice: EndedAtOnceNotice;
+    readonly subject: string;
+}
+
+/**
+ * The end of a booking decided before the lock, and what it ends in: a contract
+ * of its own without the booking, one concluded that has not begun and follows
+ * it, or neither — in a trial with no contract, and where the installation
+ * keeps none.
+ */
+interface BookingEndDecided {
+    readonly told: ToldWithdrawal;
+    readonly subscription: Situation['subscription'];
+    readonly booking: SubscriptionBundleRecord;
+    /** The end a cancellation declared for later names, which this one brings forward. */
+    readonly declared: Date | null;
+    readonly account: AccountOfTheEnd;
+    readonly ahead: ContractAhead | null;
+    readonly contract: ContractOfAChange | null;
+}
+
+/**
+ * What the end of a booking is refused with where something it was decided from
+ * moved: as the lock compares it, or, for a contract that has not begun, as it
+ * is written again.
+ */
+const MOVED_MEANWHILE = [
+    SUBSCRIPTION_CHANGED.code,
+    CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED,
+];
 
 @Injectable()
 export class EndAtOnceService {
@@ -188,6 +253,18 @@ export class EndAtOnceService {
             BundleVersionSwitchRunService,
             'makeDueStepsOf'
         > | null = null,
+        // Present where contracts are frozen: a contract concluded ahead of its
+        // start is written again without the booking.
+        @Optional()
+        @Inject(ContractAheadService)
+        private readonly contractsAhead: Pick<
+            ContractAheadService,
+            'ahead' | 'follow'
+        > | null = null,
+        // The lock the end of a booking is written under; the module always
+        // provides it.
+        @Inject(BookingLock)
+        private readonly lock: BookingLock,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -215,7 +292,8 @@ export class EndAtOnceService {
     /**
      * What ending the subscription — or the booking named — at once now would
      * credit, what it would still charge for the time before, and where the
-     * subscription ends, the day its tenant's data is deleted on.
+     * subscription ends, the day its tenant's data is deleted on. A booking
+     * whose end its contract would refuse is refused here with the same answer.
      */
     async preview(
         tenantId: string,
@@ -223,35 +301,26 @@ export class EndAtOnceService {
         subscriptionBundleId: string | null,
         now: Date,
     ): Promise<EndAtOncePreview> {
-        const situation = await this.situationOf(tenantId, now);
-        const { told, booking } = this.assertMayEnd(
-            situation,
-            withdrawalId,
-            subscriptionBundleId,
-            now,
-        );
-        this.declaredEndToBringForward(situation!.subscription, booking);
-        if (booking) await this.assertPartyWithout(tenantId, situation!.subscription, now);
-        const deletion = await this.deletionOf(situation!.subscription, booking, now);
+        const asked = { withdrawalId, subscriptionBundleId };
+        const { account, deletion } =
+            subscriptionBundleId === null
+                ? await this.previewOfTheSubscription(tenantId, asked, now)
+                : { ...(await this.previewOfABooking(tenantId, asked, now)), deletion: null };
         return {
             endsAt: now.toISOString(),
             endsDays: daysAround(now, this.zone()),
-            ...(await this.accountOf(tenantId, told, booking, now)),
-            deletion: deletion?.days ?? null,
+            ...account,
+            deletion,
         };
     }
 
     /**
-     * Ends the subscription — or the booking named — at once, at `now`: the
-     * end is recorded as ending at once under the withdrawal before it is
-     * written, so the account can credit the unused rest whatever fails after;
-     * then the contract is ended, or written without the booking, the deletion
-     * day its tenant was shown recorded where the subscription ended, the
-     * account brought up to date, and the subscriber told. Nothing after the
-     * end makes the request fail, save the contract without the booking: a
-     * booking whose contract cannot be written is put back and the end refused
-     * (`SC-BUN-067`). Otherwise the end has happened and cannot be repeated,
-     * so a step that fails there is logged instead.
+     * Ends the subscription — or the booking named — at once, at `now`. A
+     * booking ends with its contract (`endTheBooking`), the subscription before
+     * its contract (`endTheSubscription`); then the account is brought up to
+     * date and the subscriber told. The end stands by then and cannot be
+     * repeated, so either of these that fails is logged instead: the journal and
+     * the run find it again.
      *
      * Refused with nothing ended where a change of plan, the move of a
      * retirement or a step of an add-on was due and is made first, or where the
@@ -265,65 +334,35 @@ export class EndAtOnceService {
         now: Date,
         confirmation: EndAtOnceConfirmation,
     ): Promise<EndedAtOnce> {
-        const situation = await this.situationOf(tenantId, now);
-        const { told, booking } = this.assertMayEnd(
-            situation,
+        const { told, booking, subscription } = this.assertMayEnd(
+            await this.situationOf(tenantId, now),
             withdrawalId,
             subscriptionBundleId,
             now,
         );
-        const { subscription } = situation!;
         const isMoveDue = await this.dueMoves?.hasDueMoveOn(subscription, now);
         const shown = isMoveDue ? await this.accountOf(tenantId, told, booking, now) : null;
         if (await this.madeWhatWasDue(tenantId, subscription, booking, now)) {
             throw changedMeanwhile();
         }
-        // Refused before anything is written.
-        const declared = this.declaredEndToBringForward(subscription, booking);
-        const deletion = await this.deletionOf(subscription, booking, now);
-        if (deletionDayDiffersFromShown(confirmation.expectedDeletesOn, deletion?.days ?? null)) {
-            throw changedMeanwhile({ deletion: deletion?.days ?? null });
-        }
-        if (booking) await this.assertPartyWithout(tenantId, subscription, now);
-        const account = await this.accountOf(tenantId, told, booking, now);
-        // A move tried in vain leaves the subscription as it is, but may have
-        // charged what came before its date.
-        if (shown && !isDeepStrictEqual(shown, account)) throw changedMeanwhile();
-        const { content: notice, subject } = await this.recordEnd(
-            told,
-            subscription,
-            booking,
-            deletion?.days ?? null,
-            now,
-        );
-        const at = now;
-        if (booking) {
-            const read = bookingCancellationOf(booking);
-            if (!(await endBookingAt(this.bookings!, booking, declared, at))) {
-                throw changedMeanwhile();
-            }
-            await this.freezeWithoutOrPutBack(tenantId, subscription, read, at);
-        } else {
-            await this.endSubscription(tenantId, declared, at);
-            await this.endContract(tenantId, at);
-        }
-        this.entitlements.invalidateTenant(tenantId);
-        const onRecord = await this.recordDeletion(
-            deletion,
-            tenantId,
-            subscription.id,
-            at,
-            confirmation,
-        );
-        await this.recordCharges(tenantId, at);
+        const asked = { withdrawalId, subscriptionBundleId, shown };
+        const { account, notice, subject, deletion } = booking
+            ? { ...(await this.endTheBooking(tenantId, asked, now)), deletion: null }
+            : await this.endTheSubscription(
+                  tenantId,
+                  { told, subscription, shown },
+                  now,
+                  confirmation,
+              );
+        await this.recordCharges(tenantId, now);
         await this.tell(notice, subject);
         return {
             withdrawalId,
-            subscriptionBundleId: booking?.id ?? null,
-            endsAt: at.toISOString(),
-            endsDays: daysAround(at, this.zone()),
+            subscriptionBundleId,
+            endsAt: now.toISOString(),
+            endsDays: daysAround(now, this.zone()),
             ...account,
-            deletion: onRecord,
+            deletion,
         };
     }
 
@@ -341,7 +380,11 @@ export class EndAtOnceService {
         withdrawalId: string,
         subscriptionBundleId: string | null,
         now: Date,
-    ): { told: ToldWithdrawal; booking: SubscriptionBundleRecord | null } {
+    ): {
+        told: ToldWithdrawal;
+        subscription: Situation['subscription'];
+        booking: SubscriptionBundleRecord | null;
+    } {
         const told = situation?.told.find(({ withdrawal }) => withdrawal.id === withdrawalId);
         if (!situation || !told) throw doesNotReach();
         if (!isFeatureWithdrawnAt(told.withdrawal, now)) {
@@ -351,10 +394,11 @@ export class EndAtOnceService {
                 params: { featureKey: told.withdrawal.featureKey },
             });
         }
-        if (cancellationHasLanded(situation.subscription, now)) throw alreadyEnded();
+        const { subscription } = situation;
+        if (cancellationHasLanded(subscription, now)) throw alreadyEnded();
         if (subscriptionBundleId === null) {
             if (!subscriptionEndable(told, situation)) throw doesNotReach();
-            return { told, booking: null };
+            return { told, subscription, booking: null };
         }
         const reached = told.notice.lines.some(
             (line) => line.subscriptionBundleId === subscriptionBundleId,
@@ -363,7 +407,7 @@ export class EndAtOnceService {
         if (!reached || !booking) throw doesNotReach();
         if (bookingEnded(booking, now)) throw alreadyEnded();
         if (!situation.bookingGrants(booking, told.withdrawal.featureKey)) throw doesNotReach();
-        return { told, booking };
+        return { told, subscription, booking };
     }
 
     private async situationOf(tenantId: string, now: Date): Promise<Situation | null> {
@@ -411,7 +455,204 @@ export class EndAtOnceService {
         };
     }
 
-    // ── the end ──────────────────────────────────────────────────────────
+    // ── the end of a booking ─────────────────────────────────────────────
+
+    /**
+     * Ends a booking at `now` with its contract, decided before the lock on the
+     * subscription and written under it while the subscription, the add-ons
+     * running and the contracts are as the decision read them; otherwise
+     * refused with nothing written. A contract that refuses the end is answered
+     * with its own reason, and a store that failed as
+     * `FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`writeWithItsContract`).
+     */
+    private async endTheBooking(tenantId: string, asked: EndAsked, now: Date): Promise<EndWritten> {
+        try {
+            const { decided, written } = await writeWithItsContract(
+                {
+                    lock: this.lock,
+                    logger: this.logger,
+                    what: 'the end at once of an add-on',
+                    notWritten: BILLING_ERROR_CODES.FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN,
+                },
+                tenantId,
+                now,
+                () => this.decideTheEndOfABooking(tenantId, asked, now),
+                (decision, tx) => this.writeTheEndOfABooking(decision, now, tx),
+            );
+            return { account: decided.account, ...written };
+        } catch (error) {
+            if (!MOVED_MEANWHILE.some((code) => refusesWith(error, code))) throw error;
+            throw changedMeanwhile();
+        }
+    }
+
+    /**
+     * Decides the end of the booking `asked` names, at `now` and before the
+     * lock, or throws its refusal. Everything is read here again: what was due
+     * has been made since the request came in.
+     */
+    private async decideTheEndOfABooking(
+        tenantId: string,
+        { withdrawalId, subscriptionBundleId, shown }: EndAsked,
+        now: Date,
+    ): Promise<BookingEndDecided> {
+        const { told, subscription, booking } = this.assertMayEnd(
+            await this.situationOf(tenantId, now),
+            withdrawalId,
+            subscriptionBundleId,
+            now,
+        );
+        if (!booking) throw doesNotReach();
+        const declared = this.declaredEndToBringForward(subscription, booking);
+        const account = await this.accountOf(tenantId, told, booking, now);
+        if (shown && !isDeepStrictEqual(shown, account)) throw changedMeanwhile();
+        const without = await askedOfItsContract(() =>
+            this.contractWithout(booking, tenantId, subscription, now),
+        );
+        return { told, subscription, booking, declared, account, ...without };
+    }
+
+    /**
+     * The contract without `booking`, composed and not written: one that has not
+     * begun, with everything that could refuse its successor asked, or the
+     * successor of the one in force at `now`.
+     */
+    private async contractWithout(
+        booking: SubscriptionBundleRecord,
+        tenantId: string,
+        subscription: Situation['subscription'],
+        now: Date,
+    ): Promise<Pick<BookingEndDecided, 'ahead' | 'contract'>> {
+        // One that has not begun is written again without the booking and asks
+        // for its party as it is read; none is in force beside it to succeed.
+        const ahead = (await this.contractsAhead?.ahead(tenantId, now)) ?? null;
+        if (ahead) return { ahead, contract: null };
+        const isInAContract = await addOnsEndInAContract(
+            this.contractFreeze,
+            tenantId,
+            subscription,
+            now,
+        );
+        const contract = await composeTheContract(
+            this.contractFreeze,
+            tenantId,
+            {
+                plan: subscription.planVersion.planId,
+                // The version bound stays: only the add-on ends.
+                planVersionId: null,
+                boundAt: now,
+                addOnsEnding: [],
+                addOnsEndAt: now,
+                addOnsLeftOut: [booking.id],
+                addOnMoved: null,
+                terms: null,
+                onlyAsSuccessor: false,
+            },
+            isInAContract ? intendedContractOf(subscription, now) : null,
+        );
+        return { ahead, contract };
+    }
+
+    /**
+     * Writes on the lock's transaction that the booking ended at once, its end,
+     * and the contract without it. An end that claims nothing is refused as
+     * changed, and rolls back with the rest.
+     */
+    private async writeTheEndOfABooking(
+        { told, subscription, booking, declared, ahead, contract }: BookingEndDecided,
+        now: Date,
+        tx: TransactionContext,
+    ): Promise<Omit<EndWritten, 'account'>> {
+        const recorded = await this.recordEnd(told, subscription, booking, null, now, tx);
+        // Without a booking store there is no booking to decide for.
+        if (!(await endBookingAt(this.bookings!, booking, declared, now, { tx }))) {
+            throw new StandingMoved();
+        }
+        if (ahead) await this.contractsAhead?.follow(ahead, subscription.id, tx);
+        else await writeTheContract(this.contractFreeze, contract, tx);
+        return recorded;
+    }
+
+    /** What ending the booking `asked` names would do to the account, decided as the end decides it. */
+    private async previewOfABooking(
+        tenantId: string,
+        asked: EndAsked,
+        now: Date,
+    ): Promise<Pick<BookingEndDecided, 'account'>> {
+        try {
+            return await this.decideTheEndOfABooking(tenantId, asked, now);
+        } catch (error) {
+            if (error instanceof RefusedByItsContract) throw error.refusal;
+            if (!(error instanceof ContractNotWritten)) throw error;
+            this.logger.error(
+                `The contract without an add-on of tenant ${tenantId}, shown before it ends at ` +
+                    `once, could not be composed: ${String(error.error)}`,
+            );
+            throw new ServiceUnavailableException(
+                codedError(BILLING_ERROR_CODES.FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN, {}),
+            );
+        }
+    }
+
+    // ── the end of the subscription ──────────────────────────────────────
+
+    /** What ending the subscription would do to the account, and the days its tenant's data is deleted on. */
+    private async previewOfTheSubscription(
+        tenantId: string,
+        { withdrawalId }: EndAsked,
+        now: Date,
+    ): Promise<{ account: AccountOfTheEnd; deletion: AnnouncedDeletion | null }> {
+        const { told, subscription } = this.assertMayEnd(
+            await this.situationOf(tenantId, now),
+            withdrawalId,
+            null,
+            now,
+        );
+        this.declaredEndToBringForward(subscription, null);
+        const deletion = await this.deletionOf(subscription, now);
+        const account = await this.accountOf(tenantId, told, null, now);
+        return { account, deletion: deletion?.days ?? null };
+    }
+
+    /**
+     * Ends the subscription at `now`: the end is recorded as ending at once
+     * under the withdrawal before it is written, so the account can credit the
+     * unused rest whatever fails after; then the contract is ended, and the
+     * deletion day its tenant was shown recorded. The end cannot be repeated,
+     * so a step that fails after it is logged.
+     */
+    private async endTheSubscription(
+        tenantId: string,
+        {
+            told,
+            subscription,
+            shown,
+        }: Pick<BookingEndDecided, 'told' | 'subscription'> & Pick<EndAsked, 'shown'>,
+        at: Date,
+        confirmation: EndAtOnceConfirmation,
+    ): Promise<EndWritten & { readonly deletion: AnnouncedDeletion | null }> {
+        // Refused before anything is written.
+        const declared = this.declaredEndToBringForward(subscription, null);
+        const deletion = await this.deletionOf(subscription, at);
+        const days = deletion?.days ?? null;
+        if (deletionDayDiffersFromShown(confirmation.expectedDeletesOn, days)) {
+            throw changedMeanwhile({ deletion: days });
+        }
+        const account = await this.accountOf(tenantId, told, null, at);
+        if (shown && !isDeepStrictEqual(shown, account)) throw changedMeanwhile();
+        const recorded = await this.recordEnd(told, subscription, null, days, at);
+        await this.writeEndOfSubscription(tenantId, declared, at);
+        await this.endContract(tenantId, at);
+        this.entitlements.invalidateTenant(tenantId);
+        const onRecord = await this.recordDeletion(
+            deletion,
+            tenantId,
+            subscription.id,
+            at,
+            confirmation,
+        );
+        return { account, ...recorded, deletion: onRecord };
+    }
 
     /**
      * Whether what was due on `subscription` at `now` was made before the end
@@ -441,15 +682,14 @@ export class EndAtOnceService {
     /**
      * What ending the subscription at once at `now` tells its tenant of its
      * deletion: the days it was told when it cancelled for a later date, which
-     * never move, or else the ones counted from `now`. Null for a booking,
-     * which deletes nothing, and where no end of a subscription is recorded.
+     * never move, or else the ones counted from `now`. Null where no end of a
+     * subscription is recorded.
      */
     private async deletionOf(
         subscription: Situation['subscription'],
-        booking: SubscriptionBundleRecord | null,
         now: Date,
     ): Promise<DeletionOnConfirming | null> {
-        if (booking || !this.subscriptionEnds) return null;
+        if (!this.subscriptionEnds) return null;
         const announced = await this.subscriptionEnds.announcedFor(subscription.id);
         if (announced) return { days: announced, onRecord: true };
         const days = this.subscriptionEnds.deletionFor(subscription.id, now, now);
@@ -524,10 +764,11 @@ export class EndAtOnceService {
 
     /**
      * Records that it ends at `now`, before anything is ended: the account
-     * credits from this record, so it must exist wherever the end does. An
-     * attempt that fails below leaves its record behind; nothing sends,
-     * counts or credits a record whose end did not happen, and a later
-     * attempt records its own moment. It names the days of `deletion`, so the
+     * credits from this record, so it must exist wherever the end does. That of
+     * a booking is written on `tx` with its end. Where the subscription ends,
+     * an attempt that fails below leaves its record behind; nothing sends,
+     * counts or credits a record whose end did not happen, and a later attempt
+     * records its own moment. It names the days of `deletion`, so the
      * subscriber's message can say them.
      */
     private async recordEnd(
@@ -536,7 +777,8 @@ export class EndAtOnceService {
         booking: SubscriptionBundleRecord | null,
         deletion: AnnouncedDeletion | null,
         now: Date,
-    ): Promise<{ content: EndedAtOnceNotice; subject: string }> {
+        tx?: TransactionContext,
+    ): Promise<Omit<EndWritten, 'account'>> {
         const content: EndedAtOnceNotice = {
             kind: 'ended-at-once',
             tenantId: notice.tenantId,
@@ -560,11 +802,12 @@ export class EndAtOnceService {
                 },
             ],
             now,
+            tx,
         );
-        return { content, subject };
+        return { notice: content, subject };
     }
 
-    private async endSubscription(
+    private async writeEndOfSubscription(
         tenantId: string,
         declared: Date | null,
         at: Date,
@@ -587,88 +830,6 @@ export class EndAtOnceService {
         if (result.alreadyCanceled && result.canceledEffectiveAt?.getTime() !== at.getTime()) {
             throw changedMeanwhile();
         }
-    }
-
-    /**
-     * Refuses ending the booking where the party of the contract without it
-     * would be refused — no subscriber, or no tax treatment for them over that
-     * contract's first period — while nothing has moved (`SC-BUN-067`). Only
-     * what holds without the add-on is asked here: composed now, the contract
-     * would still price the booking to be ended, and an add-on the source can
-     * no longer price would refuse its own end. The contract is composed once
-     * the booking has ended (`freezeWithoutOrPutBack`). In a trial, which
-     * commits to no period, the subscriber alone.
-     */
-    private async assertPartyWithout(
-        tenantId: string,
-        subscription: Situation['subscription'],
-        now: Date,
-    ): Promise<void> {
-        await this.contractFreeze?.assertPartyFor(
-            tenantId,
-            contractUnlessTrialOf(subscription, now),
-        );
-    }
-
-    /**
-     * Writes the contract without the booking ended at `at`, or puts the
-     * booking back as it was read and refuses the end: with the contract's own
-     * refusal where it gave one, with `FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`
-     * where the store failed (`SC-BUN-067`). Composed only now, the contract
-     * prices the add-ons still running and no longer the one ended. Left ended
-     * under the contract that names it, the booking would go on granting its
-     * features, since the entitlements read that contract first. Where it
-     * cannot be put back, the end stands — it has happened and has no repeat —
-     * and the log names the booking without its contract.
-     */
-    private async freezeWithoutOrPutBack(
-        tenantId: string,
-        subscription: Situation['subscription'],
-        read: BookingCancellation,
-        at: Date,
-    ): Promise<void> {
-        if (!this.contractFreeze) return;
-        const { cycle, endsAt } = intendedContractOf(subscription, at);
-        try {
-            await this.contractFreeze.freezeOnPlanChange(
-                tenantId,
-                subscription.plan,
-                cycle,
-                at,
-                endsAt,
-            );
-        } catch (error) {
-            if (await this.putBack(tenantId, read, at, error)) throw endRefusedFor(error);
-        }
-    }
-
-    /**
-     * Puts the booking ended at `at` back on the cancellation it was read
-     * with; whether that was written. Either way the entitlements read it
-     * again, and the log says which.
-     */
-    private async putBack(
-        tenantId: string,
-        read: BookingCancellation,
-        at: Date,
-        error: unknown,
-    ): Promise<boolean> {
-        const { subscriptionBundleId } = read;
-        const why = await putBookingBack(this.bookings, read, at);
-        this.entitlements.invalidateTenant(tenantId);
-        if (why === true) {
-            this.logger.error(
-                `The contract without booking ${subscriptionBundleId} of tenant ${tenantId}, ` +
-                    'ended at once, could not be written, and the booking was put back: ' +
-                    String(error),
-            );
-            return true;
-        }
-        this.logger.error(
-            `Booking ${subscriptionBundleId} of tenant ${tenantId} ended at once without its ` +
-                `contract, and could not be put back (${why}): ${String(error)}`,
-        );
-        return false;
     }
 
     /** The contract ends when the subscription does; logged, not thrown: the end is recorded. */
@@ -713,7 +874,7 @@ export class EndAtOnceService {
         { notice }: ToldWithdrawal,
         booking: SubscriptionBundleRecord | null,
         at: Date,
-    ): Promise<Pick<EndAtOncePreview, 'creditNet' | 'currency' | 'openPeriods'>> {
+    ): Promise<AccountOfTheEnd> {
         if (!this.charges) return { creditNet: 0, currency: null, openPeriods: null };
         const line = notice.lines.find(
             (one) => booking !== null && one.subscriptionBundleId === booking.id,
@@ -827,17 +988,6 @@ function doesNotReach(): UnprocessableEntityException {
         message: 'This withdrawal does not reach your subscription, or no longer this booking.',
         params: {},
     });
-}
-
-/**
- * The refusal of an end whose booking was put back: the contract's own where
- * it gave one, otherwise that the store could not write it.
- */
-function endRefusedFor(error: unknown): HttpException {
-    if (error instanceof HttpException) return error;
-    return new ServiceUnavailableException(
-        codedError(BILLING_ERROR_CODES.FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN, {}),
-    );
 }
 
 function alreadyEnded(): ConflictException {

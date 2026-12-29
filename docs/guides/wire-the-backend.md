@@ -2339,7 +2339,8 @@ second of two offers concluded at the same moment is refused with
 `409 CHECKOUT_OFFER_CONTRACT_IN_FORCE`. It reads both under the lock on the tenant's subscription,
 which an add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, a
 change of plan or plan version the tenant asks for, its switch of an add-on to another version, its
-cancellation of the subscription, the activation at onboarding, and the runs that make a scheduled
+end at once of an add-on whose feature is withdrawn, its cancellation of the subscription, the
+activation at onboarding, and the runs that make a scheduled
 change or switch, or a retirement's move, on its date are written under too, each with the ends it
 makes of add-ons held whole: one that holds the lock is committed, with those ends, before the
 conclusion reads, and one that asks for it waits for the conclusion's commit, reads what it wrote,
@@ -2428,8 +2429,7 @@ answer from, on the transaction they are given, and refuse without breaking it: 
 falls with the booking or the record written beside it. One cancelled for a later date needs
 `endNow` to end sooner; without it, the add-on runs to its day, nothing is credited for the days in
 between, and the preview names its last day in `addOnsOverlapping`, with the hint
-`ADD_ON_OVERLAPS_UNTIL`. Both shipped adapters implement `cancel`, `endNow` and
-`restoreCancellation`.
+`ADD_ON_OVERLAPS_UNTIL`. Both shipped adapters implement `cancel` and `endNow`.
 
 **Where nothing is credited.** In a trial the add-on ends, nothing is recorded and nothing is
 credited, because nothing was charged; the previews say so with
@@ -5635,10 +5635,14 @@ without it that end is refused with `FEATURE_WITHDRAWAL_END_NOW_UNSUPPORTED` and
 stands, and everything else works. A booking another request cancelled or removed first is
 refused with `409 CANCELLATION_TERMS_CHANGED`, provided your repository's `cancel` throws
 `subscriptionBundleAlreadyCancelled` or `subscriptionBundleGone` from `@saasicat/core` for it, as
-both shipped adapters do. A booking ended at once whose contract cannot be written is put back
-through `restoreCancellation` on your `SubscriptionBundleRepository` and the end is refused with
-`503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`SC-BUN-067`); without it that end stands, and
-the log names the booking.
+both shipped adapters do. A booking ends at once on one transaction with the notice its credit is
+reckoned from and the contract without it (`SC-BUN-117`): `cancel` and `endNow` of your
+`SubscriptionBundleRepository` and `record` of your `SubscriptionNoticeRepository` write on the
+transaction they are given, or what they wrote stands where the end is refused. Where a store fails,
+nothing of it stands and the end is refused with
+`503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`; where the contract is refused, with its reason;
+and where the subscription, its add-ons or its contracts moved meanwhile, with
+`409 CANCELLATION_TERMS_CHANGED`.
 
 **What the operator does.** The administration's page "Withdrawn features" lists every withdrawal
 with how many subscriptions it reached, how many were told and how many ended at once. "Withdraw a

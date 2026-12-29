@@ -5462,10 +5462,9 @@ change stood before, and the failed contract was only logged, so the tenant was 
 contract of the plan it had left. The journal now charges no plan period while the contract in force
 names another plan version than the one bound, or another rhythm, and writes the contract for what
 the subscription is on itself (`SC-PRIC-145`). An add-on ended at once while a feature is withdrawn
-ends with the contract written without it: its subscriber is asked first, and where that contract is
-refused or the store fails, the booking is put back on the cancellation it had and the end is
-refused, with the contract's code or `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`
-(`SC-BUN-067`). See [the subscriber's account](wire-the-backend.md#the-subscribers-account).
+ends with the contract written without it or not at all: where that contract is refused or the store
+fails, the booking runs on as it did and the end is refused, with the contract's code or
+`503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`SC-BUN-117`). See [the subscriber's account](wire-the-backend.md#the-subscribers-account).
 
 | before                                                                                                                            | after                                                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -5494,12 +5493,6 @@ refused, with the contract's code or `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WR
    itself, and a freeze your source refuses keeps it waiting.
 5. **Where you construct `PendingPlanMaterializationService` by hand**, pass `AdminAuditService`
    as its last argument for the audit entry; without it, a change not made is logged only.
-6. **Where you implement `SubscriptionBundleRepository` yourself**, implement the optional
-   `restoreCancellation(subscriptionBundleId, { endedAt, canceledAt, canceledEffectiveAt })`: write
-   both cancellation fields as given where both are still `endedAt`, and answer the booking, or null.
-   Without it an add-on ended at once whose contract cannot be written stays ended, and the log
-   names it. The persistence contract checks it, and a harness without it declares
-   `gaps: ['bookingsEndPutBack']`.
 
 - **No codemod step**: what a port of yours checks is behaviour, not a name. The compiler names a
   `ContractFreezePort` without `assertContractFor`.
@@ -6514,11 +6507,9 @@ asks for the preview again.
    shipped adapters do: the change then answers `409 SUBSCRIPTION_CHANGED`, while any other error
    rolls the change back and refuses it with `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`. To end one
    cancelled for later, implement the optional `endNow`; without it that add-on runs to its day,
-   paid for twice until then, and the preview says so with `ADD_ON_OVERLAPS_UNTIL`. Implement
-   `restoreCancellation` so that an add-on ended by a retirement's step, or ended at once, runs on
-   where the contract of that step cannot be written; without it the add-on stays ended and is
-   credited once the journal has written the contract. A plan change does not need it: it is written
-   with its contract or not at all.
+   paid for twice until then, and the preview says so with `ADD_ON_OVERLAPS_UNTIL`. Both
+   write on the transaction they are given: an end is written with the contract of its change or not
+   at all.
 4. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
    accept the fourth argument of `assertContractFor` and `composeFor`, and leave the lines of the
    bookings in `endsAddOns` out of the contract it composes. Where you construct
@@ -7368,10 +7359,10 @@ early one to a retirement's replacement, and the run that makes one at the end o
 booking only while its cancellation stands as it was read (`SC-BUN-091`). An add-on that ended stays
 ended, its credit stands, and the tenant is told that the offer has changed.
 
-And the contract of a change of plan, a booking, an end or a switch is composed after the contract
-in force was read, and again where another writer replaced that one first (`SC-CHG-050`). It used to
-be composed once, before: written at the second attempt, it could bring back an add-on that had
-ended in between.
+And the contract of a booking, of the cancellation of an add-on or of an activation is composed after
+the contract in force was read, and again where another writer replaced that one first
+(`SC-CHG-056`). It used to be composed once, before: written at the second attempt, it could bring
+back an add-on that had ended in between.
 
 | before                                                                                                               | after                                                                                                                                                               |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10050,7 +10041,9 @@ left.
    implement `contractInForceSince`: when the contract of the tenant in force at `at` began, or null
    where none is. `SubscriptionContractFreezeService` implements it. `composeForAChange` is asked for
    these changes as well: mark the lines as `change.terms` says, end each of `change.addOnsEnding` at
-   its `endsAt`, or at `change.addOnsEndAt` where it names none, and with `change.onlyAsSuccessor`
+   its `endsAt`, or at `change.addOnsEndAt` where it names none, leave out those of
+   `change.addOnsLeftOut` ([an add-on ended at
+   once](#an-add-on-ended-at-once-is-written-with-its-contract)), and with `change.onlyAsSuccessor`
    refuse with `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where no contract is in force.
    `writeOfAChange` is given `'kept'` as what was agreed where nobody was asked: record what the
    contract before it does.
@@ -10591,6 +10584,59 @@ plan's month included.
 
 **There is no migration, and no codemod step.** `SC-PRIC-156` supersedes `SC-PRIC-062`,
 `SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079` `SC-ADM-077`.
+
+### An add-on ended at once is written with its contract
+
+A tenant paid 49 a month for STANDARD and 15 for DMS. DMS was withdrawn, and on 16 November they
+ended it at once. Where the contract without it could not be written, the platform put the booking
+back afterwards; where that failed too, or the store could not do it, DMS stayed ended under a
+contract that still named it. In the moments between, the tenant's own entitlements, a billing run
+or a second tab read a half-made end: a tenant who booked an add-on at 12 in another tab was told to
+look again although DMS had ended and 7.50 was credited, and each attempt that failed left a record
+of an end that had not happened. In a trial without a contract, the end wrote one.
+
+Now the record the credit is reckoned from, the end of the booking and the contract without it are
+decided before the lock on the subscription and written under it, on one transaction (`SC-BUN-117`).
+Where any of them fails, nothing of it stands, nobody is told of an end, and a repeat credits once.
+The preview asks the same and is refused as the end would be.
+
+| before                                                                                    | after                                                                              |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `SubscriptionBundleRepository.restoreCancellation` and `RestoreCancellationInput`         | gone, from both shipped adapters too                                               |
+| the gap `bookingsEndPutBack` of `@saasicat/persistence-testing`                           | gone                                                                               |
+| `ChangeOfAContract`                                                                       | also `addOnsLeftOut: readonly string[]`, always asked for                          |
+| `EndAtOnceService`                                                                        | takes `ContractAheadService`, or null, and `BookingLock` as its last two arguments |
+| an add-on ended at once whose record or end the store cannot write: the store's own error | `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`, nothing written                 |
+| the subscriber of a scheduled change, or of any in a trial, whom the store cannot read    | the way's own `503`, such as `PLAN_CHANGE_CONTRACT_NOT_WRITTEN`                    |
+| another add-on booked, or another contract written, while an add-on is ended at once      | `409 CANCELLATION_TERMS_CHANGED`, nothing written                                  |
+| the preview of an end whose contract would be refused for more than its party             | refused with the same code                                                         |
+| in a trial without a contract, an add-on ended at once writes one                         | writes none; the subscriber alone is asked                                         |
+| in a trial whose contract has not begun, `SUBSCRIPTION_CONTRACT_CHANGED`                  | the contract is written again without the add-on, from its own first day           |
+| taking the lock on a subscription inside a write under that lock: waits for a timeout     | throws at once, and the outer write rolls back                                     |
+
+1. **Where you implement `SubscriptionBundleRepository` yourself**, delete `restoreCancellation`;
+   nothing calls it. `cancel` and `endNow` write on the transaction they are given: a store that
+   ignores it leaves the add-on ended where the end was refused.
+2. **Where you implement `SubscriptionNoticeRepository` yourself**, `record` writes on the
+   transaction it is given, for the same reason.
+3. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
+   `composeForAChange` leaves the bookings of `change.addOnsLeftOut` out of the contract, ended at
+   `change.addOnsEndAt`: no line for them, and no price asked for them, so that an add-on your
+   source can no longer price can still end. **Where your code builds a `ChangeOfAContract`**, name
+   the list, empty where nothing ends so.
+4. **Where your harness runs the persistence contract**, take `bookingsEndPutBack` out of `gaps`.
+5. **Where you construct `EndAtOnceService` by hand**, pass the `ContractAheadService`, or null where
+   you freeze no contracts, and the `BookingLock` after the arguments you pass today.
+6. **Where a transaction of yours holds the row of a subscription**, call neither
+   `SubscriberChargeService.recordDueCharges` nor `ContractFreezePort.freezeOnPlanChange` inside it.
+   Both write on transactions of their own, which wait for that row and so for yours, and the
+   database reports no deadlock. Commit first. Inside a write under `BookingLock` the platform now
+   refuses to take the lock again, with an error that says so; a transaction you opened yourself it
+   does not see.
+
+**There is no migration, and no codemod step**: the compiler names a `ChangeOfAContract` without
+`addOnsLeftOut`, and what a store of yours does with its transaction is behaviour. `SC-BUN-117`
+supersedes `SC-BUN-067`, and `SC-CHG-056` supersedes `SC-CHG-050`.
 
 ## What the codemod leaves to you
 

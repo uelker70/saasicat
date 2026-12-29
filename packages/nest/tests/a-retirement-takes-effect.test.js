@@ -378,6 +378,7 @@ describe('the move at the date', () => {
                 boundAt: DATE,
                 addOnsEnding: [],
                 addOnsEndAt: DATE,
+                addOnsLeftOut: [],
                 addOnMoved: null,
                 terms: { retirementId: 'ret-1', kind: 'move' },
                 onlyAsSuccessor: true,
@@ -954,6 +955,7 @@ describe('the free switch before the date', () => {
                     boundAt: BEFORE,
                     addOnsEnding: [],
                     addOnsEndAt: BEFORE,
+                    addOnsLeftOut: [],
                     addOnMoved: null,
                     terms: {
                         retirementId: 'ret-1',

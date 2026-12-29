@@ -70,6 +70,7 @@ import {
     type ContractOfAChange,
 } from './contract-freeze.tokens.js';
 import {
+    askedOfItsContract,
     composeTheContract,
     writeTheContract,
     writeWithItsContract,
@@ -244,9 +245,11 @@ export class VersionSwitchService {
         const atTermEnd = offer.class === 'takes-something-away';
         if (atTermEnd) {
             await this.refuseWhatCannotWaitForTheTerm(tenantId, sub, offer, now);
-            await this.contractFreeze?.assertPartyFor(
-                tenantId,
-                intendedContractOf(sub, new Date(offer.takesEffectAt)),
+            await askedOfItsContract(async () =>
+                this.contractFreeze?.assertPartyFor(
+                    tenantId,
+                    intendedContractOf(sub, new Date(offer.takesEffectAt)),
+                ),
             );
             return { sub, offer, atTermEnd, contract: null };
         }
@@ -260,6 +263,7 @@ export class VersionSwitchService {
                 boundAt: now,
                 addOnsEnding,
                 addOnsEndAt: now,
+                addOnsLeftOut: [],
                 addOnMoved: null,
                 terms: null,
                 onlyAsSuccessor: false,

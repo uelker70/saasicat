@@ -48,6 +48,25 @@ export function contractUnlessTrialOf(
 }
 
 /**
+ * Whether a change of the add-ons of `sub` at `at` ends in a contract of its
+ * own. Not in a trial with no contract in force: the platform freezes a trial's
+ * contract when it converts, as a plan change in one freezes none
+ * (`contractUnlessTrialOf`). A contract the application concluded during the
+ * trial is followed by its successor, so that it goes on naming what is booked;
+ * one that has not begun is written again from its own start instead
+ * (`ContractAheadService`).
+ */
+export async function addOnsEndInAContract(
+    contractFreeze: Pick<ContractFreezePort, 'hasContractInForce'> | null,
+    tenantId: string,
+    sub: Pick<SubscriptionUsageRecord, 'status'>,
+    at: Date,
+): Promise<boolean> {
+    if (!contractFreeze || sub.status !== 'TRIAL') return true;
+    return contractFreeze.hasContractInForce(tenantId, at);
+}
+
+/**
  * Whether a contract a run writes for `sub` at `now` would be its first rather
  * than the successor of one in force. The run would conclude it in the
  * subscriber's place, plan and price with it, and the account would charge it

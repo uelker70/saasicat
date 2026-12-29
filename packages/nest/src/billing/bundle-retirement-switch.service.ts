@@ -274,6 +274,7 @@ export class BundleRetirementSwitchService {
                 boundAt: now,
                 addOnsEnding: [],
                 addOnsEndAt: now,
+                addOnsLeftOut: [],
                 addOnMoved: {
                     subscriptionBundleId: booking.id,
                     to: notice.replacement.bundleVersionId,

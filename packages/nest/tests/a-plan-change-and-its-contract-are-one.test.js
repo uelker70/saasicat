@@ -317,11 +317,45 @@ describe('a plan change made at once in a trial', () => {
         assert.deepEqual(calls.written, []);
         assert.equal(calls.immediate.length, 1);
     });
+
+    test('and the party cannot be asked for: refused with its code, and nothing is written', async () => {
+        const end = new Date(Date.now() + 10 * DAY_MS);
+        const { calls, change } = theRoute(starter({ status: 'TRIAL', trialEndsAt: end }), {
+            check: storeDown,
+        });
+
+        await assert.rejects(change('STANDARD', 'MONTHLY'), (error) => {
+            assert.equal(error.getStatus(), 503);
+            return refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN')(error);
+        });
+
+        assert.deepEqual(calls.immediate, []);
+        assert.deepEqual(calls.written, []);
+    });
 });
 
-/** The switch to version 2 of STANDARD over tenant t1, its ports recorded. */
-function aSwitch({ freeze } = {}) {
-    const contractFreeze = freezeOfAChange({ write: freeze });
+describe('a plan change scheduled for the end of the period', () => {
+    test('is refused with a code where the party of its contract cannot be asked for, and not scheduled', async () => {
+        const { calls, change } = theRoute(starter({ plan: 'STANDARD' }), { check: storeDown });
+
+        await assert.rejects(
+            change('STARTER', 'MONTHLY'),
+            refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'),
+        );
+
+        assert.equal(calls.party.length, 1);
+        assert.deepEqual(calls.composed, [], 'premise: it waits for the end of the period');
+        assert.deepEqual(calls.scheduled, []);
+    });
+});
+
+/**
+ * The switch to version 2 of STANDARD over tenant t1, its ports recorded: one
+ * that gives more, unless `offered` names its quotas. `freeze` is what writing
+ * its contract does, `check` what asking for it does.
+ */
+function aSwitch({ freeze, check, offered = { users: 5, vehicles: 150 } } = {}) {
+    const contractFreeze = freezeOfAChange({ check, write: freeze });
     const transactions = transactionsRecorded();
     const calls = {
         ...contractFreeze.calls,
@@ -335,7 +369,7 @@ function aSwitch({ freeze } = {}) {
     const subscriptions = { findForTenant: async (id) => (id === 't1' ? sub : null) };
     const offers = new VersionOfferService(
         subscriptions,
-        repositoryWith([BOUND], V2({ quotas: { users: 5, vehicles: 150 } })),
+        repositoryWith([BOUND], V2({ quotas: offered })),
     );
     const write = {
         changePlanImmediate: async (tenantId, input, tx) => {
@@ -349,7 +383,11 @@ function aSwitch({ freeze } = {}) {
         subscriptions,
         { snapshot: async () => ({}) },
         write,
-        { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
+        {
+            ...NAMES_AS_WRITTEN,
+            invalidateTenant() {},
+            computeLimitsAfter: async () => ({ plan: 'STANDARD', quotas: offered }),
+        },
         contractFreeze.port,
         {
             recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
@@ -415,6 +453,20 @@ describe('a switch to a newer version made at once', () => {
             assert.deepEqual(calls.audited, []);
         });
     }
+
+    test('is refused with a code too where it waits for the end of the term and the party cannot be asked for', async () => {
+        const { calls, accept } = aSwitch({
+            check: storeDown,
+            offered: { users: 1, vehicles: 1 },
+        });
+
+        await assert.rejects(accept(), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
+
+        assert.equal(calls.party.length, 1);
+        assert.deepEqual(calls.composed, [], 'premise: it waits for the end of the term');
+        assert.deepEqual(calls.immediate, []);
+        assert.deepEqual(calls.audited, []);
+    });
 });
 
 describe('the contract a change made at once is checked against', () => {

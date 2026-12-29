@@ -87,7 +87,9 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * `cancels(expectedEffectiveAt)` declares the cancellation of the subscription,
  * with the day its page showed where one is given, `endsAddOn(version)` that of
  * its booking, each through its route; `wouldCancelTo()` is the day the page shows. `endsAtOnce` ends the subscription, or a
- * booking, under a withdrawal it was told of.
+ * booking, under a withdrawal it was told of; `toldOfEnds` is what the
+ * subscriber was told of it, and `bringsEndsForward: false` keeps the bookings in
+ * a store that cannot bring a declared end forward.
  *
  * `timeZone` is the zone the file names; left out, the routes read no file.
  * `agreedNotice` is the notice it names, which whoever changes the plan agrees to.
@@ -282,6 +284,23 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         await work?.(transactions.beside);
         return answer;
     };
+
+    const toldOfEnds = [];
+    /**
+     * `write` of an end at once, failing at `place` where told to; on another
+     * transaction than the lock's it outlives the lock's rollback. Once the
+     * booking has ended, what `whileItWrites` was handed runs.
+     */
+    const writtenByAnEndAtOnce =
+        (place, write) =>
+        async (...args) => {
+            failsAt(place);
+            const written = await onTheLockOrBeside(write, args);
+            const work = place === 'end' ? hooks.whileItWrites : null;
+            if (work) hooks.whileItWrites = null;
+            await work?.(transactions.beside);
+            return written;
+        };
 
     const { schedulePlanChange } = writes;
     writes.schedulePlanChange = async (...args) => {
@@ -521,17 +540,33 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     };
     const cancellations = cancellationsOver(routePorts);
     const routes = tenantBillingRoutes({ ...routePorts, cancellations });
+    const contractsAhead = new ContractAheadService(
+        tenant.contracts,
+        catalogs,
+        bookings,
+        bundles,
+        lock,
+        entitlements,
+        discountsOverAccount(tenant.contracts, account, charges && account.ledger),
+        notices,
+    );
     const endsAtOnce = new EndAtOnceService(
         { list: async () => account.withdrawals },
-        account.notices,
+        { ...notices, record: writtenByAnEndAtOnce('record', notices.record) },
         usage,
         writes,
         catalogs,
         entitlements,
-        { tell: async () => true },
-        bookings,
+        { tell: async (notice, subject) => toldOfEnds.push({ notice, subject }) },
+        {
+            ...bookings,
+            cancel: writtenByAnEndAtOnce('end', bookings.cancel),
+            ...(options.bringsEndsForward === false
+                ? { endNow: undefined }
+                : { endNow: writtenByAnEndAtOnce('end', bookings.endNow) }),
+        },
         bundles,
-        freeze,
+        contractFreeze,
         charges,
         settings,
         null,
@@ -540,6 +575,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         dueChanges,
         dueMoves,
         dueAddOnSteps,
+        contractFreeze && contractsAhead,
+        lock,
     );
     const offers = new VersionOfferService(
         usage,
@@ -658,16 +695,6 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             settings,
             entitlements,
             planSteps,
-        );
-        const contractsAhead = new ContractAheadService(
-            tenant.contracts,
-            catalogs,
-            bookings,
-            bundles,
-            lock,
-            entitlements,
-            discountsOverAccount(tenant.contracts, account, charges && account.ledger),
-            notices,
         );
         return {
             run: dueAddOnSteps,
@@ -812,6 +839,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             return cancellation.effectiveAt;
         },
         endsAtOnce,
+        toldOfEnds,
         endsAddOn: ({ id }, expectedEffectiveAt) =>
             addOnRoute.cancel(
                 REQUEST,

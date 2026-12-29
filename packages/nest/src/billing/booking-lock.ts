@@ -48,7 +48,14 @@
 // What is written under the lock changes what the tenant holds, so the
 // tenant's cached entitlements are dropped once it commits, never before: a
 // read in between would cache what is about to change.
+//
+// Nothing under the lock takes it: the inner write would wait for the row the
+// outer one holds, and the outer one for the inner. The database sees only the
+// inner one wait, on a connection whose holder is idle, so it reports no
+// deadlock and both stand until a timeout. So taking it there throws at once
+// (`heldHere`), which rolls the outer write back.
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 
 import { ConflictException, Inject, Injectable, Optional } from '@nestjs/common';
@@ -154,6 +161,21 @@ export type WriteABooking<D, R> = (
 ) => Promise<R>;
 
 const MOVED = Symbol('moved');
+
+/**
+ * Set for whatever a write under a lock calls, and for nothing beside it: the
+ * decision before the lock, and another request's own write, do not see it.
+ */
+const heldHere = new AsyncLocalStorage<true>();
+
+/** Refuses to take the lock from inside a write under it, which nothing would ever let go on. */
+function assertNotTakenInside(): void {
+    if (!heldHere.getStore()) return;
+    throw new Error(
+        'The lock on a subscription is taken inside itself; the inner write would wait for its ' +
+            'own transaction.',
+    );
+}
 
 @Injectable()
 export class BookingLock {
@@ -262,7 +284,8 @@ export class BookingLock {
         tenantId: string,
         write: (subscription: SubscriptionRecord | null, tx: TransactionContext) => Promise<R>,
     ): Promise<R> {
-        const written = await this.transactions.run(async (tx) =>
+        assertNotTakenInside();
+        const written = await this.underTheLock(async (tx) =>
             write(await this.subscriptions.findByTenantIdLocked(tenantId, tx), tx),
         );
         this.entitlements.invalidateTenant(tenantId);
@@ -325,12 +348,18 @@ export class BookingLock {
         }
     }
 
+    /** Runs `write` on a transaction of its own, during which nothing it calls takes the lock. */
+    private underTheLock<R>(write: (tx: TransactionContext) => Promise<R>): Promise<R> {
+        return this.transactions.run((tx) => heldHere.run(true, () => write(tx)));
+    }
+
     private async decideAndWrite<D, R>(
         tenantId: string,
         at: Date,
         decide: DecideABooking<D>,
         write: WriteABooking<D, R>,
     ): Promise<BookingWrittenUnderTheLock<D, R> | typeof MOVED> {
+        assertNotTakenInside();
         const read = await this.standingOf(
             tenantId,
             await this.subscriptions.findByTenantId(tenantId),
@@ -342,7 +371,7 @@ export class BookingLock {
             ...read,
             running: read.running.map((booking) => inThePeriodOf(moved.get(booking.id), booking)),
         };
-        const written = await this.transactions.run(async (tx) => {
+        const written = await this.underTheLock(async (tx) => {
             const locked = await this.subscriptions.findByTenantIdLocked(tenantId, tx);
             const standing = await this.standingOf(tenantId, locked, at, tx);
             if (!isDeepStrictEqual(standing, expected)) return MOVED;

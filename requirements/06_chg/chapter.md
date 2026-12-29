@@ -1568,10 +1568,10 @@ _Tested by:_
           and nothing of the change is written
         - where one booking moved and the store fails on the next, the request is refused as not
           written, not as a change to look at again
-        - where the second add-on moved as it is ended, the first is not ended either, though the
-          store cannot put a booking back, and nothing is recorded
-        - where the store fails on the second add-on, the first is not ended either, though the
-          store cannot put a booking back, and nothing is recorded
+        - where the second add-on moved as it is ended, the first is not ended either, and nothing
+          is recorded
+        - where the store fails on the second add-on, the first is not ended either, and nothing is
+          recorded
         - where the ends cannot be recorded, nothing ends, nothing of the change is written, and the
           request is refused with a code
         - where the bookings cannot be read, nothing ends, nothing of the change is written, and the
@@ -3011,10 +3011,16 @@ _Tested by:_
         - is refused with the contract’s own code where it refused as it was written
     - a plan change made at once in a trial
         - ends in no contract: the party alone is asked, and none is composed
+        - and the party cannot be asked for: refused with its code, and nothing is written
+    - a plan change scheduled for the end of the period
+        - is refused with a code where the party of its contract cannot be asked for, and not
+          scheduled
     - a switch to a newer version made at once
         - is composed at the version offered, and written with the switch on one transaction
         - is recorded by the route as the switch it made
         - rolls back, and nothing is charged or recorded, where ${why}
+        - is refused with a code too where it waits for the end of the term and the party cannot be
+          asked for
     - the contract a change made at once is checked against
         - is composed at the version the change binds, not the one bound now
         - and is written nowhere where it holds
@@ -3168,9 +3174,10 @@ _Tested by:_
 
 ### SC-CHG-050 — A contract is composed from what runs when it is written, or not written
 
-🟢 💰 Otherwise a contract could bring back an add-on that ended a moment before, or name a plan the
-subscription is no longer on, and stand so in the history an audit reads. A contract replaces the
-one in force only while that is as it was read when the new one was composed.
+🔵 _(Superseded on 2026-12-29 by `SC-CHG-056`.)_ 💰 Otherwise a contract could bring back an add-on
+that ended a moment before, or name a plan the subscription is no longer on, and stand so in the
+history an audit reads. A contract replaces the one in force only while that is as it was read when
+the new one was composed.
 
 The contract an activation, a booking or an end writes follows the change it records. Where another
 took the place of the contract in force in between — a change in another tab, an operator's refresh
@@ -3190,6 +3197,34 @@ the same code where the contract in force moved while it was being replaced. And
 that commits between a composition and its write without having replaced the contract yet is not
 seen — its own contract follows, and replaces this one. An add-on whose end falls between the two is
 still named: it ran as the contract begins, and is charged up to its end and no further.
+
+_Source:_ #339
+
+### SC-CHG-056 — A contract is composed from what runs when it is written, or not written
+
+🟢 💰 Otherwise a contract could bring back an add-on that ended a moment before, or name a plan the
+subscription is no longer on, and stand so in the history an audit reads. A contract replaces the
+one in force only while that is as it was read when the new one was composed.
+
+The contract an activation, a booking or the cancellation of an add-on writes follows the change it
+records. Where another took the place of the contract in force in between — a change in another tab,
+an operator's refresh — the contract in force is read and the new one composed again, from the plan
+version bound and the add-ons running by then, and what was composed first is not written. Where the
+subscription is by then on another plan than the one the change was asked to record, nothing is
+written, and the error names both. Where the contract in force moved at both attempts, the contract
+is refused with `SUBSCRIPTION_CONTRACT_CHANGED`.
+
+The contract of a plan change, or of the early switch to a plan version's replacement, is not
+composed again on its own, since it is written with the change: where the contract in force moved,
+neither is written (`SC-CHG-048`, `SC-CHG-037`). Nor is the contract without an add-on ended at
+once: it is written with that end (`SC-BUN-117`).
+
+Where it stops: a contract an application hands over finished
+(`SubscriptionContractService.replaceActiveContract`) cannot be composed again, and is refused with
+the same code where the contract in force moved while it was being replaced. And a booking or a
+cancellation that commits between a composition and its write without having replaced the contract
+yet is not seen — its own contract follows, and replaces this one. An add-on whose end falls between
+the two is still named: it ran as the contract begins, and is charged up to its end and no further.
 
 _Source:_ #339
 

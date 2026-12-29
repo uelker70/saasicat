@@ -405,10 +405,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * The contract `change` concludes as `intended`, composed before anything
      * of the change is written, for the subscription as the change leaves it:
      * on the version it binds, with the add-ons that run on beside it, the one
-     * it moves on the version it moves it to, and a line for each it ends; with
-     * what its lines record of a retirement or a switch (`change.terms`), and
-     * with the contract whose place it takes, for
-     * `writeOfAChange` to write with the change. Where `freezeOnPlanChange`
+     * it moves on the version it moves it to, and a line for each it ends, but
+     * none for one it leaves out (`change.addOnsLeftOut`); with what its lines
+     * record of a retirement or a switch (`change.terms`), and with the contract
+     * whose place it takes, for `writeOfAChange` to write with the change. Where
+     * `freezeOnPlanChange`
      * would write a contract once the change is made, this is that one, field
      * for field, less what the source prices by rules of its own: here an
      * add-on costs what its version says beside the plan.
@@ -435,12 +436,14 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertBillingCycle(intended.cycle, `The contract for tenant ${tenantId}`);
         const version = await this.versionAChangeBinds(tenantId, change);
         if (!version) return null;
-        const ending = new Map(
-            change.addOnsEnding.map(({ subscriptionBundleId, endsAt = change.addOnsEndAt }) => [
-                subscriptionBundleId,
-                endsAt,
-            ]),
-        );
+        const { addOnsEnding, addOnsLeftOut, addOnsEndAt } = change;
+        const ending = new Map([
+            ...addOnsLeftOut.map((id) => [id, addOnsEndAt] as const),
+            ...addOnsEnding.map(
+                ({ subscriptionBundleId, endsAt = addOnsEndAt }) =>
+                    [subscriptionBundleId, endsAt] as const,
+            ),
+        ]);
         // Read before the contract is composed: a code redeemed while it is
         // then differs under the lock, whether or not the contract names it.
         const redemption = await this.redemptionOf(tenantId);
@@ -451,7 +454,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         return {
             ...(await this.composeAsLeft(tenantId, version, asIfOnTime, {
                 ending,
-                named: change.addOnsEnding,
+                named: addOnsEnding,
                 takesEffectAt: change.boundAt,
                 recordsCodesUntil: endsEarlier ? change.boundAt : undefined,
                 addOnMoved: change.addOnMoved,

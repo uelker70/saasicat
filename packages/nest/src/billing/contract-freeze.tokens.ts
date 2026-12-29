@@ -166,11 +166,13 @@ export interface ContractFreezePort {
     /**
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
-     * change it records is written and committed: an add-on booked, cancelled or
-     * ended, an activation. Where this throws, its caller says what becomes of
-     * the change: an add-on ended at once is put back, an activation stands. A
-     * change of plan or of version, and what a run makes on a date, are written
-     * with their contract instead (`composeForAChange`).
+     * change it records is written and committed: an add-on booked or cancelled,
+     * an activation. That change stands where this throws. A change of plan or
+     * of version, an add-on ended at once, and what a run makes on a date are
+     * written with their contract instead (`composeForAChange`).
+     *
+     * Reads and writes on transactions of its own, so it is never called inside
+     * one that holds the lock on the subscription.
      */
     freezeOnPlanChange(
         tenantId: string,
@@ -274,10 +276,18 @@ export interface ChangeOfAContract extends Pick<ContractTarget, 'plan' | 'planVe
     /** The add-ons it ends, as its preview named them. */
     readonly addOnsEnding: readonly CoveredAddOn[];
     /**
-     * When those end that do not say themselves (`CoveredAddOn.endsAt`): the
-     * moment the change writes, which may be long before its contract begins.
+     * When those end that do not say themselves (`CoveredAddOn.endsAt`), and
+     * the bookings of `addOnsLeftOut`: the moment the change writes, which may
+     * be long before its contract begins.
      */
     readonly addOnsEndAt: Date;
+    /**
+     * The bookings, by id, that end at `addOnsEndAt` with nothing in the
+     * contract to say so: an add-on ended at once, which no plan covers and
+     * whose credit is reckoned from its own record. The contract neither names
+     * nor prices them, so an add-on that can no longer be priced can still end.
+     */
+    readonly addOnsLeftOut: readonly string[];
     /** The booking it moves onto another version of its add-on, which the contract reads it on; null where it moves none. */
     readonly addOnMoved: {
         readonly subscriptionBundleId: string;

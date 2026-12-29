@@ -527,10 +527,10 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
     });
 
     // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
-    test('where the second add-on moved as it is ended, the first is not ended either, though the store cannot put a booking back, and nothing is recorded', async (t) => {
+    test('where the second add-on moved as it is ended, the first is not ended either, and nothing is recorded', async (t) => {
         const { change, account, writes } = await aTenant(t, {
             addOns: [ADD_ONS.dms, ADD_ONS.calendar],
-            store: { restore: false, refused: { 'booking-2': subscriptionBundleAlreadyCancelled } },
+            store: { refused: { 'booking-2': subscriptionBundleAlreadyCancelled } },
         });
         const [dms, calendar] = account.bookings;
 
@@ -542,11 +542,11 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
     });
 
     // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
-    test('where the store fails on the second add-on, the first is not ended either, though the store cannot put a booking back, and nothing is recorded', async (t) => {
+    test('where the store fails on the second add-on, the first is not ended either, and nothing is recorded', async (t) => {
         const down = new Error('the booking store is down');
         const { change, account, writes } = await aTenant(t, {
             addOns: [ADD_ONS.dms, ADD_ONS.calendar],
-            store: { restore: false, fails: { 'booking-2': down } },
+            store: { fails: { 'booking-2': down } },
         });
 
         await assert.rejects(change('BUSINESS'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));

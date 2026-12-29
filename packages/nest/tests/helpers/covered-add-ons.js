@@ -172,9 +172,8 @@ export const pricedLine = (version, cycle = 'monthly') => ({
 
 /**
  * The bookings of the account, as a booking store keeps them. Without
- * `endNow`, a booking cancelled for later cannot be ended sooner; without
- * `restoreCancellation`, one ended cannot be put back. `moved` names bookings
- * whose cancellation moved meanwhile, which `endNow` then does not bring
+ * `endNow`, a booking cancelled for later cannot be ended sooner. `moved` names
+ * bookings whose cancellation moved meanwhile, which `endNow` then does not bring
  * forward. `refused` maps a booking to the refusal its `cancel` throws, as an
  * adapter's does where another request cancelled or removed it first; `fails`
  * maps one to the error its `cancel` throws, as a store that is down does.
@@ -186,7 +185,7 @@ export const pricedLine = (version, cycle = 'monthly') => ({
  */
 export function bookingStore(
     account,
-    { endNow = true, restore = true, moved = [], refused = {}, fails = {}, tick = () => {} } = {},
+    { endNow = true, moved = [], refused = {}, fails = {}, tick = () => {} } = {},
 ) {
     const find = (id) => account.bookings.find((one) => one.id === id) ?? null;
     const ownedBy = (subscriptionId) =>
@@ -252,16 +251,6 @@ export function bookingStore(
             return booking;
         };
     }
-    if (restore) {
-        store.restoreCancellation = async (id, { endedAt, canceledAt, canceledEffectiveAt }) => {
-            const booking = find(id);
-            if (!same(booking.canceledAt, endedAt) || !same(booking.canceledEffectiveAt, endedAt)) {
-                return null;
-            }
-            Object.assign(booking, { canceledAt, canceledEffectiveAt });
-            return booking;
-        };
-    }
     return store;
 }
 
@@ -274,8 +263,8 @@ export function bookingStore(
  * of in force, a notice recorded is forgotten, a charge written on it is gone
  * from the journal. `beside(write)` runs `write` as
  * another request's transaction, committed while one of these is open: what it
- * writes to the subscription, a booking or a contract outlives that one's
- * rollback. `failToCommit(error)` fails the commit of the next one whose work
+ * writes to the subscription, a booking or a contract, and a notice it records,
+ * outlives that one's rollback. `failToCommit(error)` fails the commit of the next one whose work
  * returns with `error`. `runs` counts the transactions opened, `rolledBack`
  * those undone.
  */
@@ -296,7 +285,7 @@ export function transactionsOver(account) {
                 subscription: account.subscription ? { ...account.subscription } : null,
                 bookings: account.bookings.map((one) => [one, { ...one }]),
                 contracts: new Map(contracts),
-                told: account.told?.length ?? 0,
+                told: [...(account.told ?? [])],
             };
             open.push(read);
             try {
@@ -315,7 +304,7 @@ export function transactionsOver(account) {
                 );
                 contracts.clear();
                 for (const [id, was] of read.contracts) contracts.set(id, was);
-                account.told?.splice(read.told);
+                account.told?.splice(0, account.told.length, ...read.told);
                 account.ledger?.takeBack?.(turn);
                 throw error;
             } finally {
@@ -326,12 +315,15 @@ export function transactionsOver(account) {
             const subscriptionBefore = account.subscription ? { ...account.subscription } : null;
             const before = account.bookings.map((one) => [one, { ...one }]);
             const contractsBefore = new Map(contracts);
+            const toldBefore = new Set(account.told);
             const written = await write();
             for (const [id, contract] of contracts) {
                 if (contractsBefore.get(id) === contract) continue;
                 for (const read of open) read.contracts.set(id, contract);
             }
+            const toldBeside = (account.told ?? []).filter((record) => !toldBefore.has(record));
             for (const read of open) {
+                read.told.push(...toldBeside);
                 if (subscriptionBefore && read.subscription) {
                     for (const key of changedKeys(account.subscription, subscriptionBefore)) {
                         read.subscription[key] = account.subscription[key];

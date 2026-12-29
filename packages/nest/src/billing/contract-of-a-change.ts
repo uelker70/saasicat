@@ -80,11 +80,31 @@ export class RefusedByItsContract extends Error {
 }
 
 /**
+ * What `ask` answers about the contract of a change: its party, whether one is
+ * in force or begins later, or that it was written. A refusal is thrown as it
+ * is; anything else that fails there, whatever threw it, as
+ * `ContractNotWritten`.
+ */
+export async function askedOfItsContract<T>(ask: () => Promise<T>): Promise<T> {
+    try {
+        return await ask();
+    } catch (error) {
+        const isSaidAlready =
+            error instanceof HttpException ||
+            error instanceof RefusedByItsContract ||
+            error instanceof ContractNotWritten;
+        throw isSaidAlready ? error : new ContractNotWritten(error);
+    }
+}
+
+/**
  * The contract `change` of `tenantId` concludes as `intended`, composed before
  * anything is written, or null where the change ends in none: without a freeze
  * port, and in a trial (`intended` null), whose contract is written when it
- * converts. Throws `RefusedByItsContract` where the contract has a reason of
- * its own, and `ContractNotWritten` where it could not be composed.
+ * converts and whose subscriber alone is asked here. Throws
+ * `RefusedByItsContract` where the contract has a reason of its own, the
+ * subscriber's own refusal in a trial, and `ContractNotWritten` where it could
+ * not be composed or the subscriber not be asked.
  */
 export async function composeTheContract(
     contractFreeze: ContractFreezePort | null,
@@ -94,7 +114,7 @@ export async function composeTheContract(
 ): Promise<ContractOfAChange | null> {
     if (!contractFreeze) return null;
     if (!intended) {
-        await contractFreeze.assertPartyFor(tenantId, null);
+        await askedOfItsContract(() => contractFreeze.assertPartyFor(tenantId, null));
         return null;
     }
     try {
@@ -174,12 +194,9 @@ export async function writeTheContract(
     agreed?: SuccessorAgreement,
 ): Promise<void> {
     if (!contractFreeze || !contract) return;
-    let written: boolean;
-    try {
-        written = await contractFreeze.writeOfAChange(contract, tx, agreed);
-    } catch (error) {
-        throw error instanceof HttpException ? error : new ContractNotWritten(error);
-    }
+    const written = await askedOfItsContract(() =>
+        contractFreeze.writeOfAChange(contract, tx, agreed),
+    );
     if (!written) throw new ContractMoved();
 }
 

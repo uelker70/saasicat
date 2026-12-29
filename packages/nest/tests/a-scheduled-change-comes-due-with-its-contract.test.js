@@ -178,6 +178,7 @@ describe('a scheduled change whose contract is written', () => {
                 boundAt: NOW,
                 addOnsEnding: [],
                 addOnsEndAt: NOW,
+                addOnsLeftOut: [],
                 addOnMoved: null,
                 terms: null,
                 onlyAsSuccessor: false,

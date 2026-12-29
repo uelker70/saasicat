@@ -469,6 +469,7 @@ export async function aTenantAboutToChange(
                     boundAt: change.effectiveFrom,
                     addOnsEnding: change.ends,
                     addOnsEndAt: endsAddOnsAt(change),
+                    addOnsLeftOut: [],
                     addOnMoved: change.moves ?? null,
                     terms: change.terms ?? null,
                     onlyAsSuccessor: change.isMadeByARun ?? false,
