@@ -125,42 +125,10 @@ jobs:
                   include-hidden-files: true
                   if-no-files-found: ignore
 
-    # What the shards of the nest suite test, built once for both. The bundler cuts
-    # and names its chunks another way from build to build, and the coverage of two
-    # builds cannot be counted as that of one. The nest suite reaches nothing but
-    # `core` and `spec`, so nothing else is built.
-    nest-build:
-        needs: tested-before
-        if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
-        runs-on: ubuntu-latest
-        steps:
-            - name: Checkout
-              uses: actions/checkout@v5
-            # pnpm from its own action, not from `corepack enable` — see the
-            # duplication job for why.
-            - name: Setup pnpm
-              uses: pnpm/action-setup@v6
-            - name: Setup Node
-              uses: actions/setup-node@v6
-              with:
-                  node-version: 24
-                  cache: pnpm
-            - name: Install dependencies
-              run: pnpm install --frozen-lockfile
-            - name: Build nest and its workspace dependencies
-              run: pnpm --filter "@saasicat/nest..." build
-            - name: Hand the build to the shards
-              uses: actions/upload-artifact@v7
-              with:
-                  name: nest-build
-                  path: |
-                      packages/core/dist/
-                      packages/nest/dist/
-                  if-no-files-found: error
-
-    # The unit suites are two jobs, because the one of `@saasicat/nest` takes
-    # longer than all the others together: here it runs alone and in two shards,
-    # and `build-and-test` runs the rest.
+    # The unit suite of `@saasicat/nest` takes longer than all the others together,
+    # so it runs here alone and in two shards. Those of the two adapters run in
+    # `persistence-contract`, and `build-and-test` runs the rest. The nest suite
+    # reaches nothing but `core` and `spec`, so nothing else is built.
     #
     # A shard fails on a red test and compares no number: what the suite covers is
     # known once both are counted together, in `nest-coverage`. The ratchet divides
@@ -170,7 +138,7 @@ jobs:
     # would first build every package this job left out.
     nest-suite:
         name: nest-suite (${{ matrix.shard }} of 2)
-        needs: [tested-before, nest-build]
+        needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
         runs-on: ubuntu-latest
         strategy:
@@ -193,12 +161,9 @@ jobs:
                   cache: pnpm
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
-            - name: Fetch the build
+            - name: Build nest and its workspace dependencies
               id: prepared
-              uses: actions/download-artifact@v8
-              with:
-                  name: nest-build
-                  path: packages/
+              run: pnpm --filter "@saasicat/nest..." build
             - name: Run a shard of the nest suite under coverage
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: node scripts/coverage-ratchet.mjs --only=nest --shard=${{ matrix.shard }}/2
@@ -212,8 +177,8 @@ jobs:
     # The coverage of the nest suite, counted from its shards as that of one run
     # and compared with coverage-baseline.json. It runs no test of the suite and
     # needs neither an install nor a build: the shards bring the files they
-    # measured. It refuses shards that together are not the suite, so it also runs
-    # where one of them failed.
+    # measured. It refuses shards that together are not the suite or that measured
+    # two different builds, and it also runs where one of them failed.
     nest-coverage:
         needs: [tested-before, nest-suite]
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
@@ -340,7 +305,7 @@ jobs:
     # an earlier one failed, and the job fails at its end. A job that fails ends
     # no other one, and none waits for another's checks: that would make every
     # run longer that passes and hide the suites of one that does not. A job waits
-    # only for another whose artifact it fetches, as those of the nest suite do.
+    # only for another whose artifact it fetches, as `nest-coverage` does.
     source-checks:
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
@@ -483,7 +448,7 @@ jobs:
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm run test:repo
 
-    # What only a database can answer, in three parts that each have one of
+    # What only a database can answer, in three parts that each have a server of
     # their own: every suite here rebuilds the schema it runs on, so two of them
     # on one database would have to wait for each other. A part builds what its
     # suites import and no more. All three run to their end whatever another one
@@ -491,12 +456,12 @@ jobs:
     #
     # - **An adapter each.** The persistence contract against PostgreSQL, run
     #   once and under coverage: with a database the ratchet runs the adapter's
-    #   unit suite and every file under `tests/integration/`, one file at a time,
-    #   and fails on a red test before it compares a number. It is also the
-    #   ratchet's other half: without a database it measures these two packages
-    #   by the suites that exercise everything but the repository layer they
-    #   exist to provide. Both numbers are in coverage-baseline.json, and this is
-    #   the job that can check the second one.
+    #   unit suite and every file under `tests/integration/`, four files at a
+    #   time and each on a database of its own, and fails on a red test before it
+    #   compares a number. Before that it measures the unit suite alone, which
+    #   exercises everything but the repository layer the adapter exists to
+    #   provide. Both numbers are in coverage-baseline.json, and this is the one
+    #   job that checks them.
     # - **The migrations, and the notes app.** Nothing remembers which of the
     #   shipped `.sql` files has run — the package has no migration ledger — so a
     #   retried deploy or a restarted container applies them again, and that
@@ -570,6 +535,14 @@ jobs:
               env:
                   SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
               run: ${{ matrix.suites }}
+            # The part that measures nothing has none.
+            - name: Upload coverage report
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: coverage-report-${{ matrix.part }}
+                  path: coverage-report.json
+                  if-no-files-found: ignore
 
     # The default invoice renderer's output, judged by the format's own
     # validators rather than by SaaSiCat's checks (SC-PRIC-078): Mustang runs

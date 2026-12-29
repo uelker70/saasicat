@@ -6,8 +6,11 @@
 import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
 
-/** How long the second is given to go on if nothing holds it up. */
-const UNTIL_IT_WOULD_HAVE_GONE_ON_MS = 300;
+/**
+ * How long the second is given to go on if nothing holds it up. A database takes
+ * longer to answer than the in-memory ports, above all beside other files.
+ */
+const UNTIL_IT_WOULD_HAVE_GONE_ON_MS = process.env.SAASICAT_TEST_DATABASE_URL ? 1000 : 300;
 
 /**
  * `port`, with a call of `method` stopped before it is made: `reached` settles

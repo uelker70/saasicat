@@ -14,8 +14,12 @@ import { CJS_EXTERNAL } from './tsup.shared';
 
 export default defineConfig({
     // Derived from `package.json` exports — adding an entry there is enough,
-    // and an entry can never exist in one list but not the other.
-    entry: publicEntries().map((e) => e.srcFile),
+    // and an entry can never exist in one list but not the other. Named, not
+    // listed: tsup takes a list for file patterns and gets the matches in no
+    // fixed order, and by their order esbuild cuts and names the chunks. Two
+    // builds of one source would then differ, and the shards of the suite, each
+    // on a machine of its own, could not be counted as one run.
+    entry: Object.fromEntries(publicEntries().map((e) => [e.distBase, e.srcFile])),
     // ESM is code-split by esbuild, so shared modules keep ONE identity across
     // entries. The CJS output emitted here is a placeholder: esbuild cannot
     // split CommonJS, so `tsup.cjs.config.ts` builds one shared bundle and

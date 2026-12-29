@@ -18,6 +18,7 @@ import {
     mkdtempSync,
     readFileSync,
     readdirSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from 'node:fs';
@@ -137,7 +138,9 @@ export function gatherShards({ pkg, suite }) {
     const sources = new Set(shards.flatMap((shard) => shard.sources));
     if (sources.size === 0) throw new Error(`${pkg}: the shards measured no source`);
 
-    const directory = mkdtempSync(join(tmpdir(), 'saasicat-joined-'));
+    // The real path: Node reports the files under it, not under a link to it, and
+    // the temporary directory of macOS is one.
+    const directory = mkdtempSync(join(realpathSync(tmpdir()), 'saasicat-joined-'));
     const cwd = join(directory, 'package');
     const raw = join(directory, 'raw');
     mkdirSync(raw);
