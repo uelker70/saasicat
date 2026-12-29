@@ -254,7 +254,7 @@ interface OwedByTheRows {
  *   come, also where a scheduled change stands before it: the time since its
  *   date is charged with the change or not at all;
  * - `leaving` — a change is about to take the subscription off the version
- *   retired, or ends it at once, and no move comes afterwards;
+ *   retired, and no move comes afterwards;
  * - `ending` — the subscription ends at once. No move comes afterwards, but a run
  *   still makes a change that was due before the end, from its own date;
  * - `erasing` — the subscription is erased next. No move comes under a contract

@@ -28,7 +28,8 @@ above the credit: "We have not yet charged you 49.00 net for 1 December to 31
 December. We do so as it ends and invoice it separately." An end at once beside a
 scheduled change that is due and could not be made names no credit any more for a
 period not charged yet: at 99 and 3 a month, the page and the answer said 72.39, and
-the account booked nothing (`SC-PRIC-075`).
+the account booked nothing (`SC-PRIC-075`). Neither names yet that the days from that
+change to the end are charged once a run makes it (`SC-CHG-051`).
 
 Where a scheduled change is due and its contract is refused, the page of another
 plan or of a return says so before the tenant confirms, with the reason, as the

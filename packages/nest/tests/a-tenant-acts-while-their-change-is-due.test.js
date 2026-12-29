@@ -564,11 +564,12 @@ describe('an end at once while a change is due', () => {
         withdraws('fw-warehouse', 'WAREHOUSE', [{ subscriptionBundleId: warehouse.id }]);
         const [withdrawalId, bookingId] =
             options.ends === 'the add-on' ? ['fw-warehouse', warehouse.id] : ['fw-export', null];
+        const asks = () => endsAtOnce.preview('t1', withdrawalId, bookingId, new Date());
         return {
             ...tenant,
             warehouse,
-            creditShown: async () =>
-                (await endsAtOnce.preview('t1', withdrawalId, bookingId, new Date())).creditNet,
+            creditShown: async () => (await asks()).creditNet,
+            openPeriodsShown: async () => (await asks()).openPeriods,
             endsIt: () => endsAtOnce.end('t1', withdrawalId, bookingId, new Date(), CONFIRMED),
             credited: () =>
                 account.ledger.rows
@@ -619,6 +620,23 @@ describe('an end at once while a change is due', () => {
             assert.deepEqual(theRunRecorded(tenant), ONE_FAILURE);
         });
     }
+
+    test('the run that makes it after the end charges the days between them, which the question before the end does not name', async (t) => {
+        const tenant = await toldOfAWithdrawal(t);
+        const [[, place, error]] = REASONS;
+        tenant.failAt(place, error());
+        assert.equal(await tenant.openPeriodsShown(), null);
+        await tenant.endsIt();
+
+        tenant.at(utc('2026-12-11'));
+        await tenant.run(new Date());
+
+        // November at 99 and 3, and 9 of 31 days at 49 and 5.
+        assert.deepEqual(chargedFor(tenant.account), {
+            plan: 99 + 14.23,
+            'bv-warehouse': 3 + 1.45,
+        });
+    });
 
     test('where it is refused, the add-on ends all the same, and nothing uncharged is credited', async (t) => {
         const tenant = await toldOfAWithdrawal(t, { ends: 'the add-on' });

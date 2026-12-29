@@ -452,7 +452,9 @@ export interface EndAtOncePreview {
     /**
      * What the end still charges for the time before it, since nobody has yet:
      * on invoices of its own, and not set off against `creditNet`. Of a booking,
-     * its own periods alone, which `addOns` names. Null where nothing is.
+     * its own periods alone, which `addOns` names. Null where nothing is. The
+     * days from a scheduled change that is due and not made are not counted: the
+     * run that makes it charges them, also after the end (`SC-CHG-051`).
      */
     readonly openPeriods: OpenPeriodsWithDays | null;
     /**

@@ -1930,6 +1930,11 @@ Where it stops:
   once or beside another booked that includes it, has it made first, but not ahead of a change due
   before it. Where it cannot be made, the rest of that add-on is shown as nothing and credited once
   it is. What is due on that add-on itself is made first as well (`SC-CHG-055`).
+- Where the subscription is ended at once and the change due before it cannot be made, the run that
+  makes it afterwards still charges the days from its date to the end. The question before the end
+  names no credit for them, but not that they are still to be charged. At 99 a month with an add-on
+  at 3, changed from 1 December to a plan at 49, beside which it costs 5, and ended at once on the
+  10th, it names nothing; once the change is made, 14.23 and 1.45 are charged.
 - A cancellation of an add-on taken back makes nothing first. That add-on has run since the date of
   what is due, which therefore ends from there what the two include together, and charges none of
   it.
@@ -2184,6 +2189,8 @@ _Tested by:_
     - an end at once while a change is due
         - ${ends} ends once the change is made and the credit shown is the one booked
         - where ${why}, the subscription ends all the same, and nothing uncharged is credited
+        - the run that makes it after the end charges the days between them, which the question
+          before the end does not name
         - where it is refused, the add-on ends all the same, and nothing uncharged is credited
         - one the port does not name, or that nothing makes, stands in no end’s way
         - at the very moment of the change the subscription’s end settles it, the add-on’s does not
