@@ -825,6 +825,11 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                     (one) => one.bundleVersionId === id && !one.canceledAt,
                 ).id,
             }),
+        /** What the list says undoing the cancellation of its booking of `version` ends and credits. */
+        async offerToUndoTheEndOf({ id }) {
+            const rows = await addOnRoute.list(REQUEST);
+            return rows.find((one) => one.bundleVersionId === id && one.reactivation).reactivation;
+        },
         /** Undoes the cancellation of its booking of `version`, through its route. */
         undoesTheEndOf: ({ id }) =>
             addOnRoute.reactivate(

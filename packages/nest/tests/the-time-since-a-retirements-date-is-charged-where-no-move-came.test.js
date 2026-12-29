@@ -32,15 +32,21 @@ import { discountLine, utc } from './helpers/charge-journal.js';
 import { ADD_ONS, LATER_VERSIONS, addOn } from './helpers/covered-add-ons.js';
 import { sevenOffForThreeMonths } from './helpers/nights-around-a-change.js';
 import {
+    books,
     endsAtOnce,
     returnsTo,
     takes,
     takesTheOffer,
+    undoesTheEndOf,
 } from './helpers/what-a-click-shows-and-books.js';
 
 Logger.overrideLogger(false);
 
 const DMS = ADD_ONS.dms;
+/** Premium Allround at 25, which includes DMS. */
+const PREMIUM = ADD_ONS.premium;
+/** Office at 25, which includes DMS and the calendar, and what BUSINESS does not hold. */
+const OFFICE = addOn('bv-office', 'Office', ['DMS', 'CALENDAR', 'SIGN'], 25);
 const { dmsByTheYear: DMS_BY_THE_YEAR } = LATER_VERSIONS;
 const DMS_AT_10 = addOn('dms-10', 'DMS', ['DMS'], 10, { bundleId: DMS.bundleId, version: 3 });
 /** Sold for 10, and in `pv-standard-3` but not in BUSINESS. */
@@ -613,6 +619,99 @@ describe('a change of the tenant’s own is due before the move, and nobody make
         });
     }
 
+    /** Its cancellation, declared in November, lands at the end of January. */
+    const cancelledForFebruary = (version) => (tenant) =>
+        void Object.assign(tenant.bookingOn(version), {
+            canceledAt: new Date(),
+            canceledEffectiveAt: FEBRUARY,
+        });
+
+    for (const { what, costs, reads, ends = { 'bv-dms': '2026-12-20' }, ...winter } of [
+        {
+            what: 'booking an add-on that includes it',
+            steps: [['2026-12-20T09:00', books(PREMIUM)]],
+            costs: [64, 65.94, 74, 74],
+            reads: [1.94, 0],
+        },
+        {
+            what: 'booking one that includes it, a month after the date',
+            steps: [['2027-01-10T09:00', books(PREMIUM)]],
+            costs: [64, 56.26, 66.74, 74],
+            ends: { 'bv-dms': '2027-01-10' },
+            reads: [10, 0],
+        },
+        {
+            what: 'booking one that includes it, where it had been cancelled for later',
+            told: [cancelledForFebruary(DMS)],
+            steps: [['2026-12-20T09:00', books(PREMIUM)]],
+            costs: [64, 65.94, 74, 74],
+            reads: [1.94, 0],
+        },
+        {
+            what: 'booking one that includes both the replacement does',
+            replacement: 'pv-business',
+            addOns: [DMS, ADD_ONS.calendar],
+            tenant: { ...withoutTheQuery, alsoSold: [OFFICE] },
+            steps: [['2026-12-20T09:00', books(OFFICE)]],
+            costs: [74, 70.78, 74, 74],
+            ends: { 'bv-dms': '2026-12-20', 'bv-calendar': '2026-12-20' },
+            reads: [-3.22, 0],
+        },
+        {
+            what: 'undoing the cancellation of one that includes it',
+            addOns: [DMS, PREMIUM],
+            told: [cancelledForFebruary(PREMIUM)],
+            steps: [['2026-12-20T09:00', undoesTheEndOf(PREMIUM)]],
+            costs: [89, 81.26, 74, 74],
+            reads: [-7.74, 0],
+        },
+    ]) {
+        test(`the add-on, paid for past the date, is credited from the date as shown: ${what}`, async (t) => {
+            const { told = [], ...rest } = winter;
+            const tenant = await aWinter(t, {
+                ...DMS_MOVED_IN,
+                tenant: withoutTheQuery,
+                ...rest,
+                told: [schedulesFor(DECEMBER, 'ECO', 'pv-eco'), neverMade, ...told],
+            });
+
+            assert.deepEqual(byMonth(tenant), costs);
+            assert.deepEqual(endsOf(tenant), ends);
+            assertBookedAsShown(tenant, reads);
+        });
+    }
+
+    test('what the next run credits for another add-on is not named beside the one that ends', async (t) => {
+        const { calendar } = ADD_ONS;
+        const theCalendarIsOver = (tenant) =>
+            void Object.assign(tenant.bookingOn(calendar), {
+                canceledAt: utc('2026-11-20'),
+                canceledEffectiveAt: utc('2026-12-20'),
+            });
+        let ending;
+        await aWinter(t, {
+            replacement: 'pv-business',
+            from: MID_DECEMBER,
+            addOns: [DMS, calendar],
+            tenant: { ...withoutTheQuery, alsoSold: [OFFICE] },
+            told: [schedulesFor(DECEMBER, 'ECO', 'pv-eco'), neverMade],
+            steps: [
+                [
+                    '2026-12-20T09:00',
+                    async (tenant) => {
+                        theCalendarIsOver(tenant);
+                        ({ addOnsEnding: ending } = await tenant.previewOfBooking(OFFICE));
+                    },
+                ],
+            ],
+        });
+
+        assert.deepEqual(
+            ending.map(({ bundleName, creditNet }) => [bundleName, creditNet]),
+            [['DMS', 7.74]],
+        );
+    });
+
     test('one made on the date of the move leaves nothing behind: the add-on runs on beside it', async (t) => {
         const tenant = await aWinter(t, {
             replacement: 'pv-standard-5',
@@ -919,6 +1018,19 @@ describe('no run makes moves of retirements, and the tenant takes the year', () 
             assert.deepEqual(byMonth(tenant), costs);
         });
     }
+});
+
+// The notice stands, and the installation makes no such move any more.
+// @requirement SC-PRIC-156 — A period from a retirement's date is charged once, and never above the price announced
+test('no run makes moves of retirements, and the tenant books an add-on that includes theirs: the credit from the date is shown', async (t) => {
+    const tenant = await aWinter(t, {
+        ...DMS_MOVED_IN,
+        tenant: { versionsAreRetired: false, onSale: NEWER_AT_55 },
+        steps: [['2026-12-20T09:00', books(PREMIUM)]],
+    });
+
+    assert.deepEqual(byMonth(tenant), [64, 65.94, 74, 74]);
+    assertBookedAsShown(tenant, [1.94, 0]);
 });
 
 // @requirement SC-PRIV-034 — A tenant is not deleted while a change of its plan is due and not made

@@ -1109,7 +1109,9 @@ export class SubscriberChargeService {
      * written nowhere: the unused rest of what was charged, net of the
      * reductions taken back with it, as a positive amount. The same for an end
      * at once and for an end because something now holds a booking whole:
-     * where the credit is written changes nothing of how much it is.
+     * where the credit is written changes nothing of how much it is. A booking
+     * that a move nobody makes any more was to end before is credited from the
+     * date of that move, as the run that finds it ended does.
      *
      * `chargesBefore` says that whoever ends them charges first what is owed for
      * the periods begun before `at` (`recordChargesBefore`), those no renewal has
@@ -1129,12 +1131,12 @@ export class SubscriberChargeService {
     ): Promise<CreditOfAnEnd> {
         const callsItOff = chargesBefore || ending.includes(null);
         const input = await this.inputOnceEnded(tenantId, { ending, at }, { callsItOff });
-        if (!input) return creditAt([], at);
+        if (!input) return creditOf([]);
         const charged = chargesBefore
             ? await this.accountAsChargedBefore(tenantId, at, { ending })
             : null;
         const written = charged ? recordsOf(charged.entries, at) : input.written;
-        return creditAt(deriveDueCharges({ ...input, written }), at);
+        return creditOfTheEnds({ ...input, written }, ending, at);
     }
 
     /**
@@ -1154,7 +1156,7 @@ export class SubscriberChargeService {
         const id = addOn?.subscriptionBundleId ?? null;
         const ends = { ending: [id], at };
         const input = await this.inputOnceEnded(tenantId, ends, { callsItOff: !addOn });
-        if (!input) return { ...creditAt([], at), openPeriods: null };
+        if (!input) return { ...creditOf([]), openPeriods: null };
         const charges = chargesNotWritten(input);
         const credited = charges.filter((charge) => isCreditedAt(charge, at));
         const others = charges.filter((charge) => !isCreditedAt(charge, at));
@@ -1234,7 +1236,7 @@ export class SubscriberChargeService {
         for (const id of ids) {
             const ends = { ending: [id], at };
             const input = await this.inputFrom({ ...rows, written }, contracts, at, { ends });
-            credits.set(id, creditAt(deriveDueCharges(input), at));
+            credits.set(id, creditOfTheEnds(input, [id], at));
         }
         if (takesAMovesPlace) {
             return { credits, openPeriods: openPeriodsOf([...first, ...charged.notWritten]) };
@@ -1901,9 +1903,20 @@ function isCreditedAt(charge: NewSubscriberCharge, at: Date): boolean {
     );
 }
 
-/** What the entries of an end at `at` credit, net, as a positive amount, and in which currency. */
-function creditAt(charges: readonly NewSubscriberCharge[], at: Date): CreditOfAnEnd {
-    return creditOf(charges.filter((charge) => isCreditedAt(charge, at)));
+/**
+ * What `input`, read as once `ending` has ended at `at`, credits for that and its
+ * journal does not hold yet: what is booked at `at`, and what a booking among them
+ * is credited from an earlier end of its own, which `input` names (`EndedByAMove`).
+ */
+function creditOfTheEnds(input: ChargeDerivationInput, ending: Ending, at: Date): CreditOfAnEnd {
+    const charges = chargesNotWritten(input);
+    const credits = new Set(charges.filter((charge) => isCreditedAt(charge, at)));
+    for (const { subscriptionBundleId: id, at: endedAt } of input.ended ?? []) {
+        if (id === null || !ending.includes(id) || endedAt >= at) continue;
+        const from = charges.filter((charge) => isCreditedAt(charge, endedAt));
+        for (const credit of chargesOfBookings(from, [id], input)) credits.add(credit);
+    }
+    return creditOf([...credits]);
 }
 
 /** What `credits` give back, net, as a positive amount, and in which currency. */

@@ -24240,6 +24240,8 @@ _Tested by:_
         - costs the same where nobody can remove what keeps the move from being made
     - a change of the tenant’s own is due before the move, and nobody makes it
         - what
+        - the add-on, paid for past the date, is credited from the date as shown: ${what}
+        - what the next run credits for another add-on is not named beside the one that ends
         - one made on the date of the move leaves nothing behind: the add-on runs on beside it
     - the subscription ends while the move that was due has not been made
         - at once, ${what}
@@ -24257,6 +24259,8 @@ _Tested by:_
         - what is left of an add-on paid by the year is credited from the second date
     - no run makes moves of retirements, and the tenant takes the year
         - December is charged before the year begins, ${what}
+    - no run makes moves of retirements, and the tenant books an add-on that includes theirs: the
+      credit from the date is shown
     - a move that is made after all
         - costs the replacement from the date, where the click before it was refused
         - costs the replacement from the date, where an add-on was ended at once in between

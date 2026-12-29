@@ -64,6 +64,20 @@ export const endsAtOnce = ({ endsAddOn = false } = {}) =>
         (tenant) => tenant.withdrawal.endsIt(),
     );
 
+/** Books `version`, at what the booking dialog named. */
+export const books = (version) =>
+    readThenDone(
+        (tenant) => tenant.previewOfBooking(version),
+        (tenant) => tenant.book(version),
+    );
+
+/** Undoes the cancellation of the booking of `version`, at what its row in the list named. */
+export const undoesTheEndOf = (version) =>
+    readThenDone(
+        (tenant) => tenant.offerToUndoTheEndOf(version),
+        (tenant) => tenant.undoesTheEndOf(version),
+    );
+
 /** Comes back to `plan`, at the amount its page named. */
 export const returnsTo = (plan, billingCycle) => async (tenant) => {
     const { service } = await theReturnOf(tenant);
