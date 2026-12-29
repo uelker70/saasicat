@@ -16,6 +16,7 @@ import {
     VersionOfferService,
 } from '../dist/billing/index.js';
 import { BOUND, NOW, V2, subscription } from './helpers/version-offers.js';
+import { shortenTheWait } from './helpers/shorten-the-wait.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 afterEach(() => mock.restoreAll());
@@ -283,7 +284,7 @@ describe('a notice the application could not send', () => {
             return { recipients: ['admin@example.com'], channel: 'email' };
         });
         const { service, notices } = runOver({ port });
-        service.deliveryTimeoutMs = 10;
+        shortenTheWait(service, 'deliveryTimeoutMs', 10);
 
         assert.deepEqual(await service.sendDue(NOW), { told: 0, failed: 1 });
         const [waiting] = await notices.listForSubscription('sub-t1');
@@ -308,14 +309,14 @@ describe('a notice the application could not send', () => {
             return { recipients: ['admin@example.com'], channel: 'email' };
         });
         const { service, notices } = runOver({ port });
-        service.deliveryTimeoutMs = 10;
+        shortenTheWait(service, 'deliveryTimeoutMs', 10);
 
         await service.sendDue(NOW);
         await pause(60);
         assert.equal((await notices.listForSubscription('sub-t1'))[0].claimedAt, null);
 
         failing = false;
-        service.deliveryTimeoutMs = 1_000;
+        shortenTheWait(service, 'deliveryTimeoutMs', 1_000);
         assert.deepEqual(await service.sendDue(LATER), { told: 1, failed: 0 });
         assert.equal(port.sent.length, 2);
     });

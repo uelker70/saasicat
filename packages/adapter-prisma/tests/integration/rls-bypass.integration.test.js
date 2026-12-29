@@ -66,7 +66,7 @@ function withDatabase(url, name) {
     return next;
 }
 
-const PrismaClient = generatedPrismaClient('rls-bypass');
+const PrismaClient = generatedPrismaClient();
 
 /** The policy the README gives an installation, on one table. */
 function tenantPolicy(table) {

@@ -77,7 +77,7 @@ import {
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 testDatabaseUrl();
-const PrismaClient = generatedPrismaClient('persistence-contract');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 
 // Disposable-database contract: rebuild the schema from the normative

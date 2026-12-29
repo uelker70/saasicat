@@ -20,7 +20,7 @@ import { anInstallation } from './an-installation-with-an-ended-pilot.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 testDatabaseUrl();
-const PrismaClient = generatedPrismaClient('a-booking-beside-another');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 after(() => prisma.$disconnect());
 

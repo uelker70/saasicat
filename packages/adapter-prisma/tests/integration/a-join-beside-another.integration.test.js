@@ -49,7 +49,7 @@ import {
 import { lockWatch } from '../../../nest/tests/helpers/locks-in-the-database.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
-const PrismaClient = generatedPrismaClient('a-join-beside-another');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 const pool = new pg.Pool({ connectionString: testDatabaseUrl() });
 const watch = lockWatch(pool);

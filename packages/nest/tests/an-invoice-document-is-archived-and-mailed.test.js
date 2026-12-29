@@ -21,6 +21,7 @@ import { aMailbox, aRenderer, anArchive, documentOf } from './helpers/invoice-do
 import { anInvoicingInstallation, invoicingAdapter } from './helpers/invoice-run.js';
 import { invoicingPlatform, wiredInvoices } from './helpers/invoicing-platform.js';
 import { controllersIn, handlersOf } from './helpers/operator-routes.js';
+import { shortenTheWait } from './helpers/shorten-the-wait.js';
 
 /** When the archiving run reads the clock. */
 const AT = new Date('2026-02-01T05:30:00.000Z');
@@ -398,7 +399,7 @@ describe('an invoice interrupted in archiving', () => {
         await installation.run();
         const [first, second] = installation.store.invoices;
         stalled.add(first.id);
-        installation.documents.timeoutMs = 10;
+        shortenTheWait(installation.documents.run, 'timeoutMs', 10);
 
         assert.deepEqual(await installation.documents.archiveDue(AT), {
             archived: 1,
@@ -569,7 +570,7 @@ describe('an archived invoice’s mail', () => {
                 }),
         };
         const { documents, store, invoice } = await anArchivedInvoice({ mail });
-        documents.timeoutMs = 10;
+        shortenTheWait(documents.run, 'timeoutMs', 10);
 
         assert.deepEqual(await documents.deliverDue(), { delivered: 0, held: 0, failed: 1 });
         assert.ok(store.documents.get(invoice.id).deliveryClaimedAt, 'not let go while awaited');
@@ -593,7 +594,7 @@ describe('an archived invoice’s mail', () => {
                 }),
         };
         const { documents, store, invoice } = await anArchivedInvoice({ mail });
-        documents.timeoutMs = 10;
+        shortenTheWait(documents.run, 'timeoutMs', 10);
         await documents.deliverDue();
 
         fail();

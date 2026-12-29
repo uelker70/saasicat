@@ -34,7 +34,7 @@ import {
 import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
-const PrismaClient = generatedPrismaClient('a-due-change-made-late');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 const pool = new pg.Pool({ connectionString: testDatabaseUrl() });
 await rebuildFromReferenceSchema(prisma);

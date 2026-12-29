@@ -25,6 +25,7 @@ import {
     sinceHeld,
 } from './helpers/invoice-collection.js';
 import { MAIN_ACCOUNT, hanging, lostAfter } from './helpers/payments.js';
+import { shortenTheWait } from './helpers/shorten-the-wait.js';
 
 // @requirement SC-PRIC-127 — An invoice is collected as it says, and no other way while a page can still pay it
 // @requirement SC-PRIC-034 — A collection retried after an unanswered request never charges twice
@@ -294,7 +295,7 @@ describe('a request whose answer was lost', () => {
         quietLog();
         const { collection, gateway, collections } = await anInvoiceToCollect();
         gateway.answers.push(hanging);
-        collection.timeoutMs = 10;
+        shortenTheWait(collection, 'timeoutMs', 10);
 
         const run = await collection.collectDue(FIRST_RUN);
 

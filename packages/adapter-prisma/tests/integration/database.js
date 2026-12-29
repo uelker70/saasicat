@@ -1,11 +1,20 @@
 // The database an integration suite runs against: a Prisma client generated
 // from the composed prisma-fragments, and tables built from the normative
-// reference DDL. Each suite generates into a directory of its own under
-// `.integration-tmp`, so suites that run side by side do not overwrite each
-// other's client, and every tool that leaves generated code alone skips both.
+// reference DDL. The suites share one client, under `.integration-tmp`, which
+// every tool that leaves generated code alone skips.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,27 +58,43 @@ function composeSchema() {
 }
 
 /**
- * Generates a client from the composed fragments into
- * `<package>/.integration-tmp/<suite>/generated-client` and returns that
- * directory. Generating needs no database.
+ * The directory of the client Prisma generates from the composed fragments,
+ * generated where it is not there yet. Generating takes seconds and needs no
+ * database, and every suite needs the same client. The directory is named by
+ * what the client comes from, so another fragment or Prisma has its own.
  */
-export function generatePrismaClient(suite) {
-    const workDir = join(packageRoot, '.integration-tmp', suite);
-    rmSync(workDir, { recursive: true, force: true });
-    mkdirSync(workDir, { recursive: true });
-    const schemaPath = join(workDir, 'schema.prisma');
-    writeFileSync(schemaPath, composeSchema());
-    execFileSync('pnpm', ['exec', 'prisma', 'generate', `--schema=${schemaPath}`], {
-        cwd: packageRoot,
-        env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: '1' },
-        stdio: 'inherit',
-    });
-    return join(workDir, 'generated-client');
+export function generatePrismaClient() {
+    const schema = composeSchema();
+    const { version } = require('prisma/package.json');
+    const origin = createHash('sha256').update(`${version}\n${schema}`).digest('hex').slice(0, 16);
+    const clients = join(packageRoot, '.integration-tmp');
+    const directory = join(clients, origin);
+    if (!existsSync(directory)) {
+        mkdirSync(clients, { recursive: true });
+        // Beside it and then moved in one step: a suite that runs at the same
+        // time finds the whole client or none.
+        const own = mkdtempSync(join(clients, `${origin}-`));
+        const schemaPath = join(own, 'schema.prisma');
+        writeFileSync(schemaPath, schema);
+        execFileSync('pnpm', ['exec', 'prisma', 'generate', `--schema=${schemaPath}`], {
+            cwd: packageRoot,
+            env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: '1' },
+            stdio: 'inherit',
+        });
+        try {
+            renameSync(own, directory);
+        } catch (error) {
+            // The other suite was first, with the same client.
+            if (!existsSync(directory)) throw error;
+            rmSync(own, { recursive: true, force: true });
+        }
+    }
+    return join(directory, 'generated-client');
 }
 
-/** The `PrismaClient` class generated into `<package>/.integration-tmp/<suite>`. */
-export function generatedPrismaClient(suite) {
-    return require(generatePrismaClient(suite)).PrismaClient;
+/** The `PrismaClient` class of that client. */
+export function generatedPrismaClient() {
+    return require(generatePrismaClient()).PrismaClient;
 }
 
 function sqlStatements(file) {

@@ -96,7 +96,7 @@ import {
 } from '../../../nest/tests/helpers/an-end-at-once-beside-another.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
-const PrismaClient = generatedPrismaClient('a-plan-change-beside-another');
+const PrismaClient = generatedPrismaClient();
 const prisma = new PrismaClient();
 const pool = new pg.Pool({ connectionString: testDatabaseUrl() });
 await rebuildFromReferenceSchema(prisma);
