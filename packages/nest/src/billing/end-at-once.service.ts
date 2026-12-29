@@ -15,11 +15,17 @@
 // was the old plan's. Everything here is decided by the server from what the
 // subscription was told, never by what the request claims.
 //
-// An add-on ends with its contract (`SC-BUN-117`): the record the account
-// credits from, the end of the booking and the contract without it are decided
-// before the lock on the subscription and written under it, on one transaction,
-// or not at all. Left ended under a contract that names it, the add-on would go
-// on granting its features, since the entitlements read that contract first.
+// The record the account credits from and the end are decided before the lock
+// on the subscription and written under it, on one transaction, or not at all:
+// a change of plan or a booking in between would have the account credit
+// another amount than the one confirmed.
+//
+// An add-on ends with its contract as well (`SC-BUN-117`): left ended under a
+// contract that names it, it would go on granting its features, since the
+// entitlements read that contract first. A subscription that ended grants
+// nothing whatever its contract says, so its end does not wait for the
+// contract (`SC-CANC-019`): one the store fails to end is ended by the run that
+// records the end (`SC-CANC-046`).
 
 import { isDeepStrictEqual } from 'node:util';
 
@@ -146,11 +152,30 @@ interface EndAsked {
     readonly shown?: AccountOfTheEnd | null;
 }
 
-/** An end that was written: what the subscriber is told and answered. */
-interface EndWritten {
-    readonly account: AccountOfTheEnd;
+/** The record of an end: what the subscriber is told, and the subject it is kept under. */
+interface EndRecorded {
     readonly notice: EndedAtOnceNotice;
     readonly subject: string;
+}
+
+/** An end that was written: what the subscriber is told and answered. */
+interface EndWritten extends EndRecorded {
+    readonly account: AccountOfTheEnd;
+}
+
+/** What any end at once is decided on before the lock. */
+interface EndDecided {
+    readonly told: ToldWithdrawal;
+    readonly subscription: Situation['subscription'];
+    /** The end a cancellation declared for later names, which this one brings forward. */
+    readonly declared: Date | null;
+    readonly account: AccountOfTheEnd;
+}
+
+/** The end of the subscription decided before the lock, and what its tenant is told of its deletion. */
+interface SubscriptionEndDecided extends EndDecided {
+    /** Null where no end of a subscription is recorded. */
+    readonly deletion: DeletionOnConfirming | null;
 }
 
 /**
@@ -159,21 +184,16 @@ interface EndWritten {
  * it, or neither — in a trial with no contract, and where the installation
  * keeps none.
  */
-interface BookingEndDecided {
-    readonly told: ToldWithdrawal;
-    readonly subscription: Situation['subscription'];
+interface BookingEndDecided extends EndDecided {
     readonly booking: SubscriptionBundleRecord;
-    /** The end a cancellation declared for later names, which this one brings forward. */
-    readonly declared: Date | null;
-    readonly account: AccountOfTheEnd;
     readonly ahead: ContractAhead | null;
     readonly contract: ContractOfAChange | null;
 }
 
 /**
- * What the end of a booking is refused with where something it was decided from
- * moved: as the lock compares it, or, for a contract that has not begun, as it
- * is written again.
+ * What an end is refused with where something it was decided from moved: as the
+ * lock compares it, or, for a contract that has not begun, as it is written
+ * again without a booking.
  */
 const MOVED_MEANWHILE = [
     SUBSCRIPTION_CHANGED.code,
@@ -261,8 +281,7 @@ export class EndAtOnceService {
             ContractAheadService,
             'ahead' | 'follow'
         > | null = null,
-        // The lock the end of a booking is written under; the module always
-        // provides it.
+        // The lock an end is written under; the module always provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
     ) {}
@@ -315,12 +334,12 @@ export class EndAtOnceService {
     }
 
     /**
-     * Ends the subscription — or the booking named — at once, at `now`. A
-     * booking ends with its contract (`endTheBooking`), the subscription before
-     * its contract (`endTheSubscription`); then the account is brought up to
-     * date and the subscriber told. The end stands by then and cannot be
-     * repeated, so either of these that fails is logged instead: the journal and
-     * the run find it again.
+     * Ends the subscription — or the booking named — at once, at `now`: a
+     * booking with its contract (`endTheBooking`), the subscription before its
+     * contract (`endTheSubscription`). Then the account is brought up to date
+     * and the subscriber told. The end stands by then and cannot be repeated, so
+     * either of these that fails is logged instead: the journal and the run find
+     * it again.
      *
      * Refused with nothing ended where a change of plan, the move of a
      * retirement or a step of an add-on was due and is made first, or where the
@@ -334,6 +353,8 @@ export class EndAtOnceService {
         now: Date,
         confirmation: EndAtOnceConfirmation,
     ): Promise<EndedAtOnce> {
+        // Asked before anything due is made, and again once it was: a request
+        // nothing opens makes no change.
         const { told, booking, subscription } = this.assertMayEnd(
             await this.situationOf(tenantId, now),
             withdrawalId,
@@ -348,12 +369,7 @@ export class EndAtOnceService {
         const asked = { withdrawalId, subscriptionBundleId, shown };
         const { account, notice, subject, deletion } = booking
             ? { ...(await this.endTheBooking(tenantId, asked, now)), deletion: null }
-            : await this.endTheSubscription(
-                  tenantId,
-                  { told, subscription, shown },
-                  now,
-                  confirmation,
-              );
+            : await this.endTheSubscription(tenantId, asked, now, confirmation);
         await this.recordCharges(tenantId, now);
         await this.tell(notice, subject);
         return {
@@ -466,8 +482,8 @@ export class EndAtOnceService {
      * `FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`writeWithItsContract`).
      */
     private async endTheBooking(tenantId: string, asked: EndAsked, now: Date): Promise<EndWritten> {
-        try {
-            const { decided, written } = await writeWithItsContract(
+        const { decided, written } = await askingAgainWhereItMoved(
+            writeWithItsContract(
                 {
                     lock: this.lock,
                     logger: this.logger,
@@ -478,12 +494,9 @@ export class EndAtOnceService {
                 now,
                 () => this.decideTheEndOfABooking(tenantId, asked, now),
                 (decision, tx) => this.writeTheEndOfABooking(decision, now, tx),
-            );
-            return { account: decided.account, ...written };
-        } catch (error) {
-            if (!MOVED_MEANWHILE.some((code) => refusesWith(error, code))) throw error;
-            throw changedMeanwhile();
-        }
+            ),
+        );
+        return { account: decided.account, ...written };
     }
 
     /**
@@ -562,7 +575,7 @@ export class EndAtOnceService {
         { told, subscription, booking, declared, ahead, contract }: BookingEndDecided,
         now: Date,
         tx: TransactionContext,
-    ): Promise<Omit<EndWritten, 'account'>> {
+    ): Promise<EndRecorded> {
         const recorded = await this.recordEnd(told, subscription, booking, null, now, tx);
         // Without a booking store there is no booking to decide for.
         if (!(await endBookingAt(this.bookings!, booking, declared, now, { tx }))) {
@@ -599,59 +612,103 @@ export class EndAtOnceService {
     /** What ending the subscription would do to the account, and the days its tenant's data is deleted on. */
     private async previewOfTheSubscription(
         tenantId: string,
-        { withdrawalId }: EndAsked,
+        asked: EndAsked,
         now: Date,
     ): Promise<{ account: AccountOfTheEnd; deletion: AnnouncedDeletion | null }> {
+        const { account, deletion } = await this.decideTheEndOfTheSubscription(
+            tenantId,
+            asked,
+            now,
+        );
+        return { account, deletion: deletion?.days ?? null };
+    }
+
+    /**
+     * Ends the subscription at `now` with the record its rest is credited from,
+     * decided before the lock on it and written under it while the subscription,
+     * its add-ons and its contracts are as the decision read them; otherwise
+     * refused with nothing written. A store that fails there is thrown as it
+     * failed, with nothing written either. Then the contract is ended and the
+     * deletion day its tenant was shown recorded. The end cannot be repeated, so
+     * one of these that fails is logged: the run that records the end ends the
+     * contract, and gives the end its day.
+     */
+    private async endTheSubscription(
+        tenantId: string,
+        asked: EndAsked,
+        now: Date,
+        confirmation: EndAtOnceConfirmation,
+    ): Promise<EndWritten & { readonly deletion: AnnouncedDeletion | null }> {
+        const { decided, written } = await askingAgainWhereItMoved(
+            this.lock.writeAsDecided(
+                tenantId,
+                now,
+                () =>
+                    this.decideTheEndOfTheSubscription(
+                        tenantId,
+                        asked,
+                        now,
+                        confirmation.expectedDeletesOn,
+                    ),
+                (decision, tx) => this.writeTheEndOfTheSubscription(tenantId, decision, now, tx),
+            ),
+        );
+        await this.endContract(tenantId, now);
+        const deletion = await this.recordDeletion(
+            decided.deletion,
+            tenantId,
+            decided.subscription.id,
+            now,
+            confirmation,
+        );
+        return { account: decided.account, ...written, deletion };
+    }
+
+    /**
+     * Decides the end of the subscription at `now`, before the lock, or throws
+     * its refusal: the withdrawal does not open it, or its deletion day is not
+     * the one the page showed, `shownDeletesOn`.
+     */
+    private async decideTheEndOfTheSubscription(
+        tenantId: string,
+        { withdrawalId, shown }: EndAsked,
+        now: Date,
+        shownDeletesOn?: CalendarDay | null,
+    ): Promise<SubscriptionEndDecided> {
         const { told, subscription } = this.assertMayEnd(
             await this.situationOf(tenantId, now),
             withdrawalId,
             null,
             now,
         );
-        this.declaredEndToBringForward(subscription, null);
+        const declared = this.declaredEndToBringForward(subscription, null);
         const deletion = await this.deletionOf(subscription, now);
+        const days = deletion?.days ?? null;
+        if (deletionDayDiffersFromShown(shownDeletesOn, days)) {
+            throw changedMeanwhile({ deletion: days });
+        }
         const account = await this.accountOf(tenantId, told, null, now);
-        return { account, deletion: deletion?.days ?? null };
+        if (shown && !isDeepStrictEqual(shown, account)) throw changedMeanwhile();
+        return { told, subscription, declared, account, deletion };
     }
 
     /**
-     * Ends the subscription at `now`: the end is recorded as ending at once
-     * under the withdrawal before it is written, so the account can credit the
-     * unused rest whatever fails after; then the contract is ended, and the
-     * deletion day its tenant was shown recorded. The end cannot be repeated,
-     * so a step that fails after it is logged.
+     * Writes on the lock's transaction that the subscription ended at once, and
+     * its end. One that claims nothing is refused as changed, and takes the
+     * record back with it.
      */
-    private async endTheSubscription(
+    private async writeTheEndOfTheSubscription(
         tenantId: string,
-        {
-            told,
-            subscription,
-            shown,
-        }: Pick<BookingEndDecided, 'told' | 'subscription'> & Pick<EndAsked, 'shown'>,
-        at: Date,
-        confirmation: EndAtOnceConfirmation,
-    ): Promise<EndWritten & { readonly deletion: AnnouncedDeletion | null }> {
-        // Refused before anything is written.
-        const declared = this.declaredEndToBringForward(subscription, null);
-        const deletion = await this.deletionOf(subscription, at);
+        { told, subscription, declared, deletion }: SubscriptionEndDecided,
+        now: Date,
+        tx: TransactionContext,
+    ): Promise<EndRecorded> {
         const days = deletion?.days ?? null;
-        if (deletionDayDiffersFromShown(confirmation.expectedDeletesOn, days)) {
-            throw changedMeanwhile({ deletion: days });
+        const recorded = await this.recordEnd(told, subscription, null, days, now, tx);
+        if (!(await this.endsTheSubscription(tenantId, declared, now, tx))) {
+            throw new StandingMoved();
         }
-        const account = await this.accountOf(tenantId, told, null, at);
-        if (shown && !isDeepStrictEqual(shown, account)) throw changedMeanwhile();
-        const recorded = await this.recordEnd(told, subscription, null, days, at);
-        await this.writeEndOfSubscription(tenantId, declared, at);
-        await this.endContract(tenantId, at);
-        this.entitlements.invalidateTenant(tenantId);
-        const onRecord = await this.recordDeletion(
-            deletion,
-            tenantId,
-            subscription.id,
-            at,
-            confirmation,
-        );
-        return { account, ...recorded, deletion: onRecord };
+        return recorded;
     }
 
     /**
@@ -763,13 +820,10 @@ export class EndAtOnceService {
     }
 
     /**
-     * Records that it ends at `now`, before anything is ended: the account
-     * credits from this record, so it must exist wherever the end does. That of
-     * a booking is written on `tx` with its end. Where the subscription ends,
-     * an attempt that fails below leaves its record behind; nothing sends,
-     * counts or credits a record whose end did not happen, and a later attempt
-     * records its own moment. It names the days of `deletion`, so the
-     * subscriber's message can say them.
+     * Records on `tx`, the transaction its end is written on, that it ends at
+     * `now`: the account credits from this record, so neither stands without
+     * the other. It names the days of `deletion`, so the subscriber's message
+     * can say them.
      */
     private async recordEnd(
         { notice, withdrawal }: ToldWithdrawal,
@@ -777,8 +831,8 @@ export class EndAtOnceService {
         booking: SubscriptionBundleRecord | null,
         deletion: AnnouncedDeletion | null,
         now: Date,
-        tx?: TransactionContext,
-    ): Promise<Omit<EndWritten, 'account'>> {
+        tx: TransactionContext,
+    ): Promise<EndRecorded> {
         const content: EndedAtOnceNotice = {
             kind: 'ended-at-once',
             tenantId: notice.tenantId,
@@ -807,32 +861,38 @@ export class EndAtOnceService {
         return { notice: content, subject };
     }
 
-    private async writeEndOfSubscription(
+    /**
+     * Writes on `tx` that the subscription ends at `at`, bringing forward the end
+     * `declared` where a cancellation names one. False where the store found its
+     * cancellation another than that.
+     */
+    private async endsTheSubscription(
         tenantId: string,
         declared: Date | null,
         at: Date,
-    ): Promise<void> {
+        tx: TransactionContext,
+    ): Promise<boolean> {
         if (declared) {
-            const ended = await this.writes.endNow!(tenantId, {
-                at,
-                expectedCanceledEffectiveAt: declared,
-            });
-            if (!ended.ended && ended.canceledEffectiveAt?.getTime() !== at.getTime()) {
-                throw changedMeanwhile();
-            }
-            return;
+            // `declaredEndToBringForward` refuses a store without it.
+            const { ended } = await this.writes.endNow!(
+                tenantId,
+                { at, expectedCanceledEffectiveAt: declared },
+                tx,
+            );
+            return ended;
         }
-        const result = await this.writes.cancelSubscription(tenantId, {
-            canceledAt: at,
-            effectiveAt: at,
-            terminateNow: true,
-        });
-        if (result.alreadyCanceled && result.canceledEffectiveAt?.getTime() !== at.getTime()) {
-            throw changedMeanwhile();
-        }
+        const { alreadyCanceled } = await this.writes.cancelSubscription(
+            tenantId,
+            { canceledAt: at, effectiveAt: at, terminateNow: true },
+            tx,
+        );
+        return !alreadyCanceled;
     }
 
-    /** The contract ends when the subscription does; logged, not thrown: the end is recorded. */
+    /**
+     * The contract ends when the subscription does. Logged, not thrown: the end
+     * stands, and the run that records it ends the contract (`SC-CANC-046`).
+     */
     private async endContract(tenantId: string, at: Date): Promise<void> {
         if (!this.contractFreeze) return;
         try {
@@ -999,10 +1059,23 @@ function alreadyEnded(): ConflictException {
 }
 
 /**
- * The cancellation moved between the read and the write, or the deletion day
- * the page showed is not the one ending at once would tell; nothing was ended.
- * Ask again — with `deletion`, the days that apply now, where they are what
- * moved.
+ * What `ending` answers. Where something the end was decided from moved, nothing
+ * of it is written and the page is to ask again (`changedMeanwhile`).
+ */
+async function askingAgainWhereItMoved<T>(ending: Promise<T>): Promise<T> {
+    try {
+        return await ending;
+    } catch (error) {
+        if (!MOVED_MEANWHILE.some((code) => refusesWith(error, code))) throw error;
+        throw changedMeanwhile();
+    }
+}
+
+/**
+ * What the end was decided from moved between the read and the write, or the
+ * deletion day the page showed is not the one ending at once would tell;
+ * nothing was ended. Ask again — with `deletion`, the days that apply now,
+ * where they are what moved.
  */
 function changedMeanwhile(now: { deletion?: AnnouncedDeletion | null } = {}): ConflictException {
     return new ConflictException({

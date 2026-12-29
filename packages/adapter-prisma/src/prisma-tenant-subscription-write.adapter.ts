@@ -468,8 +468,12 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
      * or written between the read and the write leaves the count at zero, and
      * the caller reads back what is stored instead of overwriting it.
      */
-    async endNow(tenantId: string, input: EndNowInput): Promise<EndSubscriptionNowResult> {
-        const subscription = this.subscription(this.prisma);
+    async endNow(
+        tenantId: string,
+        input: EndNowInput,
+        tx?: TransactionContext,
+    ): Promise<EndSubscriptionNowResult> {
+        const subscription = this.subscription(tx ?? this.prisma);
         const claimed = await subscription.updateMany({
             where: { tenantId, canceledEffectiveAt: input.expectedCanceledEffectiveAt },
             data: {

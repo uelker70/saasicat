@@ -6,7 +6,8 @@
 // runs that make a scheduled change or a retirement's move on its date. So is a
 // change of the version an add-on runs on, or its end in place of one: taken by
 // a tenant, now or for the end of its term, and made on its date by the runs;
-// and so are a cancellation of the subscription and the conversion of a trial.
+// and so are a cancellation of the subscription, its end or an add-on's at
+// once, and the conversion of a trial.
 // Whichever comes second waits for the first to commit, and reads what it
 // wrote. A write that only refers to the row, such as a booking or a promo
 // redemption on another connection, does not wait for it; what keeps a booking

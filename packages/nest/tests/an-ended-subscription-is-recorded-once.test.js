@@ -39,11 +39,21 @@ const cancelled = (tenantId, effectiveAt, overrides = {}) => ({
 
 /**
  * The run over `subscriptions`, with the stores it writes and how often it was
- * let across tenants; `bookings` are the add-ons booked, where any are.
+ * let across tenants; `bookings` are the add-ons booked, where any are, and
+ * `contractFreeze` and `charges` the contracts and the account, where the
+ * installation keeps them.
  */
 function runOver(
     subscriptions,
-    { period = THIRTY_DAYS, ends, holds, withHolds = true, bookings = null } = {},
+    {
+        period = THIRTY_DAYS,
+        ends,
+        holds,
+        withHolds = true,
+        bookings = null,
+        contractFreeze = null,
+        charges = null,
+    } = {},
 ) {
     const stores = {
         ends: ends ?? new FakeSubscriptionEndRepository(),
@@ -65,6 +75,8 @@ function runOver(
         bypass,
         withHolds ? stores.holds : null,
         bookings,
+        contractFreeze,
+        charges,
     );
     service.onModuleInit();
     // The stores object itself, so the count read afterwards is the one the run moved.
@@ -461,6 +473,88 @@ describe('the add-ons of a subscription that ended end with it', () => {
 
         assert.deepEqual(await endOf(booked[0]), [NEW_YEAR, NEW_YEAR]);
         assert.deepEqual(await endOf(booked[1]), [NEW_YEAR, NEW_YEAR]);
+    });
+});
+
+// @requirement SC-CANC-046 — A contract left open when its subscription ended is ended by the next run
+describe('the contract of a subscription that ended ends before its end is recorded', () => {
+    const down = (tenantId) => {
+        throw new Error(`the store is down for ${tenantId}`);
+    };
+
+    /** The run over the ended subscriptions of `tenantIds`; `failsFor` are those whose contract cannot be ended. */
+    function runEndingContracts(tenantIds, { failsFor = [], charges = null } = {}) {
+        const contractsEnded = [];
+        const run = runOver(
+            tenantIds.map((tenantId) => cancelled(tenantId, NEW_YEAR)),
+            {
+                contractFreeze: {
+                    endOnCancellation: async (tenantId, at) => {
+                        if (failsFor.includes(tenantId)) down(tenantId);
+                        contractsEnded.push([tenantId, at]);
+                    },
+                },
+                charges,
+            },
+        );
+        return Object.assign(run, { contractsEnded, failsFor });
+    }
+
+    const recordedFor = ({ ends }) => ends.ends.map(({ tenantId }) => tenantId);
+
+    test('one that cannot be ended keeps no other tenant’s end from being recorded, and the next run records it', async (t) => {
+        const logged = t.mock.method(Logger.prototype, 'error', () => {});
+        const run = runEndingContracts(['t-1', 't-2', 't-3', 't-4'], { failsFor: ['t-1', 't-3'] });
+
+        await assert.rejects(run.service.recordEnded(FIRST_RUN), /the store is down for t-1/);
+
+        assert.deepEqual(recordedFor(run), ['t-2', 't-4']);
+        assert.deepEqual(await endedHolds(run.holds, 't-1'), []);
+        assert.equal((await endedHolds(run.holds, 't-4')).length, 1);
+        const lines = logged.mock.calls.map(({ arguments: [line] }) => line);
+        assert.equal(lines.length, 2, 'said for each');
+        assert.match(lines[1], /sub-t-3 of tenant t-3 is not recorded.*down for t-3/);
+
+        run.failsFor.length = 0;
+        assert.deepEqual(await run.service.recordEnded(SECOND_RUN), { ended: 2 });
+        assert.deepEqual(recordedFor(run), ['t-2', 't-4', 't-1', 't-3']);
+        assert.deepEqual(
+            run.contractsEnded.map(([tenantId]) => tenantId),
+            ['t-2', 't-4', 't-1', 't-3'],
+        );
+    });
+
+    test('its account is brought up to date first, and one that fails keeps nothing from ending', async (t) => {
+        const logged = t.mock.method(Logger.prototype, 'error', () => {});
+        const asked = [];
+        const run = runEndingContracts(['t-1'], {
+            charges: {
+                recordDueCharges: async (tenantId) => {
+                    asked.push([tenantId, run.contractsEnded.length]);
+                    down(tenantId);
+                },
+            },
+        });
+
+        assert.deepEqual(await run.service.recordEnded(FIRST_RUN), { ended: 1 });
+
+        assert.deepEqual(asked, [['t-1', 0]], 'asked before the contract was ended');
+        assert.deepEqual(run.contractsEnded, [['t-1', NEW_YEAR]]);
+        assert.equal(logged.mock.callCount(), 1);
+    });
+
+    test('an end its tenant came back from ends no contract', async () => {
+        const run = runEndingContracts(['t-1']);
+        await run.service.recordEnded(FIRST_RUN);
+        const [end] = run.ends.ends;
+        Object.assign(end, { liftedAt: SECOND_RUN });
+        run.contractsEnded.length = 0;
+
+        assert.deepEqual(await run.service.recordEnded(new Date('2027-01-01T01:00:00.000Z')), {
+            ended: 0,
+        });
+
+        assert.deepEqual(run.contractsEnded, []);
     });
 });
 

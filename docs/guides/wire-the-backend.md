@@ -2339,28 +2339,29 @@ second of two offers concluded at the same moment is refused with
 `409 CHECKOUT_OFFER_CONTRACT_IN_FORCE`. It reads both under the lock on the tenant's subscription,
 which an add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, a
 change of plan or plan version the tenant asks for, its switch of an add-on to another version, its
-end at once of an add-on whose feature is withdrawn, its cancellation of the subscription, the
-activation at onboarding, and the runs that make a scheduled
-change or switch, or a retirement's move, on its date are written under too, each with the ends it
-makes of add-ons held whole: one that holds the lock is committed, with those ends, before the
-conclusion reads, and one that asks for it waits for the conclusion's commit, reads what it wrote,
-and is decided again — refused where the plan concluded holds the add-on, or written and the new
-contract re-frozen with it. What a write was decided on is read again under the lock: the
-subscription, with the whole change it has scheduled — plan, rhythm, plan version and moment —, the
-add-ons running and the tenant's contracts running, in force or beginning later — a conclusion for a
-subscription that already exists may leave its row as it was and write only the contract. A booking
-whose subscription, running add-ons or running contracts move before each of `BOOKING_ATTEMPTS`
-decisions is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written; the add-ons chosen at
-onboarding where the subscription is no longer what the activation wrote are not booked, and the
-answer's `warnings` say so. A change of plan or plan version, an add-on's switch and an activation
-are not decided again, since the page priced them: where any of the three moved since their
-decision, they are refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written. A run was shown
-to nobody: it decides the change or the move again, at the moment it takes effect, and where the
-three moved before each of `BOOKING_ATTEMPTS` decisions, it writes nothing, leaves it due with the
-audit reason `subscription-moved`, and the next run decides it. A scheduled change the subscriber
-has scheduled anew or withdrawn since the run found it is not made as found; the next run makes the
-one scheduled then (`SC-BUN-114`). Each tenant is a transaction of its own, so a run holds one
-tenant's row for the moment it writes that tenant's change, and no other tenant waits.
+end at once of an add-on or of the subscription while a feature is withdrawn, its cancellation of
+the subscription, the activation at onboarding, and the runs that make a scheduled change or switch,
+or a retirement's move, on its date are written under too, each with the ends it makes of add-ons
+held whole: one that holds the lock is committed, with those ends, before the conclusion reads, and
+one that asks for it waits for the conclusion's commit, reads what it wrote, and is decided again —
+refused where the plan concluded holds the add-on, or written and the new contract re-frozen with
+it. What a write was decided on is read again under the lock: the subscription, with the whole
+change it has scheduled — plan, rhythm, plan version and moment —, the add-ons running and the
+tenant's contracts running, in force or beginning later — a conclusion for a subscription that
+already exists may leave its row as it was and write only the contract. A booking whose
+subscription, running add-ons or running contracts move before each of `BOOKING_ATTEMPTS` decisions
+is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written; the add-ons chosen at onboarding
+where the subscription is no longer what the activation wrote are not booked, and the answer's
+`warnings` say so. A change of plan or plan version, an add-on's switch and an activation are not
+decided again, since the page priced them: where any of the three moved since their decision, they
+are refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written; an end at once, for the same
+reason, with `409 CANCELLATION_TERMS_CHANGED`. A run was shown to nobody: it decides the change or
+the move again, at the moment it takes effect, and where the three moved before each of
+`BOOKING_ATTEMPTS` decisions, it writes nothing, leaves it due with the audit reason
+`subscription-moved`, and the next run decides it. A scheduled change the subscriber has scheduled
+anew or withdrawn since the run found it is not made as found; the next run makes the one scheduled
+then (`SC-BUN-118`). Each tenant is a transaction of its own, so a run holds one tenant's row for
+the moment it writes that tenant's change, and no other tenant waits.
 
 **Where something goes wrong.** Where an add-on's cancellation or version moved between what the
 page showed and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the
@@ -2373,7 +2374,7 @@ depends on it:
   written on the transaction that holds the lock, with the ends it makes and its contract: where an
   add-on moved or a store failed — reading the bookings, recording the ends, ending one or writing
   the contract —, nothing of it is written, so the plan, the version and the add-ons are as they
-  were (`SC-CHG-048`, `SC-BUN-114`).
+  were (`SC-CHG-048`, `SC-BUN-118`).
 - **A newer version of an add-on, or the early switch to a retired one's replacement,** is written
   the same way (`SC-BUN-107`, `SC-BUN-106`): where the subscription, its add-ons or its contracts
   moved, or a store failed, the booking stays on its version, no switch is scheduled and nothing is
@@ -2400,7 +2401,7 @@ depends on it:
   stays due for the next run where an add-on cannot be read or ended, or its contract cannot be
   written: then nothing of it is written. The tenant keeps the add-on and every feature it grants
   until a later run makes the step with its add-ons and its contract together (`SC-CHG-037`,
-  `SC-SUB-060`, `SC-BUN-109`, `SC-BUN-110`, `SC-BUN-114`). The audit entry of a plan's step —
+  `SC-SUB-060`, `SC-BUN-109`, `SC-BUN-110`, `SC-BUN-118`). The audit entry of a plan's step —
   `SCHEDULED_PLAN_CHANGE_FAILED` or `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says
   `reason: 'add-ons-not-ended'` with the `error` where that was why, and
   `reason: 'subscription-moved'` where what it stood on moved before every decision. Where another
@@ -3829,7 +3830,11 @@ unrecorded, and the run names the booking.
 - **Recorded by a run.** Nothing marks the moment a cancellation lands, so every quarter of an hour
   `SubscriptionEndCron` reads the subscriptions a cancellation was declared for, across tenants, and
   for each one that has landed and has no end yet records the `ended` reason and one row in
-  `subscription_ends`; then the same run sends the reminders due, so an end it records is reminded
+  `subscription_ends`. Before that it charges what was due by the end and ends a contract that is
+  still open, so one your store failed to end at the time does not keep the tenant from coming back
+  or from being deleted (`SC-CANC-046`). An end that cannot be recorded, or whose contract cannot be
+  ended, is logged with its tenant and tried again a quarter of an hour later; the others are
+  recorded. Then the same run sends the reminders due, so an end it records is reminded
   in it where a lead time has already come. A run whose recording fails still reminds the ends
   recorded before. Then it sets off the deletion of every tenant whose day has come
   ([Erase a tenant's stores](#erase-a-tenants-stores)) and does not wait for it: a store may take
@@ -3868,7 +3873,10 @@ unrecorded, and the run names the booking.
   (nothing stored tells that cancellation from a paid term's end). It cuts nothing short: a trial
   still running is ended by a later call once it has run out. For the others there is nothing to
   retry, since an end that landed is recorded by the quarter-hourly run on its own. Called again
-  after an end, it answers the same end. The write is one conditional statement,
+  after an end, it answers the same end. Where your store fails to end the trial's contract, it
+  throws: the trial has ended by then, and the next call, or the quarter-hourly run, ends the
+  contract and records the end (`SC-CANC-046`). So catch it for each tenant, or one failure keeps
+  the trials after it from ending. The write is one conditional statement,
   `TenantSubscriptionWritePort.endTrial`: a trial that converted, moved its end or was cancelled
   since it was read is left as it is, and what is stored then decides. Both shipped adapters have
   it; a write port of your own adds it.
@@ -5642,7 +5650,11 @@ transaction they are given, or what they wrote stands where the end is refused. 
 nothing of it stands and the end is refused with
 `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`; where the contract is refused, with its reason;
 and where the subscription, its add-ons or its contracts moved meanwhile, with
-`409 CANCELLATION_TERMS_CHANGED`.
+`409 CANCELLATION_TERMS_CHANGED`. The subscription ends at once with the same notice on one
+transaction (`SC-BUN-118`): `cancelSubscription` and `endNow` of your `TenantSubscriptionWritePort`
+write on it too. Its contract is ended after that; where your store fails there, the end stands, and
+the run that records ended subscriptions ends the contract ([a subscription that
+ended](#a-subscription-that-ended)).
 
 **What the operator does.** The administration's page "Withdrawn features" lists every withdrawal
 with how many subscriptions it reached, how many were told and how many ended at once. "Withdraw a

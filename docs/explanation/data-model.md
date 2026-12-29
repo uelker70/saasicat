@@ -463,7 +463,8 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     cancelled for a later date at the moment named, and only while its
     cancellation is still the one the caller read. One whose cancellation moved,
     was taken back or has already ended it at once is left as it is, and one
-    not cancelled is not ended here.
+    not cancelled is not ended here. Both write on the transaction they are
+    given, with the record the credit is reckoned from.
 17. **An invoice's file is recorded before it is archived, and archived once.**
     `SubscriptionInvoiceRepository.recordRendering` writes the checksum
     conflict-free on the invoice: a second rendering with the same checksum is
@@ -568,11 +569,12 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     another version a tenant takes (`SC-BUN-106`, `SC-BUN-107`), and the runs
     that make a scheduled change or an add-on's scheduled switch, or a
     retirement's move of a plan version or of an add-on's, on its date take the
-    lock of invariant 1 (`SC-BUN-114`), a run one tenant at a time, each on a
+    lock of invariant 1 (`SC-BUN-118`), a run one tenant at a time, each on a
     transaction of its own. `SubscriptionBundleRepository.add`, `reactivate`,
     `findById`, `cancel`, `endNow`, `moveToVersion`, `scheduleVersion`,
     `unscheduleVersion`, `openFirstPeriod` and `openNextPeriod`, the plan writes
-    of invariant 7, `cancelSubscription` and `convertTrial` write and read on
+    of invariant 7, `cancelSubscription`, the subscription's `endNow` and
+    `convertTrial` write and read on
     the transaction they are given, so a booking or a change and the ends it
     makes stand or fall with the transaction that holds the lock, and the next
     holder sees them only once that commits. A change of plan or plan version,

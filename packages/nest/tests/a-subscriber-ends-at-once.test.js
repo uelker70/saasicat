@@ -278,24 +278,26 @@ async function ending({
             subscriptionUsage: subscriptions,
             bookings: bookingStore,
             entitlements,
-            transactions: takingBack(bookings, notices),
+            transactions: takingBack(subscription, bookings, notices),
         }),
     );
-    return { service, subscription, bookings, notices, calls };
+    return { service, subscription, bookings, notices, writes, calls };
 }
 
 /** The transaction the lock hands out. */
 const THE_LOCKS_TX = { name: 'the transaction of the lock' };
 
-/** A runner that takes back what was written to `bookings` and `notices` where the work throws. */
-function takingBack(bookings, notices) {
+/** A runner that takes back what was written to `subscription`, `bookings` and `notices` where the work throws. */
+function takingBack(subscription, bookings, notices) {
     return {
         async run(work) {
+            const standing = { ...subscription };
             const read = bookings.map((one) => ({ ...one }));
             const recorded = new Map(notices.rows);
             try {
                 return await work(THE_LOCKS_TX);
             } catch (error) {
+                Object.assign(subscription, standing);
                 bookings.forEach((one, index) => Object.assign(one, read[index]));
                 notices.rows.clear();
                 for (const [key, row] of recorded) notices.rows.set(key, row);
@@ -457,7 +459,7 @@ describe('what the tenant sees of a withdrawal', () => {
 
 // @requirement SC-CANC-024 — While a feature it holds is withdrawn, a subscription may end at once
 describe('ending a subscription at once', () => {
-    test('ends it now, records it first, ends the contract and credits the unused rest', async () => {
+    test('ends it now with its record, then ends the contract and credits the unused rest', async () => {
         const { service, subscription, notices, calls } = await ending();
 
         const ended = await service.end('t1', 'fw-1', null, NOW, CONFIRMED);
@@ -480,8 +482,8 @@ describe('ending a subscription at once', () => {
         assert.deepEqual(kinds(calls), [
             'credit',
             'cancelSubscription',
-            'endContract',
             'invalidate',
+            'endContract',
             'charge',
             'tell',
         ]);
@@ -642,52 +644,57 @@ describe('ending a subscription at once', () => {
         );
     });
 
-    test('a second attempt after a failure ends at its own moment, not the failed one', async () => {
-        const { service, subscription, notices } = await ending({
-            writes: {
-                cancelSubscription: async () => {
-                    throw new Error('database gone');
-                },
-            },
-        });
-        await assert.rejects(service.end('t1', 'fw-1', null, NOW, CONFIRMED), /database gone/);
-        assert.equal(subscription.canceledEffectiveAt, null, 'nothing ended');
-        const retried = await ending({});
-        // The record the first attempt left behind.
-        retried.notices.rows.clear();
-        for (const [key, row] of notices.rows) retried.notices.rows.set(key, row);
-        const result = await retried.service.end('t1', 'fw-1', null, later(60_000), CONFIRMED);
-        assert.equal(result.endsAt, later(60_000).toISOString(), 'not backdated to the failure');
-        assert.equal(
-            retried.subscription.canceledEffectiveAt.toISOString(),
-            later(60_000).toISOString(),
-        );
-        assert.deepEqual(
-            [...retried.notices.rows.values()]
+    // @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    test('where the store fails, nothing of it stays, and a second attempt ends it at its own moment', async () => {
+        const { service, subscription, notices, writes, calls } = await ending();
+        const { cancelSubscription } = writes;
+        writes.cancelSubscription = async (...write) => {
+            await cancelSubscription(...write);
+            throw new Error('database gone');
+        };
+        const ends = () =>
+            [...notices.rows.values()]
                 .filter((row) => row.kind === 'ended-at-once')
-                .map((row) => row.content.endedAt)
-                .sort(),
-            [NOW.toISOString(), later(60_000).toISOString()],
-            'each attempt keeps its own record',
-        );
+                .map((row) => row.content.endedAt);
+
+        await assert.rejects(service.end('t1', 'fw-1', null, NOW, CONFIRMED), /database gone/);
+
+        assert.equal(subscription.canceledEffectiveAt, null, 'nothing ended');
+        assert.deepEqual(ends(), [], 'and no end is on record');
+        assert.deepEqual(kinds(calls), ['credit', 'cancelSubscription'], 'nor anything after it');
+
+        writes.cancelSubscription = cancelSubscription;
+        const ended = await service.end('t1', 'fw-1', null, later(60_000), CONFIRMED);
+
+        const again = later(60_000).toISOString();
+        assert.equal(ended.endsAt, again, 'not backdated to the failure');
+        assert.equal(subscription.canceledEffectiveAt.toISOString(), again);
+        assert.deepEqual(ends(), [again]);
     });
 
-    test('is refused where the cancellation moved meanwhile', async () => {
-        const declared = new Date('2027-01-01T00:00:00.000Z');
-        const { service } = await ending({
-            subscription: { canceledAt: new Date('2026-04-01'), canceledEffectiveAt: declared },
-            writes: {
-                endNow: async () => ({
-                    ended: false,
-                    canceledAt: new Date('2026-04-01'),
-                    canceledEffectiveAt: new Date('2027-02-01T00:00:00.000Z'),
-                    status: 'ACTIVE',
-                }),
+    // @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    test('is refused where the cancellation moved meanwhile, and no end is on record', async () => {
+        const { service, subscription, notices, writes } = await ending({
+            subscription: {
+                canceledAt: new Date('2026-04-01'),
+                canceledEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
             },
         });
+        const movedTo = new Date('2027-02-01T00:00:00.000Z');
+        const { endNow } = writes;
+        // Moved by a route of the application's that takes no lock.
+        writes.endNow = async (...write) => {
+            subscription.canceledEffectiveAt = movedTo;
+            return endNow(...write);
+        };
+
         assert.equal(
             (await refusalOf(service.end('t1', 'fw-1', null, NOW, CONFIRMED))).code,
             'CANCELLATION_TERMS_CHANGED',
+        );
+        assert.deepEqual(
+            [...notices.rows.values()].filter((row) => row.kind === 'ended-at-once'),
+            [],
         );
     });
 
@@ -929,8 +936,8 @@ describe('the day its data is deleted on, where a subscription ends at once', ()
         assert.deepEqual(kinds(calls), [
             'credit',
             'cancelSubscription',
-            'endContract',
             'invalidate',
+            'endContract',
             'charge',
             'tell',
         ]);

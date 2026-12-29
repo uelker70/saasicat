@@ -658,11 +658,11 @@ export class SubscriptionCancellationService {
         // Repairing rather than merely reporting. A cancellation can stand
         // with its contract still open: the contract call after the
         // cancellation write is non-fatal, and a row can be written by a
-        // path that never makes the call. Nothing else will ever cap that
-        // contract, because only the request that wins the cancellation
-        // write reaches the call below, so a repeat ends it. Ending it again
-        // changes nothing: the lookup asks as of the effective date, and a
-        // contract already capped there is gone. What is due and not made yet
+        // path that never makes the call. The run that records the end ends
+        // such a contract only once the cancellation has landed
+        // (`SC-CANC-046`), and only where ends are recorded, so a repeat ends
+        // it now. Ending it again changes nothing: the lookup asks as of the
+        // effective date, and a contract already capped there is gone. What is due and not made yet
         // stays with its runs: they make it under the contract ended here as
         // under any other that ended with its subscription, and in the order of
         // the dates (`SC-CHG-052`).

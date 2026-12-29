@@ -784,22 +784,25 @@ export function createMemoryHarness() {
             });
             return { claimed: true, endedSpecialTerms };
         },
-        async endNow(tenantId, input) {
-            const row = state.subscriptions.find((s) => s.tenantId === tenantId);
+        async endNow(tenantId, input, tx) {
+            const row = subscriptionSeenOn(tenantId, tx);
             if (!row) throw subscriptionGone(tenantId);
             const stored = row.canceledEffectiveAt ?? null;
             const ended =
                 stored !== null && stored.getTime() === input.expectedCanceledEffectiveAt.getTime();
             if (ended) {
-                row.canceledAt = input.at;
-                row.canceledEffectiveAt = input.at;
-                row.status = 'CANCELED';
+                writeSubscription(
+                    row,
+                    { canceledAt: input.at, canceledEffectiveAt: input.at, status: 'CANCELED' },
+                    tx,
+                );
             }
+            const current = subscriptionSeenOn(tenantId, tx);
             return {
                 ended,
-                canceledAt: row.canceledAt ?? null,
-                canceledEffectiveAt: row.canceledEffectiveAt ?? null,
-                status: row.status,
+                canceledAt: current.canceledAt ?? null,
+                canceledEffectiveAt: current.canceledEffectiveAt ?? null,
+                status: current.status,
             };
         },
     };

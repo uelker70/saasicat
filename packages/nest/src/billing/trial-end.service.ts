@@ -91,6 +91,10 @@ export class TrialEndService {
      * try again for it; a trial still running is ended by a later call once
      * it has run out. `by` is who ended it, for the audit log; a job of the
      * platform's where the application names nobody.
+     *
+     * Throws where the trial's contract cannot be ended: the trial has ended by
+     * then, its end is not recorded yet, and a call made again, or the run,
+     * ends the contract and records it (`SC-CANC-046`).
      */
     async endRanOut(
         tenantId: string,

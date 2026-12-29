@@ -75,6 +75,17 @@ import {
 } from '../../../nest/tests/helpers/an-early-switch-beside-another.js';
 import { CASES as MORE_BESIDE_AN_ADD_ON_STEP } from '../../../nest/tests/helpers/more-beside-an-add-on-step.js';
 import {
+    WRITES as WRITES_OF_THE_SUBSCRIPTIONS_END,
+    assertABookingWaitsForTheEnd as assertABookingWaitsForTheEndOfTheSubscription,
+    assertAFailedCommitLeavesTheSubscription,
+    assertAFailedWriteLeavesTheSubscription,
+    assertARunBesideTheEndChargesOnce,
+    assertARunLeavesTheContractOfAReturn,
+    assertASecondEndIsRefused as assertASecondEndOfTheSubscriptionIsRefused,
+    assertTheEndWaitsForABooking as assertTheEndOfTheSubscriptionWaitsForABooking,
+    assertTheRunEndsAContractLeftOpen,
+} from '../../../nest/tests/helpers/a-subscription-end-at-once-beside-another.js';
+import {
     WRITES as WRITES_OF_AN_END,
     assertABookingWaitsForTheEnd,
     assertAFailedCommitLeavesTheAddOn,
@@ -104,7 +115,7 @@ describe('a plan change written whole or not at all, against PostgreSQL', () => 
         assertAFailedCommitLeavesThePlan(t, installation));
 });
 
-// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a plan change beside another request of its tenant, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
 
@@ -195,7 +206,7 @@ for (const way of Object.keys(WAYS_OF_AN_ADD_ON_STEP)) {
     });
 }
 
-// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('what else meets an add-on’s move on its date, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
 
@@ -227,6 +238,42 @@ describe('an add-on ended at once under a withdrawal, against PostgreSQL', () =>
 
     test('the end first: a run that charges the account waits, and the month is charged and its rest credited once', (t) =>
         assertARunWaitsForTheEnd(t, installation));
+});
+
+describe('a subscription ended at once under a withdrawal, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    // @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    describe('its end and the record of it are one', () => {
+        for (const [what, table] of Object.entries(WRITES_OF_THE_SUBSCRIPTIONS_END)) {
+            test(`${what} refused by the database: nothing stands, and the next end is whole`, (t) =>
+                assertAFailedWriteLeavesTheSubscription(t, installation, table));
+        }
+
+        test('a commit the database refuses, everything written: nothing stands, and the next end is whole', (t) =>
+            assertAFailedCommitLeavesTheSubscription(t, installation));
+
+        test('two at once: one ends it and is credited once, the other waits and is refused as changed', (t) =>
+            assertASecondEndOfTheSubscriptionIsRefused(t, installation));
+
+        test('an add-on booked first: the end waits, is refused as changed, and made again credits it as well', (t) =>
+            assertTheEndOfTheSubscriptionWaitsForABooking(t, installation));
+
+        test('the end first: an add-on booked waits, and is refused', (t) =>
+            assertABookingWaitsForTheEndOfTheSubscription(t, installation));
+
+        test('a run that charges the account beside it: the month is charged and its rest credited once', (t) =>
+            assertARunBesideTheEndChargesOnce(t, installation));
+    });
+
+    // @requirement SC-CANC-046 — A contract left open when its subscription ended is ended by the next run
+    describe('the run that records it ends a contract left open', () => {
+        test('its contract the database refuses to end: the end stands, and the run that can end it records it', (t) =>
+            assertTheRunEndsAContractLeftOpen(t, installation));
+
+        test('the tenant comes back while the run records it: the run waits, and the contract of the return stays in force', (t) =>
+            assertARunLeavesTheContractOfAReturn(t, installation));
+    });
 });
 
 // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told

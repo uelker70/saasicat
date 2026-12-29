@@ -28,6 +28,7 @@ import {
     switchesTheAddOn,
 } from './helpers/a-winter-without-the-move.js';
 import { WAREHOUSE } from './helpers/a-change-composed-ahead.js';
+import { END_AT_ONCE } from './helpers/a-change-through-its-routes.js';
 import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
 import { anOfferBesideADueChange } from './helpers/an-offer-beside-a-due-change.js';
 import { discountLine, utc } from './helpers/charge-journal.js';
@@ -1007,8 +1008,8 @@ describe('a change of the tenant’s own is due before the move, and a run still
         });
     /** The store fails at every attempt to make the change before `heals`. */
     const failsUntil = (heals) => (tenant) =>
-        tenant.beforeTheLock(() => {
-            if (new Date() < at(heals)) throw new Error('the store is down');
+        tenant.beforeTheLock((_attempt, who) => {
+            if (who !== END_AT_ONCE && new Date() < at(heals)) throw new Error('the store is down');
         });
     /** What the tenant paid in all for the booking of `version`. */
     const paidFor = ({ account }, { id }) => {

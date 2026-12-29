@@ -475,7 +475,7 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         await assertNothingWritten(account, writes);
     });
 
-    // @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    // @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
     test('where the store fails on the second add-on, the first stays uncancelled, nothing of the change is written, and the request is refused with a code', async (t) => {
         const down = new Error('the booking store is down');
         const { change, account, writes } = await aTenant(t, {
@@ -630,7 +630,7 @@ async function assertNothingCharged(account) {
     );
 }
 
-// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 // A plan change is decided before the lock on the subscription and written
 // under it, while the subscription and the add-ons running are as it read
 // them; what another tab wrote in between is read there, and the change is
@@ -815,7 +815,7 @@ describe('an activation ends the add-ons its plan includes', () => {
         assert.deepEqual(ends(account), []);
     });
 
-    // @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    // @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
     test('where the store fails on the second add-on, nothing of the activation stands: no plan, no end, no record, no contract, and the request fails with that error', async (t) => {
         const down = new Error('the booking store is down');
         const { onboard, account } = await aTenant(t, {

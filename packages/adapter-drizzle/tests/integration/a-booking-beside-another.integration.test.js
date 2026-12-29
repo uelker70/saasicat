@@ -1,5 +1,5 @@
 // Two requests of one tenant that each write the contract its concluded offer
-// begins with, at one moment (`SC-BUN-114`) — against PostgreSQL, through this
+// begins with, at one moment (`SC-BUN-118`) — against PostgreSQL, through this
 // adapter. That the second waits for the lock on the subscription the first
 // holds, and reads the contract and the bookings the first wrote, only a
 // database shows.
@@ -40,7 +40,7 @@ async function aTenantInItsTrial() {
     return anInstallation(db, aTrial());
 }
 
-// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-118 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a contract that begins later, written by two requests at once, against PostgreSQL', () => {
     beforeEach(emptied);
 

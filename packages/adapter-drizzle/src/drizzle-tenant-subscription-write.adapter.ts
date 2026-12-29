@@ -225,8 +225,13 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
      * or written between the read and the write claims nothing, and the caller
      * reads back what is stored instead of overwriting it.
      */
-    async endNow(tenantId: string, input: EndNowInput): Promise<EndSubscriptionNowResult> {
-        const claimed = await this.db
+    async endNow(
+        tenantId: string,
+        input: EndNowInput,
+        tx?: TransactionContext,
+    ): Promise<EndSubscriptionNowResult> {
+        const db = resolveDb(this.db, tx);
+        const claimed = await db
             .update(subscriptions)
             .set({
                 canceledAt: input.at,
@@ -241,7 +246,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
                 ),
             )
             .returning({ id: subscriptions.id });
-        const current = await this.requireSubscription(this.db, tenantId);
+        const current = await this.requireSubscription(db, tenantId);
         return {
             ended: claimed.length === 1,
             canceledAt: current.canceledAt ?? null,

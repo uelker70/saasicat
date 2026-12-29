@@ -78,10 +78,10 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 117     |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 118     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 56      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 46      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 156     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 958 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 186 superseded, 🔴 8 withdrawn.
+Of 960 entries: 🟢 750 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 187 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -163,6 +163,7 @@ Of 958 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-087](#sc-bun-087--an-add-ons-end-and-the-record-its-credit-is-read-from-are-written-together),
 [SC-BUN-067](#sc-bun-067--an-add-on-ended-at-once-and-the-contract-without-it-are-one),
 [SC-BUN-098](#sc-bun-098--a-tenants-writes-and-the-runs-wait-for-each-other-and-a-plan-change-carries-its-contract),
+[SC-BUN-114](#sc-bun-114--a-tenants-writes-and-the-runs-wait-for-each-other-and-a-plan-change-carries-its-contract),
 [SC-SUB-012](#sc-sub-012--a-new-version-of-a-plan-does-not-move-a-customer-who-already-bought-one),
 [SC-SUB-018](#sc-sub-018--a-tenant-can-change-the-address-and-email-it-is-billed-at-but-not-clear-them),
 [SC-SUB-020](#sc-sub-020--a-newer-version-is-offered-classified-against-the-version-bound),

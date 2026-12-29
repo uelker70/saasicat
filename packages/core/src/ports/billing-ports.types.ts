@@ -2734,8 +2734,18 @@ export interface TenantSubscriptionWritePort {
      * `cancelSubscription` with `terminateNow`. Optional, so a port written
      * before it keeps working; without it, a subscription already cancelled
      * for a later date cannot be ended at once.
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `cancelSubscription`'s do: the caller holds the subscription's row locked
+     * there, and writes beside it the record the rest is credited from, so
+     * neither stands without the other. `ended: false` leaves the transaction
+     * usable.
      */
-    endNow?(tenantId: string, input: EndNowInput): Promise<EndSubscriptionNowResult>;
+    endNow?(
+        tenantId: string,
+        input: EndNowInput,
+        tx?: TransactionContext,
+    ): Promise<EndSubscriptionNowResult>;
 
     /**
      * Ends the trial of `tenantId` that ran out at `input.trialEndsAt`,

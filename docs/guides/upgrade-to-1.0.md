@@ -10043,7 +10043,7 @@ left.
    these changes as well: mark the lines as `change.terms` says, end each of `change.addOnsEnding` at
    its `endsAt`, or at `change.addOnsEndAt` where it names none, leave out those of
    `change.addOnsLeftOut` ([an add-on ended at
-   once](#an-add-on-ended-at-once-is-written-with-its-contract)), and with `change.onlyAsSuccessor`
+   once](#an-end-at-once-is-one-and-its-contract-ends-with-it)), and with `change.onlyAsSuccessor`
    refuse with `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where no contract is in force.
    `writeOfAChange` is given `'kept'` as what was agreed where nobody was asked: record what the
    contract before it does.
@@ -10585,7 +10585,7 @@ plan's month included.
 **There is no migration, and no codemod step.** `SC-PRIC-156` supersedes `SC-PRIC-062`,
 `SC-PRIV-034` `SC-PRIV-033` and `SC-ADM-079` `SC-ADM-077`.
 
-### An add-on ended at once is written with its contract
+### An end at once is one, and its contract ends with it
 
 A tenant paid 49 a month for STANDARD and 15 for DMS. DMS was withdrawn, and on 16 November they
 ended it at once. Where the contract without it could not be written, the platform put the booking
@@ -10600,6 +10600,16 @@ decided before the lock on the subscription and written under it, on one transac
 Where any of them fails, nothing of it stands, nobody is told of an end, and a repeat credits once.
 The preview asks the same and is refused as the end would be.
 
+The end of a whole subscription at once is written the same way: the record its credit is reckoned
+from and the end stand together or not at all (`SC-BUN-118`). A tenant on 49 a month who booked an
+add-on at 12 in another tab as the end was written was answered 24.50 and credited 30.50. Now the
+end is refused as changed, and the page shows 30.50 before the tenant decides.
+
+What stayed behind was the contract. Where a subscription ended and your store failed to end its
+contract, the run recorded the end and never looked at the contract again: the tenant could neither
+come back nor be deleted. Now that run charges what was due by the end, ends the contract on the day
+the subscription ended, and only then records the end (`SC-CANC-046`).
+
 | before                                                                                    | after                                                                              |
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `SubscriptionBundleRepository.restoreCancellation` and `RestoreCancellationInput`         | gone, from both shipped adapters too                                               |
@@ -10611,6 +10621,11 @@ The preview asks the same and is refused as the end would be.
 | another add-on booked, or another contract written, while an add-on is ended at once      | `409 CANCELLATION_TERMS_CHANGED`, nothing written                                  |
 | the preview of an end whose contract would be refused for more than its party             | refused with the same code                                                         |
 | in a trial without a contract, an add-on ended at once writes one                         | writes none; the subscriber alone is asked                                         |
+| `TenantSubscriptionWritePort.endNow(tenantId, input)`                                     | `+ tx?: TransactionContext`, written, and read back, on it                         |
+| a subscription ended at once while its bookings, its contracts or itself changed          | `409 CANCELLATION_TERMS_CHANGED`, nothing written                                  |
+| `SubscriptionEndService`                                                                  | takes the `ContractFreezePort` and `SubscriberChargeService` last, both optional   |
+| `SubscriptionEndService.recordEnded` with an end that cannot be recorded: the run stops   | the other ends are recorded, each failure is logged, then the first is thrown      |
+| `TrialEndService.endRanOut` where the store cannot end the trial's contract: the end      | throws; the trial has ended, and the next call or the run records it               |
 | in a trial whose contract has not begun, `SUBSCRIPTION_CONTRACT_CHANGED`                  | the contract is written again without the add-on, from its own first day           |
 | taking the lock on a subscription inside a write under that lock: waits for a timeout     | throws at once, and the outer write rolls back                                     |
 
@@ -10627,7 +10642,17 @@ The preview asks the same and is refused as the end would be.
 4. **Where your harness runs the persistence contract**, take `bookingsEndPutBack` out of `gaps`.
 5. **Where you construct `EndAtOnceService` by hand**, pass the `ContractAheadService`, or null where
    you freeze no contracts, and the `BookingLock` after the arguments you pass today.
-6. **Where a transaction of yours holds the row of a subscription**, call neither
+6. **Where you implement `TenantSubscriptionWritePort` yourself**, `cancelSubscription` and `endNow`
+   write, and read what they answer from, on the transaction they are given: a store that ignores it
+   leaves the subscription ended without the record its credit is reckoned from.
+7. **Where you construct `SubscriptionEndService` by hand**, pass the `ContractFreezePort` and the
+   `SubscriberChargeService` after the arguments you pass today. Without the first, a contract left
+   open stays open; without the second, what was due by the end is not charged before it closes.
+8. **Where your run ends trials with `TrialEndService.endRanOut`**, catch what it throws for each
+   tenant, log it and go on with the next one: a store that fails to end one trial's contract would
+   otherwise keep the trials after it from ending. Do not take back what you did for that tenant;
+   the trial has ended.
+9. **Where a transaction of yours holds the row of a subscription**, call neither
    `SubscriberChargeService.recordDueCharges` nor `ContractFreezePort.freezeOnPlanChange` inside it.
    Both write on transactions of their own, which wait for that row and so for yours, and the
    database reports no deadlock. Commit first. Inside a write under `BookingLock` the platform now
@@ -10636,7 +10661,8 @@ The preview asks the same and is refused as the end would be.
 
 **There is no migration, and no codemod step**: the compiler names a `ChangeOfAContract` without
 `addOnsLeftOut`, and what a store of yours does with its transaction is behaviour. `SC-BUN-117`
-supersedes `SC-BUN-067`, and `SC-CHG-056` supersedes `SC-CHG-050`.
+supersedes `SC-BUN-067`, `SC-BUN-118` supersedes `SC-BUN-114`, `SC-CHG-056` supersedes `SC-CHG-050`,
+and `SC-CANC-046` is new.
 
 ## What the codemod leaves to you
 

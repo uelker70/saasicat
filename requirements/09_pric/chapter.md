@@ -6931,6 +6931,8 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a retirement writes
         - marks its plan line with the retirement, and adds nothing to the move
+- `packages/nest/tests/the-run-ends-a-contract-left-open.test.js`
+    - a contract that begins after the end: December is charged at its price before it is ended
 - `packages/nest/tests/the-time-since-a-retirements-date-is-charged-where-no-move-came.test.js`
     - a tenant takes another plan while the move that was due has not been made
         - what

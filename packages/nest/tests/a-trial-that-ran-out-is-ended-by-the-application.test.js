@@ -6,6 +6,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Logger } from '@nestjs/common';
 
 import { SubscriptionEndService, TrialEndService } from '../dist/billing/index.js';
 import {
@@ -33,9 +34,13 @@ function trialOf(overrides = {}) {
 /**
  * The service over `subscription`, and what it touched. `storedMeanwhile`
  * stands for what another writer stored between the read and the write: the
- * conditional end then claims nothing, and answers that instead.
+ * conditional end then claims nothing, and answers that instead. `freeze` is
+ * where contracts are ended, by the service and as the end is recorded.
  */
-function ending(subscription, { storedMeanwhile = null, withoutEndTrial = false } = {}) {
+function ending(
+    subscription,
+    { storedMeanwhile = null, withoutEndTrial = false, freeze = null } = {},
+) {
     const seen = {
         subscription,
         trialsEnded: [],
@@ -90,6 +95,8 @@ function ending(subscription, { storedMeanwhile = null, withoutEndTrial = false 
         BERLIN,
         bypass,
         seen.holds,
+        null,
+        freeze,
     ));
     endService.onModuleInit();
     const service = new TrialEndService(
@@ -98,7 +105,9 @@ function ending(subscription, { storedMeanwhile = null, withoutEndTrial = false 
         endService,
         bypass,
         { invalidateTenant: (tenantId) => seen.invalidated.push(tenantId) },
-        { endOnCancellation: async (tenantId, at) => seen.contractsEnded.push({ tenantId, at }) },
+        freeze ?? {
+            endOnCancellation: async (tenantId, at) => seen.contractsEnded.push({ tenantId, at }),
+        },
         { log: async (entry) => seen.audited.push(entry) },
     );
     return Object.assign(seen, { service });
@@ -168,6 +177,30 @@ describe('a trial that ran out, ended by the application', () => {
         assert.equal(run.trialsEnded.length, 1);
         assert.equal(run.audited.length, 1);
         assert.equal((await run.holds.listOpen('t-1')).length, 1);
+    });
+
+    // @requirement SC-CANC-046 — A contract left open when its subscription ended is ended by the next run
+    test('whose contract cannot be ended: the trial ends, no end is recorded yet, and called again it ends both', async (t) => {
+        t.mock.method(Logger.prototype, 'error', () => {});
+        const ended = [];
+        let isDown = true;
+        const run = ending(trialOf(), {
+            freeze: {
+                endOnCancellation: async (tenantId, at) => {
+                    if (isDown) throw new Error('the store is down');
+                    ended.push([tenantId, at]);
+                },
+            },
+        });
+
+        await assert.rejects(run.service.endRanOut('t-1', OPERATOR, NOW), /the store is down/);
+
+        assert.equal(run.trialsEnded.length, 1);
+        assert.deepEqual([run.ends.ends, await run.holds.listOpen('t-1')], [[], []]);
+        isDown = false;
+        await run.service.endRanOut('t-1', OPERATOR, NOW);
+        assert.deepEqual(ended, [['t-1', TRIAL_ENDED]]);
+        assert.deepEqual([run.trialsEnded.length, run.ends.ends.length], [1, 1]);
     });
 
     test('a trial ending this very moment has run out; one ending a millisecond later has not', async () => {

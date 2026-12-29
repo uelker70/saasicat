@@ -19,7 +19,7 @@ import { describe, test } from 'node:test';
 import { Logger, UnprocessableEntityException } from '@nestjs/common';
 
 import { WAREHOUSE } from './helpers/a-change-composed-ahead.js';
-import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
+import { END_AT_ONCE, aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
 import { utc } from './helpers/charge-journal.js';
 import { refusedWith } from './helpers/covered-add-ons.js';
@@ -646,8 +646,9 @@ describe('an end at once while a change is due', () => {
         await tenant.account.renew(DUE);
         const theEleventh = utc('2026-12-11');
         tenant.schedule({ plan: 'BUSINESS', names: 'pv-business', at: theEleventh });
-        tenant.beforeTheLock(() => {
-            if (new Date() < utc('2027-01-05')) throw new Error('connection reset');
+        tenant.beforeTheLock((_attempt, who) => {
+            if (who !== END_AT_ONCE && new Date() < utc('2027-01-05'))
+                throw new Error('connection reset');
         });
         const theTwentieth = utc('2026-12-20');
         tenant.at(theTwentieth);

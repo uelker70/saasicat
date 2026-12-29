@@ -4,7 +4,7 @@
 // retired version. The platform's jobs come on the days a test names, in the
 // order it names; the renewal comes on the first and the 16th of each month.
 
-import { aTenantChangingItsPlan } from './a-change-through-its-routes.js';
+import { END_AT_ONCE, aTenantChangingItsPlan } from './a-change-through-its-routes.js';
 import { answerTo } from './a-choice-beside-a-due-change.js';
 import { utc } from './charge-journal.js';
 import { addOn } from './covered-add-ons.js';
@@ -87,7 +87,10 @@ export const ORDERS = {
     'the platform’s jobs, then the application’s': [MOVE, ADD_ON_MOVE, ADD_ON_SWITCH, CHANGE],
 };
 
-/** Has every attempt at `step` fail until it is healed: `'change'`, `'move'`, `'add-on move'` or `'add-on switch'`. */
+/**
+ * Has every attempt at `step` fail until it is healed: `'change'`, `'move'`,
+ * `'add-on move'` or `'add-on switch'`. An end at once is none of them, and is made.
+ */
 const FAILS_AT = {
     change: 'beforeTheLock',
     move: 'beforeAMoveLocks',
@@ -95,7 +98,8 @@ const FAILS_AT = {
     'add-on switch': 'beforeAnAddOnSwitchLocks',
 };
 export const failing = (step) => (tenant) =>
-    tenant[FAILS_AT[step]](() => {
+    tenant[FAILS_AT[step]]((_attempt, who) => {
+        if (who === END_AT_ONCE) return;
         throw new Error('the store is down');
     });
 export const healed = (step) => (tenant) => tenant[FAILS_AT[step]](null);

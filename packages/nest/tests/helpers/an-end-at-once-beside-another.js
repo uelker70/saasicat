@@ -38,14 +38,14 @@ import { followed, valueOf } from './two-at-one-lock.js';
 const { calendar: CALENDAR, dms: DMS } = ADD_ONS;
 const { standard: STANDARD } = PLANS;
 const BOOKING = bookingOf(DMS);
-const WITHDRAWAL = 'withdrawal-dms';
+export const WITHDRAWAL = 'withdrawal-1';
 const TOLD_ON = utc('2026-11-17');
 const ENDED_ON = '2026-12-01';
 const PAID_UNTIL = '2026-12-16';
-const CONFIRMED = { by: 'web:user-1:tenant-self-service' };
+export const CONFIRMED = { by: 'web:user-1:tenant-self-service' };
 
 const NOT_WRITTEN = [503, 'FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN'];
-const TERMS_CHANGED = [409, 'CANCELLATION_TERMS_CHANGED'];
+export const TERMS_CHANGED = [409, 'CANCELLATION_TERMS_CHANGED'];
 
 /** What an end writes, in the order it does, each by the table the database can refuse it in. */
 export const WRITES = {
@@ -57,9 +57,12 @@ export const WRITES = {
 /** The month of STANDARD and that of DMS, with the rest of it credited. */
 const ENDED_ACCOUNT = [monthOf('plan', STANDARD), monthOf('bundle', DMS), REST_OF_DMS];
 
-/** Records that the feature of DMS is withdrawn from 1 December, and that the tenant was told of its add-on. */
-async function toldOfAWithdrawal(world) {
-    const featureKey = DMS.features[0];
+/**
+ * Records that the feature of `sold` is withdrawn from 1 December, and that the
+ * tenant was told of the line that holds it: its plan, or the booking named.
+ */
+export async function toldOfAWithdrawal(world, sold, subscriptionBundleId = null) {
+    const [featureKey] = sold.features;
     const effectiveFrom = utc(ENDED_ON);
     await inserted(world.pool, 'feature_withdrawals', {
         id: WITHDRAWAL,
@@ -85,7 +88,7 @@ async function toldOfAWithdrawal(world) {
             withdrawalId: WITHDRAWAL,
             featureKey,
             effectiveFrom: effectiveFrom.toISOString(),
-            lines: [{ subscriptionBundleId: BOOKING }],
+            lines: [{ subscriptionBundleId }],
         },
         createdAt: TOLD_ON,
         deliveredAt: TOLD_ON,
@@ -97,7 +100,7 @@ async function toldOfAWithdrawal(world) {
 /** The tenant of `aPaidMonth` with DMS, told of the withdrawal, and `ends()`, its end of it at once. */
 async function aTenantEnding(t, installation) {
     const world = await aPaidMonth(t, installation, [DMS], { retiresVersions: true });
-    await toldOfAWithdrawal(world);
+    await toldOfAWithdrawal(world, DMS, BOOKING);
     const endings = world.provided(EndAtOnceService);
     return {
         ...world,
@@ -106,7 +109,7 @@ async function aTenantEnding(t, installation) {
 }
 
 /** The records of an end at once the tenant is told by and the credit is reckoned from. */
-async function endsRecorded({ pool }) {
+export async function endsRecorded({ pool }) {
     const { rows } = await pool.query(
         `SELECT "subject", "content"->>'endedAt' AS "endedAt" FROM "subscription_notices"
           WHERE "tenantId" = $1 AND "kind" = 'ended-at-once'`,
