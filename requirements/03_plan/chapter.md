@@ -1491,6 +1491,25 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-PLAN-033 — An imported version takes the place of the one on sale whole, or not at all
+
+🟢 An import that fails part way leaves the version on sale as it was. The next import writes what is
+missing and leaves what is there.
+
+_Source:_ #584
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/an-imported-version-is-written-whole.integration.test.js`
+    - an import supersedes the version on sale and writes the next, or does neither
+- `packages/adapter-prisma/tests/integration/an-import-and-a-promotion-are-written-whole.integration.test.js`
+    - the import of a plan version
+        - supersedes the version on sale and writes the next, or does neither
+
+<!-- END proof -->
+
 ### SC-PLAN-032 — A version that only renames a feature is published without a confirmation
 
 🟢 Where the code says that one feature replaces another, two versions of a plan or of an add-on are

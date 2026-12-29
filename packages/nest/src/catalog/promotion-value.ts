@@ -1,50 +1,19 @@
-// What a promotion's value may be, for the type it has.
-//
-// Only the bounds no price could make sense of are refused here: a percentage
-// above 100 or at 0, a negative amount, a negative intro price, a part of a
-// month. Whether an intro price or an amount fits a line depends on the price
-// it meets, which differs per plan and rhythm and moves when a new version is
-// published, so that bound is held where a promotion is resolved (`applyPromo`).
+// Refuses a promotion's value its type cannot take. `promotionValueOf` holds the
+// rule, which a stored value is read by as well; a percentage above 100 is
+// refused here alone, since one already stored takes the whole price.
 
 import { UnprocessableEntityException } from '@nestjs/common';
-import { CATALOG_ERROR_CODES } from '@saasicat/core';
+import { CATALOG_ERROR_CODES, promotionValueOf } from '@saasicat/core';
 import type { PromotionType } from '@saasicat/core';
 
 import { codedError } from '../errors/coded-error.js';
 
 /** Throws unless `value` is one a promotion of `type` takes. */
 export function assertPromotionValue(type: PromotionType, value: unknown): void {
-    if (takesValue(type, value)) return;
+    const held = promotionValueOf(type, value);
+    const moreThanThePrice = type === 'percent' && typeof held === 'number' && held > 100;
+    if (held !== null && !moreThanThePrice) return;
     throw new UnprocessableEntityException(
         codedError(CATALOG_ERROR_CODES.PROMOTION_VALUE_INVALID, { type }),
     );
-}
-
-function takesValue(type: PromotionType, value: unknown): boolean {
-    switch (type) {
-        case 'percent':
-            return isAmount(value) && value > 0 && value <= 100;
-        case 'amount':
-            return isAmount(value) && value > 0;
-        case 'intro':
-            return (
-                typeof value === 'object' &&
-                value !== null &&
-                isAmount((value as { price?: unknown }).price) &&
-                (value as { price: number }).price >= 0 &&
-                isMonths((value as { months?: unknown }).months)
-            );
-        case 'freeMonths':
-            return isMonths(value);
-        default:
-            return false;
-    }
-}
-
-function isAmount(value: unknown): value is number {
-    return typeof value === 'number' && Number.isFinite(value);
-}
-
-function isMonths(value: unknown): boolean {
-    return Number.isInteger(value) && (value as number) >= 1;
 }

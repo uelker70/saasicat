@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { promotionValueOf } from '@saasicat/core';
 import type {
     CreatePromotionData,
     PromotionBillingCycle,
@@ -7,7 +8,6 @@ import type {
     PromotionRow,
     PromotionTargetType,
     PromotionType,
-    PromotionValue,
     UpdatePromotionData,
 } from '@saasicat/core';
 import { PRISMA_CLIENT_TOKEN, type PrismaModelDelegateLike } from './prisma-client-token.js';
@@ -34,17 +34,17 @@ interface PromotionDbRow {
     updatedAt: Date;
 }
 
-/** Narrow view of the injected client used by this repository. */
+/** Narrow view of the injected client, or of a transaction on it, used by this repository. */
 interface PromotionPrisma {
     promotion: PrismaModelDelegateLike<PromotionDbRow>;
+    $executeRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<unknown>;
 }
 
 interface PromotionRepositoryClient {
     promotion: unknown;
     $executeRaw: unknown;
+    $transaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T>;
 }
-
-type ExecuteRaw = (query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
 
 /**
  * `PromotionRepository` against the canonical `promotions` table. Not
@@ -54,7 +54,8 @@ type ExecuteRaw = (query: TemplateStringsArray, ...values: unknown[]) => Promise
  * query API without the `Prisma.DbNull` sentinel — which this Prisma-agnostic
  * package deliberately does not import. On `create` a null restriction is
  * therefore written by omission (the column defaults to SQL NULL); on `update`
- * an explicit null clear runs as a raw statement.
+ * an explicit null clear runs as a raw statement, in one transaction with the
+ * rest of the update.
  */
 @Injectable()
 export class PrismaPromotionRepository implements PromotionRepository {
@@ -104,18 +105,27 @@ export class PrismaPromotionRepository implements PromotionRepository {
     }
 
     async update(id: string, data: UpdatePromotionData): Promise<PromotionRow> {
+        if (data.onlyLocales !== null) return this.updateOn(this.db, id, data);
         // Explicit `null` clears the locale restriction — not expressible via the
         // Prisma query API without the DbNull sentinel, so it runs as raw SQL
         // before the field update. A following (possibly empty) Prisma update
         // then returns the fresh row with the cleared value.
-        if (data.onlyLocales === null) {
-            const executeRaw = (this.prisma.$executeRaw as ExecuteRaw).bind(
-                this.prisma,
-            ) as ExecuteRaw;
-            await executeRaw`
+        return this.prisma.$transaction(async (tx) => {
+            // SAFETY: a Prisma transaction client carries the delegates and the
+            // raw access of the client it was opened on.
+            const db = tx as PromotionPrisma;
+            await db.$executeRaw`
                 UPDATE promotions SET "onlyLocales" = NULL, "updatedAt" = NOW() WHERE id = ${id}`;
-        }
-        const row = await this.db.promotion.update({
+            return this.updateOn(db, id, data);
+        });
+    }
+
+    private async updateOn(
+        db: PromotionPrisma,
+        id: string,
+        data: UpdatePromotionData,
+    ): Promise<PromotionRow> {
+        const row = await db.promotion.update({
             where: { id },
             data: {
                 ...(data.internalLabel !== undefined ? { internalLabel: data.internalLabel } : {}),
@@ -144,20 +154,6 @@ export class PrismaPromotionRepository implements PromotionRepository {
     }
 }
 
-/**
- * Narrows the type-dependent `value` JSON: `percent`/`amount`/`freeMonths` are
- * stored as a number, `intro` as `{ price, months }`. Any other shape is
- * corrupt data and fails loud rather than mis-pricing the public catalog.
- */
-function toPromotionValue(value: unknown): PromotionValue {
-    if (typeof value === 'number') return value;
-    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-        const obj = value as { price?: unknown; months?: unknown };
-        return { price: Number(obj.price), months: Number(obj.months) };
-    }
-    throw new Error(`Promotion.value has an unexpected shape: ${JSON.stringify(value)}`);
-}
-
 function toNullableStringArray(value: unknown): string[] | null {
     return Array.isArray(value) ? (value as string[]) : null;
 }
@@ -170,11 +166,13 @@ function toPromotionI18n(value: unknown): PromotionI18n {
 }
 
 function toRow(row: PromotionDbRow): PromotionRow {
+    // SAFETY: the platform writes the column, and only with a `PromotionType`.
+    const type = row.type as PromotionType;
     return {
         id: row.id,
         internalLabel: row.internalLabel,
-        type: row.type as PromotionType,
-        value: toPromotionValue(row.value),
+        type,
+        value: promotionValueOf(type, row.value),
         appliesTo: toStringArray(row.appliesTo),
         targetType: row.targetType as PromotionTargetType,
         billingCycle: row.billingCycle as PromotionBillingCycle,

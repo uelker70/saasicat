@@ -119,6 +119,8 @@ export type HoldParams = Readonly<Record<string, string | readonly string[]>>;
 export interface FileHold {
     code?: string;
     params: HoldParams;
+    /** Set where nothing recorded later lifts the hold, so no later run can. */
+    final?: true;
 }
 
 /** Thrown inside one subject's step to hold it; never leaves a run. */
@@ -241,6 +243,8 @@ function sentence(text: string): string {
 
 export class ArchivedFileRun<S, R extends FileState = FileState> {
     private readonly audited = new AuditedOnce();
+    /** The final holds this process has logged. */
+    private readonly logged = new AuditedOnce();
     private readonly timeoutMs = ARCHIVED_FILE_TIMEOUT_MS;
 
     constructor(private readonly kind: ArchivedFileKind<S, R>) {}
@@ -616,15 +620,25 @@ export class ArchivedFileRun<S, R extends FileState = FileState> {
         return 'failed';
     }
 
-    /** Logs a hold on every run, and writes it to the audit log once per process. */
+    /**
+     * Logs a hold on every run, one that is final once per process, and writes
+     * it to the audit log once per process.
+     */
     async recordHold(subject: S, action: string, hold: FileHold): Promise<void> {
-        const name = sentence(this.kind.nameOf(subject));
-        this.kind.logger.warn(
-            `${name}: ${action} ${hold.code ?? ''} ${JSON.stringify(hold.params)}. ` +
-                'The next run tries again.',
-        );
+        const said =
+            `${sentence(this.kind.nameOf(subject))}: ${action} ${hold.code ?? ''} ` +
+            `${JSON.stringify(hold.params)}.`;
         const id = this.kind.idOf(subject);
-        await this.audited.record(`${id}|${action}|${hold.code ?? ''}`, async () => {
+        const key = `${id}|${action}|${hold.code ?? ''}`;
+        if (hold.final) {
+            await this.logged.record(key, async () => {
+                this.kind.logger.warn(`${said} Nothing recorded later changes that.`);
+                return true;
+            });
+        } else {
+            this.kind.logger.warn(`${said} The next run tries again.`);
+        }
+        await this.audited.record(key, async () => {
             const changes: AuditedSubject & { code?: string; params: HoldParams } = {
                 ...this.kind.auditOf(subject),
                 params: hold.params,

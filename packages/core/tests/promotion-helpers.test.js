@@ -4,7 +4,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { promoStatus, pickActivePromo, applyPromo } from '../dist/index.js';
+import { applyPromo, pickActivePromo, promoStatus, promotionValueOf } from '../dist/index.js';
 
 // Promotion pure functions — shared between the public catalog
 // backend and the UI preview.
@@ -81,6 +81,60 @@ describe('pickActivePromo', () => {
             'bundle',
         );
     });
+    // @requirement SC-MKT-041 — A promotion whose stored value is damaged applies to nothing and stops nothing else
+    test('a damaged promotion is passed over, whatever its priority', () => {
+        const damaged = promo({ id: 'damaged', value: null, priority: 99 });
+        const whole = promo({ id: 'whole', priority: 1 });
+        assert.equal(
+            pickActivePromo([damaged, whole], 'STANDARD', 'de', 'monthly', TODAY).id,
+            'whole',
+        );
+        assert.equal(pickActivePromo([damaged], 'STANDARD', 'de', 'monthly', TODAY), null);
+    });
+});
+
+// @requirement SC-MKT-041 — A promotion whose stored value is damaged applies to nothing and stops nothing else
+describe('promotionValueOf', () => {
+    for (const [type, value, held] of [
+        ['percent', 0.01, 0.01],
+        ['percent', 100, 100],
+        ['percent', 150, 150],
+        ['amount', 0.01, 0.01],
+        ['freeMonths', 1, 1],
+        ['intro', { price: 9, months: 1 }, { price: 9, months: 1 }],
+        ['intro', { price: 0, months: 3, note: 'x' }, { price: 0, months: 3 }],
+    ]) {
+        test(`${type} holds ${JSON.stringify(value)}`, () => {
+            assert.deepEqual(promotionValueOf(type, value), held);
+        });
+    }
+    for (const [type, value] of [
+        ['percent', null],
+        ['percent', undefined],
+        ['percent', '20'],
+        ['percent', 0],
+        ['amount', 0],
+        ['freeMonths', 0],
+        ['freeMonths', 1.5],
+        ['percent', Number.NaN],
+        ['percent', [20]],
+        ['amount', { price: 9, months: 3 }],
+        ['freeMonths', true],
+        ['intro', 9],
+        ['intro', null],
+        ['intro', []],
+        ['intro', { price: 9 }],
+        ['intro', { price: 'x', months: 3 }],
+        ['intro', { price: '9', months: '3' }],
+        ['intro', { price: -0.01, months: 3 }],
+        ['intro', { price: 9, months: 0 }],
+        ['unknown', 20],
+        ['intro', { price: 9, months: null }],
+    ]) {
+        test(`${type} does not hold ${JSON.stringify(value) ?? value}`, () => {
+            assert.equal(promotionValueOf(type, value), null);
+        });
+    }
 });
 
 describe('applyPromo', () => {

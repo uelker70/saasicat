@@ -153,3 +153,29 @@ describe('changing a promotion', () => {
         assert.equal(saved.internalLabel, 'Spring sale');
     });
 });
+
+// @requirement SC-MKT-041 — A promotion whose stored value is damaged applies to nothing and stops nothing else
+describe('a promotion whose stored value is damaged', () => {
+    const damaged = () => fakePromotionRepo([{ ...DRAFT, id: 'p1', type: 'percent', value: null }]);
+
+    test('takes a new value', async () => {
+        const repo = damaged();
+        await new PromotionsService(repo).update('p1', { value: 20 });
+        assert.equal(repo.byId.get('p1').value, 20);
+    });
+
+    test('keeps no other change while its value is damaged', async () => {
+        const repo = damaged();
+        await assert.rejects(
+            new PromotionsService(repo).update('p1', { internalLabel: 'Summer' }),
+            refusedFor('percent'),
+        );
+        assert.equal(repo.byId.get('p1').internalLabel, 'Spring');
+    });
+
+    test('is deleted', async () => {
+        const repo = damaged();
+        await new PromotionsService(repo).delete('p1');
+        assert.equal(repo.byId.size, 0);
+    });
+});

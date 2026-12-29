@@ -8,7 +8,7 @@ import type {
     UpsertPlanVersionInput,
     UpsertResult,
 } from '@saasicat/core';
-import { DRIZZLE_DB_TOKEN, type DrizzleClient } from './client.js';
+import { DRIZZLE_DB_TOKEN, resolveDb, type DrizzleClient } from './client.js';
 import { featureCatalogEntries, plans, planVersions } from './schema.js';
 
 /**
@@ -39,7 +39,16 @@ export class DrizzlePlanCatalogImportSink implements PlanCatalogImportSink {
     }
 
     async upsertPlanVersion(input: UpsertPlanVersionInput): Promise<UpsertResult> {
-        const existing = await this.db
+        // Both writes or neither: superseded without a successor, the plan would
+        // have no version on sale.
+        return this.db.transaction((tx) => this.upsertPlanVersionOn(resolveDb(this.db, tx), input));
+    }
+
+    private async upsertPlanVersionOn(
+        db: DrizzleClient,
+        input: UpsertPlanVersionInput,
+    ): Promise<UpsertResult> {
+        const existing = await db
             .select({ id: planVersions.id })
             .from(planVersions)
             .where(
@@ -55,7 +64,7 @@ export class DrizzlePlanCatalogImportSink implements PlanCatalogImportSink {
         if (input.publish) {
             // "At most one live version per plan" — supersede older live
             // versions before the new one goes live.
-            await this.db
+            await db
                 .update(planVersions)
                 .set({ supersededAt: now, updatedAt: now })
                 .where(
@@ -67,7 +76,7 @@ export class DrizzlePlanCatalogImportSink implements PlanCatalogImportSink {
                     ),
                 );
         }
-        await this.db.insert(planVersions).values({
+        await db.insert(planVersions).values({
             id: randomUUID(),
             planId: input.planKey,
             version: input.version,

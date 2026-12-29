@@ -44,7 +44,8 @@ export interface PromotionRow {
     /** Internal label (not public). */
     internalLabel: string;
     type: PromotionType;
-    value: PromotionValue;
+    /** Null where what is stored is none its type can take: such a promotion applies to nothing. */
+    value: PromotionValue | null;
     /** Plan keys the promotion applies to. */
     appliesTo: string[];
     /** Target type of the keys in `appliesTo`. Missing = PLAN. */
@@ -105,6 +106,44 @@ export interface UpdatePromotionData {
 // Pure functions — shared between the public catalog backend and UI preview
 // =============================================================================
 
+/**
+ * `value` where a promotion of `type` can be worked out from it, else `null`: a
+ * percentage or an amount above 0, an intro price of at least 0 for a whole
+ * number of months, a whole number of free months.
+ *
+ * One rule for saving a value and for reading a stored one. What is too much
+ * for a price is held where a promotion is applied (`applyPromo`), because it
+ * depends on the price: a percentage above 100 takes the whole of it, which is
+ * read that way but no longer saved.
+ */
+export function promotionValueOf(type: PromotionType, value: unknown): PromotionValue | null {
+    switch (type) {
+        case 'percent':
+        case 'amount':
+            return isFiniteNumber(value) && value > 0 ? value : null;
+        case 'freeMonths':
+            return isMonths(value) ? value : null;
+        case 'intro':
+            return introValueOf(value);
+        default:
+            return null;
+    }
+}
+
+function introValueOf(value: unknown): PromotionValue | null {
+    if (typeof value !== 'object' || value === null) return null;
+    const { price, months }: { price?: unknown; months?: unknown } = value;
+    return isFiniteNumber(price) && price >= 0 && isMonths(months) ? { price, months } : null;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isMonths(value: unknown): value is number {
+    return isFiniteNumber(value) && Number.isInteger(value) && value >= 1;
+}
+
 /** Time status of a promotion relative to `today` (default: now). */
 export function promoStatus(
     promo: Pick<PromotionRow, 'validFrom' | 'validTo'>,
@@ -120,7 +159,8 @@ export function promoStatus(
 /**
  * Selects **exactly one** applicable promotion for plan + locale + cycle:
  * filtered on `appliesTo`, `billingCycle`, `onlyLocales`, status `active`,
- * `!requiresCoupon`; if several, the highest `priority` wins.
+ * `!requiresCoupon`; if several, the highest `priority` wins. One whose value
+ * is damaged is passed over, so it hides no other promotion.
  */
 export function pickActivePromo(
     promotions: PromotionRow[],
@@ -136,6 +176,7 @@ export function pickActivePromo(
         .filter((p) => p.billingCycle === 'both' || p.billingCycle === cycle)
         .filter((p) => !p.onlyLocales || p.onlyLocales.includes(locale))
         .filter((p) => !p.requiresCoupon)
+        .filter((p) => promotionValueOf(p.type, p.value) !== null)
         .filter((p) => promoStatus(p, today) === 'active')
         .sort((a, b) => (b.priority || 0) - (a.priority || 0));
     return matches[0] ?? null;

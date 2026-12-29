@@ -160,6 +160,7 @@ export class ContractConfirmationService implements OnModuleInit {
                     throw new Held({
                         code: CONTRACT_ERROR_CODES.CONTRACT_CONFIRMATION_PARTIES_UNCONFIRMED,
                         params: { contractId: contract.id },
+                        final: true,
                     });
                 }
                 await termsOf(contract);

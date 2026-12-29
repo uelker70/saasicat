@@ -309,6 +309,7 @@ _Tested by:_
         - requiresCoupon promotions are not selected automatically
         - non-matching plan → null
         - targetType filters bundle promotions separately from plan promotions
+        - a damaged promotion is passed over, whatever its priority
 - `packages/nest/tests/public-marketing-catalog-bundles.test.js`
     - PublicMarketingCatalogService — Bundles
         - a promotion the price it meets cannot bear › a percentage above 100 shows the add-on free,
@@ -332,6 +333,9 @@ _Source:_ #311
 
 _Tested by:_
 
+- `packages/adapter-prisma/tests/integration/an-import-and-a-promotion-are-written-whole.integration.test.js`
+    - a promotion in the database
+        - of type ${type} is read with the value it was written with
 - `packages/nest/tests/a-promotion-takes-a-value-its-type-can-take.test.js`
     - creating a promotion
         - a ${type} of ${JSON.stringify(value)} is refused, and nothing is stored
@@ -342,6 +346,46 @@ _Tested by:_
         - a ${field} sent as null is judged as null, not as the one stored, and nothing is written
         - a change of both to a pair that fits is saved
         - a change of another field leaves a valid value alone
+    - a promotion whose stored value is damaged
+        - takes a new value
+        - keeps no other change while its value is damaged
+        - is deleted
+
+<!-- END proof -->
+
+### SC-MKT-041 — A promotion whose stored value is damaged applies to nothing and stops nothing else
+
+🟢 💰 A stored value is damaged where saving it would be refused (`SC-MKT-026`): written to the
+database past the platform, or saved before values were checked. A percentage above 100 is the
+exception: it takes the whole price and no more (`SC-MKT-010`). No price is worked out from it, the
+price page and a checkout offer go on without that promotion, and the next one by priority applies
+in its place. The administration names it in the list, where a new value or its deletion settles it.
+
+_Source:_ #584
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/integration/an-import-and-a-promotion-are-written-whole.integration.test.js`
+    - a promotion in the database
+        - with a damaged value is listed as damaged, hides no other, and is corrected or deleted
+- `packages/core/tests/promotion-helpers.test.js`
+    - pickActivePromo
+        - a damaged promotion is passed over, whatever its priority
+    - promotionValueOf
+        - ${type} holds ${JSON.stringify(value)}
+        - ${type} does not hold ${JSON.stringify(value) ?? value}
+- `packages/nest/tests/a-promotion-takes-a-value-its-type-can-take.test.js`
+    - a promotion whose stored value is damaged
+        - takes a new value
+        - keeps no other change while its value is damaged
+        - is deleted
+- `packages/ui-vue/tests/component/a-promotion-is-edited-in-place.test.ts`
+    - a promotion whose stored value is damaged
+        - says so in ${locale} and offers no field that would save a part of a value
+        - gets a value of its type by choosing the type again
+        - shows why another change to it was refused
 
 <!-- END proof -->
 

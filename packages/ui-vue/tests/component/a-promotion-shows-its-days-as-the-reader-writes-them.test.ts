@@ -4,46 +4,10 @@
 // @requirement SC-ADM-048 — Every day the administration shows is a day of the installation
 // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
 
-import type { PromotionRow } from '@saasicat/core';
-import { afterEach, describe, expect, test } from 'vitest';
-import { ref } from 'vue';
+import { describe, expect, test } from 'vitest';
 
-import MarketingPromotionsTab from '../../src/features/marketing/MarketingPromotionsTab.vue';
-import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
-import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
 import { promotion } from './support/price-page.js';
-
-const mounted: { unmount: () => void }[] = [];
-afterEach(() => {
-    while (mounted.length) mounted.pop()?.unmount();
-    document.body.innerHTML = '';
-});
-
-function mountTab(locale: 'de' | 'en', promotions: PromotionRow[]) {
-    const never = async () => {
-        throw new Error('nothing is written here');
-    };
-    // SAFETY: the key is the symbol the tab injects under, typed as Vue's
-    // injection key rather than as a symbol.
-    const i18nKey = SUPER_ADMIN_I18N_KEY as symbol;
-    const wrapper = mountWithQuasar(MarketingPromotionsTab, {
-        attachTo: document.body,
-        props: {
-            promotions,
-            plans: [],
-            activeLocales: ['de'],
-            availableLocales: ['de'],
-            currency: 'EUR',
-            deletingIds: [],
-            create: never,
-            update: never,
-            remove: never,
-        },
-        global: { provide: { [i18nKey]: createSuperAdminI18n({ locale: ref(locale) }) } },
-    });
-    mounted.push(wrapper);
-    return wrapper;
-}
+import { mountPromotionsTab } from './support/promotions-tab.js';
 
 describe('the days of a promotion', () => {
     for (const [locale, period] of [
@@ -51,7 +15,7 @@ describe('the days of a promotion', () => {
         ['en', '12/01/2098 → 12/31/2098'],
     ] as const) {
         test(`are written as ${locale} writes them, in its row and on its bar`, () => {
-            const tab = mountTab(locale, [promotion({})]);
+            const tab = mountPromotionsTab(locale, [promotion({})]);
 
             expect(tab.get('.mc-promo-row-when').text()).toContain(period);
             expect(tab.get('.mc-promo-bar').attributes('title')).toBe(`Winter · ${period}`);
@@ -59,7 +23,7 @@ describe('the days of a promotion', () => {
     }
 
     test('stay the days a date field reads, once the row is open', async () => {
-        const tab = mountTab('de', [promotion({})]);
+        const tab = mountPromotionsTab('de', [promotion({})]);
 
         await tab.get('.mc-promo-bar').trigger('click');
 
@@ -68,7 +32,7 @@ describe('the days of a promotion', () => {
     });
 
     test('order the list by day, not by how a day is written', () => {
-        const tab = mountTab('de', [
+        const tab = mountPromotionsTab('de', [
             promotion({ id: 'pr-late', internalLabel: 'Late', validFrom: '2099-01-02' }),
             promotion({ id: 'pr-early', internalLabel: 'Early', validFrom: '2098-12-15' }),
         ]);

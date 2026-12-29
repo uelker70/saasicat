@@ -3204,8 +3204,9 @@ async loadBookedBundles(tenantId: string, cycle: 'monthly' | 'yearly') {
 **A catalogue promotion is saved only with a value its type can take**, on creation and on change:
 a percentage above 0 and at most 100, an amount above 0, an intro price of at least 0 for a whole
 number of months, a whole number of free months. Anything else is refused with
-`PROMOTION_VALUE_INVALID`. A stored promotion outside those bounds keeps working, held between 0 and
-the price it meets, but it cannot be saved again until its value is corrected. `applyPromo` from
+`PROMOTION_VALUE_INVALID`. A stored percentage above 100 keeps taking the whole price, but it cannot
+be saved again until its value is corrected; any other stored value outside those bounds
+[applies to nothing](#a-promotions-value-can-be-damaged-and-says-so). `applyPromo` from
 `@saasicat/core` answers `null` where a promotion takes nothing off the price it is given — an intro
 price above it, a percentage of 0 — and the public catalogue shows no badge for a promotion that
 lowers neither rhythm's price.
@@ -9734,6 +9735,46 @@ are refused with the new code `FEATURE_REPLACES_CYCLE`.
 
 [Change the feature vocabulary](change-the-feature-vocabulary.md) says what is sold until a version
 with the new key is published. There is no codemod step: which text a page needs is yours to say.
+
+### A promotion's value can be damaged, and says so
+
+A stored value counts where a promotion can be worked out from it: a percentage or an amount above 0,
+an introductory price of at least 0 for a whole number of months, a whole number of free months. A
+percentage above 100 still takes the whole price. `PromotionRow.value` is `null` for any other. Such
+a promotion applies to nothing, the price page and every offer go on without it, and the
+administration names it.
+
+**A promotion that lowered a price until now can stop doing so, and nothing reports it at the
+start.** Values are checked on saving since `1.0.0-rc.21`. One saved before, or written to the
+database directly, can hold an introductory price as text (`{"price": "9", "months": "3"}`), one
+below 0, or a number of months that is not whole. Each of these was applied and no longer is. Find
+them before you update:
+
+```sql
+SELECT "id", "internalLabel", "type", "value"
+FROM "promotions"
+WHERE NOT COALESCE(
+    CASE
+        WHEN "type" = 'intro'
+            AND jsonb_typeof("value" -> 'price') = 'number'
+            AND jsonb_typeof("value" -> 'months') = 'number'
+            THEN ("value" ->> 'price')::numeric >= 0
+                AND ("value" ->> 'months')::numeric >= 1
+                AND ("value" ->> 'months')::numeric % 1 = 0
+        WHEN "type" IN ('percent', 'amount') AND jsonb_typeof("value") = 'number'
+            THEN ("value" #>> '{}')::numeric > 0
+        WHEN "type" = 'freeMonths' AND jsonb_typeof("value") = 'number'
+            THEN ("value" #>> '{}')::numeric >= 1 AND ("value" #>> '{}')::numeric % 1 = 0
+    END,
+    FALSE
+);
+```
+
+Set the value of each row it lists anew, in the administration before or after the update.
+
+An application that reads `value` itself says what it does with `null`; the compiler names the
+places. A `PromotionRepository` of its own answers `promotionValueOf(type, stored)` from
+`@saasicat/core`.
 
 ### A late renewal no longer moves the day a tenant leaves or changes plan
 
